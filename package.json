@@ -1,0 +1,10 @@
+{
+  "name": "bloom-after-dark",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve_game.mjs",
+    "test": "node --test game/tests/*.test.js"
+  }
+}

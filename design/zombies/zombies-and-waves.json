@@ -1,0 +1,120 @@
+{
+  "version": "0.1-design",
+  "status": "design_only",
+  "runtimeReady": false,
+  "engine": "three.js",
+  "confirmed": {
+    "gradeRange": [1, 5],
+    "survivalAutoLevelUp": true,
+    "lanes": ["left", "middle", "right"],
+    "spawnSource": "system_schedule",
+    "playerFlips": "plant_cards_only",
+    "unitsPerSpawnEvent": 1,
+    "waveZero": "first_spawn_at_battle_start",
+    "preparationOrder": ["preview", "shop_and_formation", "player_starts_battle"],
+    "chargerWarningSeconds": 2,
+    "biteDamage": 10,
+    "biteIntervalSeconds": 1,
+    "sharedDefenseDurability": 5,
+    "durabilityLostPerEscape": 1,
+    "eliteDurabilityLostPerEscape": 1,
+    "leaksKeepWaveRewards": true,
+    "waveCompletion": "all_spawn_events_fired_and_no_live_zombies",
+    "lowStarAcceptance": {"plantStars": [1, 2, 3], "finishWave": 10, "requireRemainingDurabilityAbove": 0},
+    "balanceAdjustmentOrder": ["spawn_intervals", "front_shield_or_hp"]
+  },
+  "provisional": {
+    "initialGrade": 1,
+    "initialLevel": 1,
+    "gradeChangesDuringLifetime": false,
+    "aliveClock": "active_battle_time_since_individual_spawn",
+    "levelUpHpInheritance": "preserve_hp_ratio",
+    "levelUpResetsAttackOrShieldOrShell": false,
+    "firstBiteAfterContactSeconds": 1,
+    "resetBiteTimerOnTargetLoss": true,
+    "shieldOverflowToHp": true,
+    "nonFrontalDamage": "hp_direct",
+    "shieldBreakChangesMoveSpeed": false,
+    "normalFollowersStayBehindLivingShieldTypeAfterShieldBreak": true,
+    "durabilityPersistsAcrossWaves": true,
+    "zeroDurabilityOutcome": "defeat_before_wave_victory",
+    "combatMergeInFirstTenWaves": false,
+    "shell": {
+      "trigger": "first_aoe_hit_with_shell_itself_in_victim_snapshot",
+      "protectTriggeringHit": true,
+      "transferredDamageRecipient": "shell_hp",
+      "transferBeforeAllyShield": true,
+      "selfProtection": false,
+      "recursiveTransfer": false,
+      "simultaneousAoe": "snapshot_then_aggregate_then_apply",
+      "capacityAllocation": "stable_entity_id_order",
+      "overlap": "nearest_front_shell_then_entity_id_no_stacking"
+    }
+  },
+  "unresolved": {
+    "gradeStatMultipliers": null,
+    "survivalLevelThresholdsSeconds": null,
+    "survivalLevelStatMultipliers": null,
+    "maximumSurvivalLevel": null,
+    "laneLengthCells": null,
+    "collisionAndBiteDistances": null,
+    "followGapCells": null,
+    "zombieMergeRecipesAndInheritance": null,
+    "waveBaseRewardCoins": null,
+    "fixedLowStarPlantRosterAndFormation": null
+  },
+  "types": {
+    "normal": {
+      "name": "普通尸", "hp": 100, "shield": 0, "emptyRunSeconds": 12, "elite": false,
+      "assets": {
+        "reanim": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+        "walkGif": "assets/pvz1/raw/web-classic/663/images/Zombies/Zombie/Zombie.gif",
+        "biteGif": "assets/pvz1/raw/web-classic/663/images/Zombies/Zombie/ZombieAttack.gif",
+        "deathGif": "assets/pvz1/raw/web-classic/663/images/Zombies/Zombie/ZombieDie.gif"
+      }
+    },
+    "charger": {
+      "name": "冲锋尸", "hp": 65, "shield": 0, "emptyRunSeconds": 8, "elite": false,
+      "assetMappingStatus": "provisional",
+      "assets": {
+        "reanim": "assets/pvz1/raw/original/reanim/Zombie_football.reanim",
+        "walkGif": "assets/pvz1/raw/web-classic/663/images/Zombies/FootballZombie/FootballZombie.gif",
+        "biteGif": "assets/pvz1/raw/web-classic/663/images/Zombies/FootballZombie/FootballZombieAttack.gif",
+        "deathGif": "assets/pvz1/raw/web-classic/663/images/Zombies/FootballZombie/Die.gif"
+      }
+    },
+    "shield": {
+      "name": "护盾尸", "hp": 110, "shield": 60, "emptyRunSeconds": 15, "elite": false,
+      "frontalDamageHitsShieldFirst": true, "ordinaryAttacksCanBreakShield": true,
+      "normalFollowersSlowBehind": true,
+      "assetMappingStatus": "provisional",
+      "assets": {
+        "reanim": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+        "shieldPart": "assets/pvz1/raw/original/reanim/Zombie_screendoor1.png",
+        "walkGif": "assets/pvz1/raw/web-classic/663/images/Zombies/ScreenDoorZombie/ScreenDoorZombie.gif",
+        "biteGif": "assets/pvz1/raw/web-classic/663/images/Zombies/ScreenDoorZombie/ScreenDoorZombieAttack.gif"
+      }
+    },
+    "shell": {
+      "name": "驮壳尸", "hp": 145, "shield": 0, "emptyRunSeconds": 14, "elite": true,
+      "protection": {"triggerDamageKind": "aoe", "sameLaneOnly": true, "behindRangeCells": 2, "shareRatio": 0.5, "totalCapacity": 35, "durationSeconds": 2, "singleTargetDamageUnaffected": true},
+      "assetMappingStatus": "provisional_existing_part_composition_no_native_shell_clip",
+      "assets": {
+        "reanim": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+        "shellPart": "assets/pvz1/raw/original/reanim/Wallnut_body.png"
+      }
+    }
+  },
+  "waves": [
+    {"wave": 1, "spawns": [{"atSeconds": 0, "lane": "middle", "type": "normal"}, {"atSeconds": 5, "lane": "middle", "type": "normal"}]},
+    {"wave": 2, "spawns": [{"atSeconds": 0, "lane": "middle", "type": "normal"}, {"atSeconds": 4, "lane": "left", "type": "normal"}, {"atSeconds": 8, "lane": "middle", "type": "normal"}]},
+    {"wave": 3, "spawns": [{"atSeconds": 0, "lane": "left", "type": "normal"}, {"atSeconds": 3, "lane": "left", "type": "normal"}, {"atSeconds": 7, "lane": "right", "type": "charger"}]},
+    {"wave": 4, "spawns": [{"atSeconds": 0, "lane": "middle", "type": "shield"}, {"atSeconds": 2, "lane": "middle", "type": "normal"}, {"atSeconds": 6, "lane": "middle", "type": "normal"}, {"atSeconds": 9, "lane": "right", "type": "normal"}]},
+    {"wave": 5, "spawns": [{"atSeconds": 0, "lane": "middle", "type": "shell"}, {"atSeconds": 2, "lane": "middle", "type": "normal"}, {"atSeconds": 8, "lane": "left", "type": "charger"}]},
+    {"wave": 6, "spawns": [{"atSeconds": 0, "lane": "left", "type": "shield"}, {"atSeconds": 2, "lane": "left", "type": "normal"}, {"atSeconds": 5, "lane": "right", "type": "normal"}, {"atSeconds": 9, "lane": "right", "type": "charger"}, {"atSeconds": 14, "lane": "middle", "type": "normal"}]},
+    {"wave": 7, "spawns": [{"atSeconds": 0, "lane": "right", "type": "shield"}, {"atSeconds": 2, "lane": "right", "type": "normal"}, {"atSeconds": 6, "lane": "middle", "type": "charger"}, {"atSeconds": 10, "lane": "left", "type": "normal"}, {"atSeconds": 14, "lane": "left", "type": "charger"}]},
+    {"wave": 8, "spawns": [{"atSeconds": 0, "lane": "left", "type": "shell"}, {"atSeconds": 2, "lane": "left", "type": "normal"}, {"atSeconds": 5, "lane": "middle", "type": "normal"}, {"atSeconds": 9, "lane": "right", "type": "charger"}, {"atSeconds": 14, "lane": "left", "type": "charger"}]},
+    {"wave": 9, "spawns": [{"atSeconds": 0, "lane": "right", "type": "shield"}, {"atSeconds": 2, "lane": "right", "type": "normal"}, {"atSeconds": 5, "lane": "middle", "type": "charger"}, {"atSeconds": 10, "lane": "left", "type": "shield"}, {"atSeconds": 12, "lane": "left", "type": "normal"}, {"atSeconds": 16, "lane": "right", "type": "normal"}]},
+    {"wave": 10, "spawns": [{"atSeconds": 0, "lane": "middle", "type": "shell"}, {"atSeconds": 2, "lane": "middle", "type": "normal"}, {"atSeconds": 4, "lane": "middle", "type": "normal"}, {"atSeconds": 8, "lane": "left", "type": "charger"}, {"atSeconds": 12, "lane": "right", "type": "shield"}, {"atSeconds": 15, "lane": "right", "type": "normal"}]}
+  ]
+}

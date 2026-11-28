@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>豌豆射手 · Three.js五星效果样片</title>
+<link rel="stylesheet" href="preview.css">
+</head>
+<body>
+<main id="pea-demo">
+<h1>一颗豌豆，五种成长。</h1>
+<p class="engine-label">Three.js · 程序化2.5D场景</p>
+<p class="sub">1—4星直线单发；5星从地下长出巨荚，一口160伤害。</p>
+<div class="row" aria-label="选择星级">
+<button data-star="1">1星</button><button data-star="2">2星</button>
+<button data-star="3">3星</button><button data-star="4">4星</button>
+<button data-star="5">5星</button>
+</div>
+<section class="scene" aria-label="单次攻击预览">
+<div class="scene-labels"><span>豌豆射手</span><span>单个训练目标</span></div>
+<div id="pea-scene" class="three-scene" aria-label="Three.js植物攻击场景"></div>
+<p class="scene-result" id="pea-float" aria-hidden="true"></p>
+<div class="target-hp" id="pea-hp">目标生命 1000 / 1000</div>
+</section>
+<div class="row">
+<button class="primary" id="pea-play">播放一次攻击</button>
+<button id="pea-pause" disabled>暂停</button>
+<label><input type="checkbox" id="pea-reduce"> <span id="pea-reduce-label">减少动态，直接查看结果</span></label>
+</div>
+<p class="status" id="pea-status" role="status" aria-live="polite"></p>
+<div class="stats">
+<div class="stat"><b id="pea-damage"></b><span>单次伤害</span></div>
+<div class="stat"><b id="pea-cd"></b><span>攻击间隔 / 冷却</span></div>
+<div class="stat"><b id="pea-life"></b><span>植物生命上限</span></div>
+<div class="stat"><b id="pea-dps"></b><span>理论单体DPS</span></div>
+</div>
+<p class="note">五星在0.55秒咬合结算一次160伤害，单体、无溅射。四星80 → 五星160；单次伤害与DPS均翻倍。播放结束自动停止，离屏自动暂停。</p>
+<p class="note">这是以Three.js为主架构的单株攻击样片，尚未接入正式游戏。本页不实现商店、金币与拖拽合并。完整规则、暂定解释和后续植物提醒见同目录README.md。</p>
+<noscript><p>请启用JavaScript以播放攻击效果；数值与完整设计可查看README.md。</p></noscript>
+</main>
+<script id="plant-config" type="application/json">{"id":"peashooter","name":"豌豆射手","version":"0.1-design-preview","maxStars":5,"confirmedRules":{"operation":"卡牌拖拽上场后自动攻击","income":{"activeDuring":"僵尸进攻波","coins":1,"everySeconds":1},"shopRefreshCost":2,"shopStarRange":[1,5],"maximumStars":5,"upgradeBeforeFive":"1—4星只提高攻击伤害、攻速/攻击间隔和生命","uniqueTraitUnlockStar":5,"renderArchitecture":"Three.js为主要渲染架构；HTML/CSS仅提供操作与读数"},"unresolved":{"shopSlotCount":null,"shopStarProbabilities":null,"plantPurchaseCost":null,"initialCoins":null},"stars":[{"star":1,"damage":20,"intervalSeconds":1.6,"hp":300},{"star":2,"damage":34,"intervalSeconds":1.4,"hp":420},{"star":3,"damage":52,"intervalSeconds":1.2,"hp":560},{"star":4,"damage":80,"intervalSeconds":1,"hp":720},{"star":5,"damage":160,"intervalSeconds":1,"hp":960}],"formulas":{"attackSpeedPerSecond":"1 / intervalSeconds","singleTargetDps":"damage / intervalSeconds","cooldown":"攻击间隔与冷却是同一个计时器，不叠加加速"},"normalAttack":{"stars":[1,2,3,4],"mode":"单颗直线豌豆，命中前方第一个僵尸后消失","target":"本行前方最近活僵尸","range":"本行前方至场地右界","maxHits":1,"damageAt":"首次投射物碰撞","extraMechanics":false},"fiveStarTrait":{"name":"地下豌豆鲸 · 破土吞击","mode":"种子潜入地下，目标脚下巨大豌豆荚破土咬合","replacesNormalAttack":true,"unlock":"五星上场即可使用，商店直接刷出的五星也可使用","target":"本行前方最近活僵尸，攻击开始时锁定其ID","maxHits":1,"damage":160,"intervalSeconds":1,"splash":false,"control":false,"lostTarget":"目标在咬合前死亡或离场则本口落空，不转移伤害","timelineSeconds":{"lockAndBurrow":0,"undergroundTrace":0.2,"emerge":0.4,"biteAndDealDamage":0.55,"retract":0.85,"ready":1},"damageMultiplierVsFour":2,"dpsMultiplierVsFour":2,"damageNote":"160已包含翻倍，不再额外乘2；仅咬合一次结算"},"merge":{"status":"provisional_interpretation","sameSpeciesOnly":true,"sameStarOnly":true,"unitsConsumed":2,"outputStarDelta":1,"maximumStars":5,"crossStarMerge":false,"fivePlusFive":"不合并，也不消耗","chainMerge":true,"positionAndHpInheritance":"留待正式合并系统设计，不属于当前单株预览"},"preview":{"scope":"1—5星切换与单次攻击效果，不实现商店、金币或合并系统","initialStar":5,"targetHp":1000,"normalDemoImpactSeconds":0.55,"normalImpactNote":"固定靶位的演示命中时间，不是正式弹速参数","maxFrameDeltaSeconds":0.03333333333333333,"reducedMotion":"系统设置优先；开启时直接呈现一次完整攻击结果","starChange":"重置攻击时间、命中状态和训练目标生命","pause":"保存当前进度，继续时不重复伤害结算","visibility":"页面隐藏或离屏自动暂停，需手动继续"},"nextPlantReminder":["单独确认攻击模式","单独确认目标、范围及索敌优先级","单独确认伤害、攻速/间隔与HP","单独确认五星特性、倍数基准与动效结算帧"],"architecture":{"status":"confirmed","engine":"three","version":"0.187.0","runtime":"本地固定版本ES模块，运行时不请求CDN","scene":"Scene + OrthographicCamera + WebGLRenderer，程序化2.5D网格","viewModule":"plant-view.js / PeashooterView(host, config)，update(state)、resize()、dispose()","controller":"preview.js，单一状态与dt驱动视图和读数","server":"serve_preview.py，仅绑定127.0.0.1并服务本目录"}}</script>
+<script type="module" src="preview.js"></script>
+</body>
+</html>

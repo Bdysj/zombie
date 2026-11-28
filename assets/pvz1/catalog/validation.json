@@ -1,0 +1,733 @@
+{
+  "stats": {
+    "logical_files": 4233,
+    "unique_contents": 4104,
+    "extensions": {
+      ".md": 5,
+      ".png": 2957,
+      ".jpg": 115,
+      ".gif": 883,
+      ".xml": 115,
+      ".reanim": 146,
+      ".psd": 11,
+      "": 1
+    },
+    "logical_bytes": 113125348,
+    "detected_image_formats": {
+      ".png": 3047,
+      ".jpg": 125,
+      ".gif": 783,
+      ".psd": 11
+    },
+    "format_mismatches": 120,
+    "plants": 49,
+    "zombies": 26,
+    "special_variants": 12,
+    "animated_gif_files": 653,
+    "single_frame_gifs": 130,
+    "original_animation_files": 146,
+    "plants_with_classic_gif": 38,
+    "zombies_with_classic_gif": 16,
+    "mapped_almanac_characters": 75,
+    "original_animation_unresolved_refs": 25
+  },
+  "errors": [],
+  "format_warnings": [
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/BucketheadZombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/ConeheadZombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/FootballZombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/HeiFootballZombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/JackboxZombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/PoleVaultingZombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/ScreenDoorZombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Card/Zombies/Zombie.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/BigChomper/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Cactus/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/CherryBomb/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Chomper/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/CoffeeBean/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/DoomShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/FlamesMushroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/FlowerPot/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/FlowerPot/C/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/FumeShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/FumeShroom/FumeShroomAttack.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/FumeShroom/FumeShroomBullet.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Garlic/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/GloomShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/GloomShroom/GloomShroomBullet.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/GraveBuster/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/HypnoShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/IceShroom/icetrap.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Jalapeno/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/LaserPea/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Ling/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/LotusRoot/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/MagneticmuShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Oxygen/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PB-10.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PB00.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PB01.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PeaBulletHit.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PeaBulletHit1.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Peashooter/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Plantern/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PotatoMine/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PotatoMine/ExplosionSpudow.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PotatoMine/PotatoMineNotReady.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PotatoMine/PotatoMine_mashed.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PuffShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/PumpkinHead/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Repeater/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/ScaredyShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SeaAnemone/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SeaAnemone/GloomShroomAttack.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SeaAnemone/GloomShroomBullet.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SeaShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/ShroomBulletHit.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SnowPea/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SnowRepeater/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Spikerock/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Spikeweed/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Squash/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Squash/SquashL.PNG",
+      "declared": ".png",
+      "actual": ".gif"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Squash/SquashR.png",
+      "declared": ".png",
+      "actual": ".gif"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Starfruit/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Starfruit/Star.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SunFlower/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/SunShroom/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/TTS/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/TallNut/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/TangleKlep/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/TenManNut/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/Torchwood/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/TwinSunflower/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/WallNut/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/gun/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Plants/star/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/BackupDancer/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/BalloonZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/BucketheadZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/CX/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/ConeheadZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/DancingZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/DolphinRiderZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/DuckyTubeZombie1/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/FlagZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/FootballZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/HeiFootballZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/Imp/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/JX/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/JY/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/JackinTheBoxZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/LGBOSS/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/LionDanceZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/MustacheZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/NewspaperZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/PoleVaultingZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/ScreenDoorZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/SnorkelZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/SubZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/TrashZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/WJY/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/WarshipsZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/XB/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/Zombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/Zomboni/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/Zomboni/BoomDie.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/wall/BucketheadZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/wall/ConeheadZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/wall/Emperor/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/wall/EunZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/wall/ZZ/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/wall/Zombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/Zombies/wall/thugZombie/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/Dave2.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/FinalWave.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/LargeWave.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/LawnCleaner1.png",
+      "declared": ".png",
+      "actual": ".gif"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/PoolCleaner1.png",
+      "declared": ".png",
+      "actual": ".gif"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/Shovel/0.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/TA.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/TAWIN.png",
+      "declared": ".png",
+      "actual": ".jpg"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/ZombiesWon.png",
+      "declared": ".png",
+      "actual": ".gif"
+    },
+    {
+      "path": "assets/pvz1/raw/web-extended/images/interface/yicixingxiaofei.gif",
+      "declared": ".gif",
+      "actual": ".png"
+    }
+  ],
+  "reanim_only_characters": [
+    "磁力菇",
+    "卷心菜投手",
+    "玉米投手",
+    "叶子保护伞",
+    "金盏花",
+    "西瓜投手",
+    "香蒲",
+    "冰瓜投手",
+    "吸金磁",
+    "玉米加农炮",
+    "模仿者",
+    "雪橇僵尸小队",
+    "气球僵尸",
+    "矿工僵尸",
+    "跳跳僵尸",
+    "雪人僵尸",
+    "蹦极僵尸",
+    "扶梯僵尸",
+    "投石车僵尸",
+    "巨人僵尸",
+    "僵王博士及僵王机甲"
+  ],
+  "animations_with_unresolved_images": [
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_AnyHour.reanim",
+      "missing": [
+        "IMAGE_REANIM_BACKGROUND1",
+        "IMAGE_REANIM_BACKGROUND2",
+        "IMAGE_REANIM_PLANTSHADOW",
+        "IMAGE_REANIM_PLANTSHADOW2"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_BigBrain.reanim",
+      "missing": [
+        "IMAGE_REANIM_CREDITS_BIGBRAIN"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_DiscoLights.reanim",
+      "missing": [
+        "IMAGE_REANIM_SPOTLIGHT"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_Main.reanim",
+      "missing": [
+        "IMAGE_REANIM_BACKGROUND1",
+        "IMAGE_REANIM_BACKGROUND3",
+        "IMAGE_REANIM_PLANTSHADOW",
+        "IMAGE_REANIM_SPOTLIGHT",
+        "IMAGE_REANIM_SPOTLIGHT2"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_Main2.reanim",
+      "missing": [
+        "IMAGE_REANIM_BACKGROUND2",
+        "IMAGE_REANIM_BACKGROUND4",
+        "IMAGE_REANIM_PLANTSHADOW",
+        "IMAGE_REANIM_SPOTLIGHT",
+        "IMAGE_REANIM_SPOTLIGHT2",
+        "IMAGE_REANIM_STORE_SPEECHBUBBLE2"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_Main3.reanim",
+      "missing": [
+        "IMAGE_REANIM_BACKGROUND1",
+        "IMAGE_REANIM_BACKGROUND5",
+        "IMAGE_REANIM_PLANTSHADOW",
+        "IMAGE_REANIM_STORE_SPEECHBUBBLE2"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_Throat.reanim",
+      "missing": [
+        "IMAGE_REANIM_CREDITS_BIGBRAIN"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Credits_WeAreTheUndead.reanim",
+      "missing": [
+        "IMAGE_REANIM_STORE_SPEECHBUBBLE",
+        "IMAGE_REANIM_STORE_SPEECHBUBBLE2"
+      ]
+    },
+    {
+      "path": "assets/pvz1/raw/original/reanim/Zombie_credits_dance.reanim",
+      "missing": [
+        "IMAGE_REANIM_PLANTSHADOW"
+      ]
+    }
+  ],
+  "validation_scope": "All asset hashes; image headers; GIF structure/timing; all reanim XML; character mappings and image references. Pixel decoding and runtime playback not tested."
+}

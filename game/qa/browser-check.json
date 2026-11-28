@@ -1,0 +1,124 @@
+{
+  "checkedAt": "2026-11-28T05:19:11.931Z",
+  "backend": "Scripted Playwright; system Chrome headless, SwiftShader WebGL2",
+  "checks": [
+    {
+      "name": "enlarged field with separate plant-skills panel; zombie tuning entry removed",
+      "data": {
+        "width": 1242,
+        "height": 657,
+        "separate": true
+      }
+    },
+    {
+      "name": "real card flip followed by placement charges once",
+      "data": true
+    },
+    {
+      "name": "real pointer drag still rearranges deployed units",
+      "data": true
+    },
+    {
+      "name": "ice columns start at the real mouth socket and animation remains in its forward frame",
+      "data": {
+        "error": 7.108895957933346e-16,
+        "held": true,
+        "beams": 3
+      }
+    },
+    {
+      "name": "all five bloom tiers have dedicated release steps and working simulations",
+      "data": true
+    },
+    {
+      "name": "star-4 spores generate a real four-cell poison zone",
+      "data": true
+    },
+    {
+      "name": "sky firework paints all 63 cells and applies actual poison to all enemies",
+      "data": true
+    },
+    {
+      "name": "zombie carries a translucent pea apparition and fires real enemy-damaging bullets",
+      "data": {
+        "body": "normal",
+        "team": "zombies",
+        "ability": "pea",
+        "opacity": 0.38,
+        "enemyHit": true,
+        "shots": 130
+      }
+    },
+    {
+      "name": "leaving skill demonstration restores the original deployed formation",
+      "data": true
+    },
+    {
+      "name": "single-player zombie selection starts combat against plant AI",
+      "data": true
+    },
+    {
+      "name": "8-minute transition seals placement and refresh controls",
+      "data": true
+    },
+    {
+      "name": "10-minute timer resolves unreachable units by total surviving HP",
+      "data": true
+    },
+    {
+      "name": "two isolated browser clients join opposite sides of the same actual HTTP room",
+      "data": true
+    },
+    {
+      "name": "both players must ready; server advances a shared non-pausable match clock",
+      "data": true
+    },
+    {
+      "name": "multiplayer flip/place synchronizes to opponent and cross-side moves are rejected",
+      "data": true
+    },
+    {
+      "name": "second player can deploy zombie cards independently",
+      "data": true
+    },
+    {
+      "name": "room credential restores after page reload without resetting the match",
+      "data": true
+    },
+    {
+      "name": "reduced motion disables nonessential bursts",
+      "data": true
+    },
+    {
+      "name": "390px layout preserves reachable skills and has no horizontal overflow",
+      "data": true
+    },
+    {
+      "name": "no browser exceptions, console errors, or failed resources",
+      "data": true
+    }
+  ],
+  "errors": [],
+  "failedResponses": [],
+  "screenshots": {
+    "frost": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v3-qa/frost-mouth.png",
+    "zone": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v3-qa/four-cell-poison.png",
+    "firework": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v3-qa/toxic-firework-final.png",
+    "enchant": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v3-qa/zombie-pea-enchantment.png",
+    "room": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v3-qa/multiplayer-room.png",
+    "mobile": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v3-qa/mobile-skills.png"
+  },
+  "limits": "Software-rendered visual and behavior QA; not a hardware FPS benchmark. Match-boundary checks use accelerated local simulation; two-client room checks use the real HTTP server and independent browser contexts.",
+  "latestVisualFollowup": {
+    "checkedAt": "2026-11-28T05:21:24.676Z",
+    "base": "http://127.0.0.1:5667/",
+    "defaultPortFallback": true,
+    "data": {
+      "tiles": 63,
+      "mistPixels": 5,
+      "fireworkPixels": 8,
+      "poisoned": 9
+    },
+    "errors": []
+  }
+}

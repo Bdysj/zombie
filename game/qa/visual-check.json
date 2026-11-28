@@ -1,0 +1,93 @@
+{
+  "checkedAt": "2026-11-28T05:42:43.606Z",
+  "backend": "Scripted Playwright, system Chrome headless, SwiftShader WebGL2",
+  "checks": [
+    {
+      "name": "duplicated top tabs removed; navigation remains inside the panel",
+      "data": true
+    },
+    {
+      "name": "plant faction shows all six friendly cards and cannot switch to opponent catalog",
+      "data": true
+    },
+    {
+      "name": "collapsed panel can reopen without restoring duplicate top tabs",
+      "data": true
+    },
+    {
+      "name": "windup rotates only the mushroom head; projectile stays at the moving mouth until aim completes",
+      "data": {
+        "tilt": 0.5833333333333333,
+        "atMouth": 0,
+        "stemAligned": 0
+      }
+    },
+    {
+      "name": "head and elongated projectile rotate 90 degrees, then projectile rises vertically",
+      "data": {
+        "tilt": 1,
+        "headAngle": 1.5707963267948961,
+        "x": -3.2372413793103445,
+        "y": 1.6418310275341281,
+        "z": -0.5501095739116411,
+        "screenDx": 0,
+        "screenDy": 0.05041095890410957
+      }
+    },
+    {
+      "name": "blurred circular noise clouds replace square overlays while all 63 cells still deal poison",
+      "data": {
+        "cells": 63,
+        "logicCells": 63,
+        "fields": 1,
+        "geometries": [
+          "PlaneGeometry",
+          "PlaneGeometry",
+          "PlaneGeometry",
+          "PlaneGeometry"
+        ],
+        "poisoned": 9
+      }
+    },
+    {
+      "name": "reduced motion retains soft coverage while disabling drifting poison particles",
+      "data": true
+    },
+    {
+      "name": "four-star poison retains exactly four logical damage cells with a soft visual edge",
+      "data": true
+    },
+    {
+      "name": "cross-faction demonstration rotates the ghost head without changing the selected match catalog",
+      "data": true
+    },
+    {
+      "name": "zombie faction shows all four friendly cards and preserves normal-zombie design notes",
+      "data": true
+    },
+    {
+      "name": "selected zombie faction shop renders its own flipped card, never opposing plant cards",
+      "data": true
+    },
+    {
+      "name": "multiplayer seat assignment refreshes the catalog to the actual assigned faction",
+      "data": true
+    },
+    {
+      "name": "390px mobile layout keeps faction cards reachable without horizontal overflow",
+      "data": true
+    },
+    {
+      "name": "no JavaScript, shader compilation or failed-resource errors",
+      "data": true
+    }
+  ],
+  "errors": [],
+  "failedResponses": [],
+  "screenshots": {
+    "aim": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v4-validation/head-and-projectile-up.png",
+    "fog": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v4-validation/soft-poison-cloud.png",
+    "zombies": "/Users/bob/.kiro/crew/scratch/4cb0ea33/v4-validation/friendly-zombie-catalog.png"
+  },
+  "limits": "Software-rendered visual checks are not a GPU benchmark. Pose inspection advances the same simulation; fog capture uses live frames."
+}

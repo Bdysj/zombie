@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-28",
+  "scope": ["zombie_skill_demonstrations", "stable_card_slots", "centered_zombie_portraits", "own_side_left_perspective"],
+  "logicChecks": {
+    "game/tests/duel.test.js": {"passed": 19, "failed": 0},
+    "game/tests/zombie-skills.test.js": {"passed": 8, "failed": 0},
+    "catalogSourceConsistency": "pass"
+  },
+  "browser": {
+    "engine": "system Chrome via installed Playwright, software WebGL",
+    "passed": [
+      "All four zombie cards can enter an automatic demonstration with appropriate plant targets",
+      "Normal zombie stars 1-5 attack using actual simulation; star 3 renders its arm and physically pulls a target",
+      "Other card DOM nodes, artwork and values survive an unrelated flip without replaying their reveal animation",
+      "Zombie portraits are centered within one CSS pixel",
+      "Single-player mirrored clicking and pointer dragging reach the intended logical cells",
+      "Plant-created and zombie-created rooms show each viewer's own side on the left",
+      "Both factions' real remote placements agree with authoritative server coordinates",
+      "Restored remote rooms can enter a grabbing demo, remain in it during polling and return to the current match",
+      "Mirrored field rendering retains terrain, lighting, readable labels and correct pointer coordinates"
+    ],
+    "pageErrorsOnSuccessfulRuns": [],
+    "resourceNote": "Two-client views were also checked sequentially with independent room credentials to reduce host memory pressure; loaded actors were awaited before testing projected coordinates."
+  },
+  "limitations": [
+    "Software WebGL verification is not a hardware frame-rate benchmark",
+    "Charger, shield and shell previews demonstrate their existing basic attacks; their new exclusive skills have not been invented"
+  ]
+}

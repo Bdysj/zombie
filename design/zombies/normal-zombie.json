@@ -1,0 +1,147 @@
+{
+  "id": "normal-zombie",
+  "unitType": "normal",
+  "name": "普通僵尸",
+  "version": "0.1-skill-design",
+  "engine": "three.js",
+  "status": "skill_implemented",
+  "runtimeIntegrated": true,
+  "starSource": "host_card_system",
+  "scope": "normal_zombie_skills_only",
+  "confirmedRules": {
+    "star1": "普通近身咬合",
+    "star2": "提高攻速和移速",
+    "star3": "水平2格伸手拖拽，抵达后使用二星攻击能力",
+    "star4": "水平距离增加到3格，并提高攻击力",
+    "star5": "水平3格、上中下三路范围可拖拽；途中40%概率磕碰直接阵亡",
+    "star3HorizontalRangeCells": 2,
+    "star4HorizontalRangeCells": 3,
+    "star5HorizontalRangeCells": 3,
+    "star5CollisionExecuteChance": 0.4
+  },
+  "provisionalInterpretations": {
+    "higherStarsInheritEarlierBonuses": true,
+    "laneCoverage": "caster_lane_and_one_adjacent_lane_above_and_below",
+    "clipCoverageAtBoardEdges": true,
+    "rangeUses": "forward_horizontal_center_distance_in_grid_cells_inclusive",
+    "canGrabSameColumnOnAdjacentLaneAtStar5": true,
+    "targetsPerCast": 1,
+    "preferContactBiteOverGrab": true,
+    "targetPriority": ["horizontal_distance", "absolute_lane_offset", "stable_entity_id"],
+    "revalidateTargetAtHandContact": true,
+    "retargetDuringCast": false,
+    "exclusiveTargetReservation": true,
+    "casterMovesDuringCast": false,
+    "targetEndpoint": "caster_front_melee_contact_point",
+    "forceTargetIntoCasterLaneOnArrival": true,
+    "disableTargetManualMoveAndNewBasicAttacksDuringPull": true,
+    "onInterrupt": "release_at_host_valid_nearby_position_without_merge_or_overlap",
+    "biteAfterArrival": "wait_one_full_current_star_attack_interval",
+    "grabDamageMultiplier": 0,
+    "executeRollsPerSuccessfulMovingPull": 1,
+    "executeRollSource": "host_seeded_rng",
+    "executeThreshold": "roll_less_than_probability",
+    "executeAtPullProgress": 0.5,
+    "requiresRealObstacleForExecute": false,
+    "executeTargetCount": 1,
+    "executeUses": "host_direct_death_once_with_source_and_reason",
+    "cancelPendingExecuteOnInterruptionOrCasterDeath": true,
+    "freezeBattleClockAndPreserveRollOnPause": true
+  },
+  "provisionalTuning": {
+    "baselineSource": "host_normal_zombie_skill_baseline",
+    "applyEachMultiplierOnce": true,
+    "starProfilesAre": "resolved_relative_to_same_baseline_not_cumulative",
+    "attackIntervalFormula": "baseline_interval_seconds / attackRateMultiplier",
+    "grabTimelineSeconds": {
+      "windup": 0.2,
+      "extend": 0.25,
+      "pull": 0.55,
+      "recover": 0.2
+    },
+    "grabCooldownSeconds": 4,
+    "grabCooldownStarts": "cast_end_including_miss_or_interruption",
+    "firstGrabReady": true,
+    "noTargetConsumesCooldown": false
+  },
+  "stars": [
+    {
+      "star": 1,
+      "skillName": "腐牙啃咬",
+      "attackDamageMultiplier": 1,
+      "attackRateMultiplier": 1,
+      "moveSpeedMultiplier": 1,
+      "grabEnabled": false,
+      "grabHorizontalRangeCells": 0,
+      "grabLaneRadius": 0,
+      "collisionExecuteChance": 0
+    },
+    {
+      "star": 2,
+      "inheritsStar": 1,
+      "skillName": "躁动饥饿",
+      "attackDamageMultiplier": 1,
+      "attackRateMultiplier": 1.5,
+      "moveSpeedMultiplier": 1.25,
+      "grabEnabled": false,
+      "grabHorizontalRangeCells": 0,
+      "grabLaneRadius": 0,
+      "collisionExecuteChance": 0
+    },
+    {
+      "star": 3,
+      "inheritsStar": 2,
+      "skillName": "长臂擒拿",
+      "attackDamageMultiplier": 1,
+      "attackRateMultiplier": 1.5,
+      "moveSpeedMultiplier": 1.25,
+      "grabEnabled": true,
+      "grabHorizontalRangeCells": 2,
+      "grabLaneRadius": 0,
+      "collisionExecuteChance": 0
+    },
+    {
+      "star": 4,
+      "inheritsStar": 3,
+      "skillName": "强臂撕咬",
+      "attackDamageMultiplier": 1.5,
+      "attackRateMultiplier": 1.5,
+      "moveSpeedMultiplier": 1.25,
+      "grabEnabled": true,
+      "grabHorizontalRangeCells": 3,
+      "grabLaneRadius": 0,
+      "collisionExecuteChance": 0
+    },
+    {
+      "star": 5,
+      "inheritsStar": 4,
+      "skillName": "三路夺命牵引",
+      "attackDamageMultiplier": 1.5,
+      "attackRateMultiplier": 1.5,
+      "moveSpeedMultiplier": 1.25,
+      "grabEnabled": true,
+      "grabHorizontalRangeCells": 3,
+      "grabLaneRadius": 1,
+      "collisionExecuteChance": 0.4
+    }
+  ],
+  "assets": {
+    "bodyWalk": "game/assets/normal-walk-atlas.png",
+    "bodyBite": "game/assets/normal-bite-atlas.png",
+    "bodyDeath": "game/assets/normal-death-atlas.png",
+    "upperArm": "assets/pvz1/raw/original/reanim/Zombie_outerarm_upper.png",
+    "lowerArm": "assets/pvz1/raw/original/reanim/Zombie_outerarm_lower.png",
+    "hand": "assets/pvz1/raw/original/reanim/Zombie_outerarm_hand.png"
+  },
+  "events": [
+    "biteHit", "grabStart", "handContact", "grabMiss", "pullStart",
+    "pullProgress", "pullCollisionExecute", "pullEnd", "pullCancel"
+  ],
+  "hostResponsibilities": [
+    "cards_shop_merge_and_star_progression", "common_stats_and_buffs",
+    "control_immunity_and_skill_interrupt_policy", "valid_target_query",
+    "atomic_grab_reservation_and_release", "forced_movement_and_valid_landing",
+    "melee_damage_and_direct_death", "battle_clock_seeded_rng_and_event_deduplication",
+    "native_and_enchanted_skill_composition", "threejs_rendering_adapter"
+  ]
+}

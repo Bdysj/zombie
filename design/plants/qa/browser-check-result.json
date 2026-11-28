@@ -1,0 +1,27 @@
+{
+  "browser_checked": false,
+  "pixel_checked": false,
+  "session": "pea-webgl-review-68994",
+  "commands": [
+    {
+      "args": [
+        "open",
+        "about:blank"
+      ],
+      "returncode": 1,
+      "stdout": "### Browser `pea-webgl-review-68994` opened with pid 69008.\n### Error\nTarget crashed \n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "close"
+      ],
+      "returncode": 0,
+      "stdout": "Browser 'pea-webgl-review-68994' closed\n\n",
+      "stderr": ""
+    }
+  ],
+  "error": "CLI failed: ### Browser `pea-webgl-review-68994` opened with pid 69008.\n### Error\nTarget crashed \n",
+  "browser_stopped": true,
+  "service_stopped": true
+}
