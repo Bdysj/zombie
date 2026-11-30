@@ -2,48 +2,104 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
 import {RULES} from '../config.js';
+import {EFFECTS,statusOf} from '../statuses.js';
+import {NORMAL_STARS} from '../normal-zombie-skill.js';
 
 const run=(b,t)=>{for(let i=0;i<Math.round(t*60);i++)b.step(1/60);};
-function fixture(star,{distance=1.8,lane=4,roll=.9}={}){
- const b=new Duel({ai:false,starter:false});b.start();b.rng=()=>roll;
- const z=b.addUnit('zombies','normal',star,4,5),p=b.addUnit('plants','pea',1,lane,3);
- p.x=z.x-distance*RULES.cell;p.hp=p.maxHp=500;p.damage=0;p.range=0;z.speed=0;
- return {b,z,p};
+const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7,`${actual} ≠ ${expected}`);
+function fixture(star,balance){
+  const b=new Duel({ai:false,starter:false,balance});
+  const z=b.addUnit('zombies','normal',star,4,5);
+  z.speed=0;b.start();
+  return {b,z};
 }
-test('all zombie cards can start automatic, correctly spaced demonstrations',()=>{
- for(const kind of ['normal','charger','shield','shell'])for(let star=1;star<=5;star++){
-  const b=new Duel({training:true,starter:false,ai:false});b.configureLab({catalog:'zombies',kind,star});
-  const z=b.zombies.find(z=>z.invulnerable);assert.equal(z.type,kind);assert.equal(z.star,star);assert.ok(b.plants.length);
-  run(b,3);assert.ok(b.events.some(e=>['hit','grabStart'].includes(e.type)),kind+' '+star);
- }
+function plant(b,z,distance,lane=z.lane,kind='pea'){
+  const p=b.addUnit('plants',kind,1,lane,3);
+  Object.assign(p,{x:z.x-distance*RULES.cell,hp:12000,maxHp:12000,damage:0,range:0,abilityId:'bite'});
+  return p;
+}
+
+test('all zombie cards start automatic, correctly spaced demonstrations',()=>{
+  for(const kind of ['normal','charger','shield','shell'])for(let star=1;star<=5;star++){
+    const b=new Duel({training:true,starter:false,ai:false});
+    b.configureLab({catalog:'zombies',kind,star});
+    const z=b.demoHost;
+    assert.equal(z.type,kind);assert.equal(z.star,star);assert.ok(b.plants.length);
+    run(b,6.6);
+    assert.ok(b.events.some(e=>e.type==='hit'||e.cue==='verdict'),kind+' '+star);
+  }
 });
-test('second star speeds up movement and attacks; third star retains second-star biting',()=>{
- const b=new Duel({ai:false,starter:false}),a=b.addUnit('zombies','normal',1,0,5),c=b.addUnit('zombies','normal',2,1,5),d=b.addUnit('zombies','normal',3,2,5);
- assert.ok(c.speed>a.speed&&c.interval<a.interval);assert.equal(d.interval,c.interval);assert.equal(d.damage,c.damage);
+
+test('normal damage rises through 150%, 300%, 500%, and 800% even with global criticals and echoes',()=>{
+  for(const [index,total] of [1.5,3,5,8].entries()){
+    const star=index+1,{b,z}=fixture(star,{criticalRate:100,directScale:2});
+    const p=plant(b,z,star===3?2:.55),outside=plant(b,z,3.1);
+    b.applyStatus(z,EFFECTS.afterimage(8));
+    run(b,NORMAL_STARS[index].duration);
+    near(p.maxHp-p.hp,z.damage*total);
+    assert.equal(outside.hp,outside.maxHp);
+    const hits=b.events.filter(e=>e.type==='hit'&&e.feedback==='normalSkill'&&e.id===p.id);
+    assert.equal(hits.length,star>=3?5:1);
+    assert.equal(b.events.filter(e=>e.type==='echoStrike').length,0);
+    if(star===2)assert.ok(statusOf(p,'stun',b.time));
+  }
 });
-test('third star accepts the two-cell boundary but not another lane or farther plants',()=>{
- for(const [distance,lane,grab]of [[2,4,true],[2.01,4,false],[1.8,3,false]]){
-  const {b,z}=fixture(3,{distance,lane});run(b,.1);assert.equal(!!z.grab,grab);
- }
+
+test('rush stops at the first plant within its two-cell range and grants 40% attack speed',()=>{
+  const {b,z}=fixture(3),start=z.x;
+  const p=plant(b,z,1.4),q=plant(b,z,1.95),adjacent=plant(b,z,1,3);
+  run(b,2.05);
+  near(z.x,p.x+.7);
+  assert.ok(start-z.x<=RULES.cell*2);
+  assert.equal(q.hp,q.maxHp);assert.equal(adjacent.hp,adjacent.maxHp);
+  const boost=statusOf(z,'frenzy',b.time);
+  assert.equal(boost.attackRate,.4);near(boost.until-boost.started,4);
 });
-test('fourth star reaches three cells and physically moves the target before biting',()=>{
- const {b,z,p}=fixture(4,{distance:3});const x=p.x;run(b,.7);assert.ok(z.grab?.contact);assert.ok(p.x>x);assert.equal(p.grabbedBy,z.id);assert.equal(b.move('plants',p.id,4,0).ok,false);
- run(b,2);assert.ok(!p.grabbedBy);assert.equal(p.lane,z.lane);assert.ok(p.hp<500);assert.equal(z.damage,30);
+
+test('the fourth star finishes all five blows after lethal damage and can die again after the cast',()=>{
+  const {b,z}=fixture(4),p=plant(b,z,.7),q=plant(b,z,.7,5);
+  run(b,.3);
+  b.hit(z,z.hp+30,{front:false,status:EFFECTS.stun(.8)});
+  assert.equal(z.hp,1);
+  run(b,2.56);
+  assert.equal(z.meleeCast,undefined);
+  for(const t of [p,q])near(t.maxHp-t.hp,z.damage*8);
+  b.hit(z,5,{front:false});
+  assert.equal(z.hp,0);
 });
-test('fifth star pulls adjacent lanes and rolls exactly once; 0.4 does not execute',()=>{
- const {b,z,p}=fixture(5,{lane:3});let rolls=0;b.rng=()=>{rolls++;return .4;};run(b,1.3);
- assert.equal(rolls,1);assert.equal(p.lane,4);assert.equal(p.hp,500);assert.equal(b.events.filter(e=>e.type==='pullCollisionExecute').length,0);assert.equal(z.grab,null);
+
+test('normal execution locks only the same lane up to three cells, stops at the blocker and commits at 2.9s',()=>{
+  const {b,z}=fixture(5),source=z.x;
+  const front=plant(b,z,1.3),edge=plant(b,z,3,z.lane,'nut'),far=plant(b,z,3.01),behind=plant(b,z,-.4),adjacent=plant(b,z,2,3);
+  edge.shield=edge.classicWard=100000;
+  b.applyStatus(edge,EFFECTS.barrier(10,{capacity:20000}));
+  run(b,.33);
+  const started=z.meleeCast.started;
+  assert.ok(front.finaleLock&&edge.finaleLock);
+  b.hit(front,1e5,{front:false});
+  run(b,2.53);
+  assert.equal(front.hp,1);
+  assert.equal(edge.hp,edge.maxHp);
+  assert.ok(source>z.x);
+  near(z.x,front.x+.7);
+  run(b,.14);
+  assert.ok([front,edge].every(t=>t.hp===0));
+  for(const t of [far,behind,adjacent])assert.equal(t.hp,t.maxHp);
+  const deaths=b.events.filter(e=>e.meleeVerdict==='undeadVerdict');
+  assert.equal(deaths.length,2);
+  for(const e of deaths)near(e.at-started,2.9);
+  run(b,.60);
+  near(z.x,front.x+.7);
+  near(z.meleeReadyAt-started,48.5);
 });
-test('fifth-star collision kills during the journey exactly once',()=>{
- const {b,z,p}=fixture(5,{lane:5,roll:.399999});run(b,.85);
- assert.equal(p.hp,0);assert.ok(Math.abs(p.x-z.x)>.7);assert.equal(b.events.filter(e=>e.type==='pullCollisionExecute').length,1);assert.equal(b.events.filter(e=>e.type==='plantDeath'&&e.id===p.id).length,1);
- run(b,2);assert.equal(b.events.filter(e=>e.type==='plantDeath'&&e.id===p.id).length,1);
-});
-test('caster death releases a held plant and cancels pending execution',()=>{
- const {b,z,p}=fixture(5,{lane:3,roll:0});run(b,.6);assert.equal(p.grabbedBy,z.id);b.hit(z,z.hp,{front:false});run(b,.05);
- assert.equal(p.grabbedBy,undefined);assert.equal(p.hp,500);assert.ok(Number.isInteger(p.lane));assert.equal(b.events.filter(e=>e.type==='pullCollisionExecute').length,0);
-});
-test('two casters cannot both hold the same target; flips preserve other slots',()=>{
- const {b,z,p}=fixture(3);const other=b.addUnit('zombies','normal',3,4,5);other.speed=0;run(b,.6);assert.equal(p.grabbedBy,z.id);assert.equal(other.grab,null);
- const before=b.shops.zombies.slice(1).map(c=>JSON.stringify(c));b.flip('zombies',0);assert.deepEqual(b.shops.zombies.slice(1).map(c=>JSON.stringify(c)),before);
+
+test('defeating an execution caster releases its surviving targets with no duplicate verdict',()=>{
+  const {b,z}=fixture(5),p=plant(b,z,2);
+  run(b,1.16);
+  assert.ok(p.finaleLock);
+  b.hit(z,z.hp,{front:false});
+  run(b,3.5);
+  assert.equal(p.finaleLock,undefined);
+  assert.equal(p.hp,p.maxHp);
+  assert.ok(!b.events.some(e=>e.cue==='verdict'));
 });

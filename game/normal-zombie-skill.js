@@ -1,44 +1,90 @@
-import {RULES} from './config.js';
-import {zombieSkillCatalog} from './zombie-skill-catalog.js';
-export const normalProfile=star=>zombieSkillCatalog.normal.stars[Math.max(1,Math.min(5,star))-1];
-export function normalStats(base,star){const p=normalProfile(star);return {maxHp:base.hp*Math.pow(1.55,star-1),damage:base.damage*p.attackDamageMultiplier,interval:1/p.attackRateMultiplier,speed:base.speed*p.moveSpeedMultiplier};}
-const valid=p=>p&&p.hp>0&&p.kind&&!p.invulnerable&&p.rebirthLeft<=0&&p.skill?.kind!=='nut';
-const ahead=(u,p)=>(p.x-u.x)*u.direction;
-const inRange=(u,p,s)=>valid(p)&&ahead(u,p)>=-1e-8&&ahead(u,p)<=s.grabHorizontalRangeCells*RULES.cell+1e-8&&Math.abs(p.lane-u.lane)<=s.grabLaneRadius;
-export function endGrab(b,u,cancel=false){
- const s=u.grab;if(!s)return;const p=b.units.find(p=>p.id===s.targetId);
- if(p?.grabbedBy===u.id){delete p.grabbedBy;p.lane=Math.max(0,Math.min(RULES.lanes-1,Math.round(p.lane)));p.col=Math.max(0,Math.min(RULES.cols-1,Math.round((p.x-RULES.firstX)/RULES.cell)));}
- b.emit(cancel?'pullCancel':'pullEnd',{id:u.id,targetId:s.targetId,x:u.x,lane:u.lane});u.grab=null;u.grabCooldown=4;u.biteTarget=null;u.cooldown=u.interval;u.mode='walk';
+import {RULES,cellX} from './config.js';
+import {laneGap,setCell,xGap} from './board-occupancy.js';
+import {anchorFinale} from './finale-lock.js';
+import {EFFECTS} from './statuses.js';
+import {ahead,beginMeleeCast,biteContact,emitMelee,endMeleeCast,executeCast,executionPlants,forward,groundDash,
+  meleePlants,ready,startExecution,strikeMelee} from './zombie-melee-cast.js';
+
+export const NORMAL_STARS=[
+  {name:'野蛮撕咬',duration:.8,cooldown:5,reach:.65,hits:[.33],ratios:[1.5],steps:['张臂扑咬本行近敌','撕咬造成 150% 面板攻击伤害']},
+  {name:'亡灵重拳',duration:1.2,cooldown:8,reach:1,bodyTurn:90,hits:[.67],ratios:[3],stun:1,
+    steps:['转身蓄力后挥出重拳','重拳造成 300% 伤害并眩晕 1 秒']},
+  {name:'饥饿暴走',duration:2,cooldown:12,reach:2,dashStart:.40,dashEnd:.77,hits:[.80,1.04,1.28,1.52,1.76],ratios:[1,1,1,1,1],
+    frenzy:.4,frenzyDuration:4,steps:['向前突进最多 2 格，遇植物停下','连续五次撕咬，各造成 100% 伤害','攻速提升 40%，持续 4 秒']},
+  {name:'不死狂袭',duration:2.8,cooldown:18,reach:1.5,hits:[.58,.92,1.26,1.60,2.32],ratios:[1.5,1.5,1.5,1.5,2],
+    steps:['攻击自身 1.5 格内的敌人','四道 150% 的爪击，接 200% 砸地','施展期间获得不屈，生命最低保留 1 点']},
+  {name:'亡者觉醒·致命一击',duration:3.5,cooldown:45,reach:3,dashStart:.8,dashEnd:1.25,awakenScale:1.25,bodyTurn:360,
+    hits:[1.28,1.54,1.80,2.06],judge:2.9,steps:['锁定本行前方 3 格内植物，冲到前排目标身前','四式连击只演出受击','第 2.9 秒统一无视防护处决，停在突进后的合法位置']}
+];
+
+export function normalSkillInfo(star){
+  const {name,steps,duration,cooldown}=NORMAL_STARS[star-1];
+  return {name,steps,timing:`演出 ${duration} 秒 · 结束后冷却 ${cooldown} 秒`};
 }
+
+const nearby=(u,t,s)=>Math.hypot(xGap(u,t)/RULES.cell,laneGap(u,t))<=s.reach+1e-8;
+
 export function tickNormalZombie(b,u,dt){
- u.grabCooldown=Math.max(0,(u.grabCooldown||0)-dt);u.cooldown=Math.max(0,u.cooldown-dt);
- if(u.rebirthLeft>0||b.time<u.frozenUntil){endGrab(b,u,true);return;}
- if(u.grab){
-  const s=u.grab,p=b.units.find(p=>p.id===s.targetId);s.age+=dt;
-  if(!valid(p)||(p.grabbedBy&&p.grabbedBy!==u.id)){endGrab(b,u,true);return;}
-  if(s.age>=.45&&!s.contact){
-   if(!inRange(u,p,normalProfile(s.star))){endGrab(b,u,true);return;}
-   s.contact=true;p.grabbedBy=u.id;s.fromX=p.x;s.fromLane=p.lane;s.toX=u.x+u.direction*.7;s.toLane=u.lane;
-   b.emit('pullStart',{id:u.id,targetId:p.id,x:p.x,lane:p.lane});
+  const s=NORMAL_STARS[u.star-1];
+  let cast=u.meleeCast;
+  if(cast&&s.dashStart!==undefined&&b.blocksMobility(u)){endMeleeCast(b,u,true);cast=null;}
+  if(!cast&&b.canAttack(u)&&ready(b.time,u.meleeReadyAt??0)&&!b.attackContext(u).blindOrigin&&
+    (s.dashStart===undefined||!b.blocksMobility(u))){
+    const plants=u.star===5?executionPlants(b,u):meleePlants(b,u);
+    const targets=plants.filter(t=>u.star===4?nearby(u,t,s):forward(u,t,s.reach))
+      .sort((a,c)=>ahead(u,a)-ahead(u,c)||a.id-c.id);
+    if(targets.length){
+      cast=beginMeleeCast(b,u,s);
+      cast.targetId=targets[0].id;
+      if(u.star===5)startExecution(b,cast,targets);
+      if(u.star===4)u.hp=Math.max(u.hp,1);
+    }
   }
-  if(s.contact){
-   const t=Math.min(1,Math.max(0,(s.age-.45)/.55));s.progress=t;
-   p.x=s.fromX+(s.toX-s.fromX)*t;p.lane=s.fromLane+(s.toLane-s.fromLane)*t;
-   if(t>0&&!s.rolled){s.rolled=true;s.execute=s.star===5&&b.rng()<normalProfile(s.star).collisionExecuteChance;}
-   if(t>=.5&&s.execute&&!s.executed){s.executed=true;b.emit('pullCollisionExecute',{id:u.id,targetId:p.id,x:p.x,lane:p.lane});b.hit(p,p.hp,{source:u.id,front:false});endGrab(b,u);return;}
-   if(t>=1){p.lane=u.lane;u.mode='bite';}
+  if(!cast){biteContact(b,u,dt);return false;}
+  const age=b.time-cast.started;
+  if(cast.rite&&!cast.verdict)anchorFinale(b,cast.rite);
+  if(s.dashStart!==undefined&&ready(age,s.dashStart)&&!cast.dashEnded){
+    const progress=Math.min(1,(age-s.dashStart)/(s.dashEnd-s.dashStart));
+    groundDash(b,u,cast,s.reach*RULES.cell*progress);
+    cast.dashEnded=progress>=1;
   }
-  if(s.age>=1.2)endGrab(b,u);return;
- }
- const enemies=b.enemies(u).filter(valid),contact=enemies.filter(p=>p.lane===u.lane&&Math.abs(p.x-u.x)<=.8).sort((a,c)=>Math.abs(a.x-u.x)-Math.abs(c.x-u.x)||a.id-c.id)[0];
- if(contact){
-  u.direction=Math.sign(contact.x-u.x)||u.direction;u.mode='bite';
-  if(u.biteTarget!==contact.id){u.biteTarget=contact.id;u.cooldown=u.interval;}
-  else if(u.cooldown<=1e-8){b.hit(contact,u.damage,{source:u.id});b.emit('attack',{id:u.id,x:u.x,lane:u.lane});u.cooldown=u.interval;}
-  return;
- }
- u.biteTarget=null;const profile=normalProfile(u.star);
- if(!profile.grabEnabled||u.grabCooldown>0)return;
- const target=enemies.filter(p=>!p.grabbedBy&&inRange(u,p,profile)).sort((a,c)=>ahead(u,a)-ahead(u,c)||Math.abs(a.lane-u.lane)-Math.abs(c.lane-u.lane)||a.id-c.id)[0];
- if(target){u.grab={star:u.star,targetId:target.id,age:0,fromX:target.x,fromLane:target.lane,contact:false,rolled:false,executed:false};u.mode='grab';b.emit('grabStart',{id:u.id,targetId:target.id,x:u.x,lane:u.lane});}
+  while(cast.resolved<s.hits.length&&ready(age,s.hits[cast.resolved])){
+    const index=cast.resolved++;
+    const impact=u.star===1?'bite':u.star===2?'punch':u.star===4&&index===4?'slam':'claw';
+    emitMelee(b,cast,impact,{x:u.x,lane:u.lane,index});
+    if(u.star===5){
+      for(const mark of cast.rite.targets){
+        const target=b.units.find(t=>t.id===mark.id&&t.finaleLock?.rite===cast.id);
+        if(target)emitMelee(b,cast,'contact',{x:target.x,lane:target.lane,targetId:target.id,impact,index});
+      }
+    }else{
+      const targets=meleePlants(b,u).filter(t=>u.star===4?nearby(u,t,s):
+        t.id===cast.targetId&&forward({...u,direction:cast.direction},t,u.star===3?u.range/RULES.cell:s.reach));
+      for(const target of targets)strikeMelee(b,u,target,cast,s.ratios[index],impact,s.stun?[EFFECTS.stun(s.stun)]:undefined);
+    }
+  }
+  if(u.star===5&&!cast.verdict&&ready(age,s.judge))executeCast(b,cast,u);
+  if(ready(age,s.duration)){
+    if(s.frenzy)b.applyStatus(u,EFFECTS.frenzy(s.frenzyDuration,{attackRate:s.frenzy,source:u.id}));
+    endMeleeCast(b,u);
+  }
+  return true;
+}
+
+export function configureNormalTargets(b,host){
+  host.meleeReadyAt=0;host.direction=-1;host.speed=0;
+  const distances=host.star===5?[1.6,2.4,2.95]:[host.star===3?1.8:.58];
+  const leftmostStart=Math.ceil(distances.at(-1));
+  if(host.x<cellX(leftmostStart))setCell(host,host.lane,leftmostStart);
+  for(const distance of distances){
+    const t=b.addUnit('plants','pea',1,host.lane,host.col-Math.ceil(distance));
+    Object.assign(t,{x:host.x-distance*RULES.cell,damage:0,range:0,abilityId:'bite',hp:1800,maxHp:1800});
+  }
+  if(host.star===4||host.star===5){
+    for(const lane of [host.lane-1,host.lane+1]){
+      const t=b.addUnit('plants','nut',1,lane,host.col-1);
+      Object.assign(t,{hp:1800,maxHp:1800,damage:0,range:0,abilityId:'bite'});
+    }
+  }
+  b.lab.respawnAt=b.lab.resetAt=b.time+NORMAL_STARS[host.star-1].duration+2.1;
 }

@@ -1,15 +1,37 @@
 import * as T from './three.js';
-import {laneZ} from './config.js';
+import {RULES,cellX,laneZ} from './config.js';
+import {footprint,footprintRadius} from './board-occupancy.js';
 export class ZombieVFX{
- constructor(world){this.world=world;this.entries=new Map();this.geometry=new T.CylinderGeometry(.045,.065,1,7);this.palmGeometry=new T.SphereGeometry(.13,8,6);this.material=new T.MeshBasicMaterial({color:0x91aa74});this.axis=new T.Vector3(0,1,0);}
- update(b){
-  const live=new Set();for(const u of b.zombies){const s=u.grab;if(!s||s.age<.2)continue;const p=b.units.find(p=>p.id===s.targetId);if(!p)continue;live.add(u.id);let e=this.entries.get(u.id);
-   if(!e){const root=new T.Group(),arm=new T.Mesh(this.geometry,this.material),hand=new T.Group(),palm=new T.Mesh(this.palmGeometry,this.material);hand.add(palm);for(let i=0;i<3;i++){const finger=new T.Mesh(this.geometry,this.material);finger.scale.set(.45,.2,.45);finger.position.set((i-1)*.08,.13,0);hand.add(finger);}root.add(arm,hand);this.world.scene.add(root);e={root,arm,hand};this.entries.set(u.id,e);}
-   const start=new T.Vector3(u.x+u.direction*.1,1,laneZ(u.lane)),target=new T.Vector3(p.x,.7,laneZ(p.lane)),t=s.contact?1:Math.min(1,(s.age-.2)/.25),end=start.clone().lerp(target,t),delta=end.clone().sub(start);
-   e.arm.position.copy(start).add(end).multiplyScalar(.5);e.arm.scale.y=delta.length();if(delta.lengthSq()>1e-8)e.arm.quaternion.setFromUnitVectors(this.axis,delta.normalize());e.hand.position.copy(end);
+ constructor(world){
+  this.world=world;
+  this.tileGeometry=new T.PlaneGeometry(RULES.cell-.16,RULES.laneGap-.18).rotateX(-Math.PI/2);
+  this.bodyTiles=new T.InstancedMesh(this.tileGeometry,new T.MeshBasicMaterial({color:0xffcc70,transparent:true,opacity:.29,depthWrite:false,toneMapped:false}),RULES.lanes*RULES.cols);
+  this.pathTiles=new T.InstancedMesh(this.tileGeometry,new T.MeshBasicMaterial({color:0xff8a42,transparent:true,opacity:.44,depthWrite:false,toneMapped:false}),RULES.lanes*RULES.cols);
+  for(const tiles of [this.bodyTiles,this.pathTiles]){
+   tiles.count=0;tiles.frustumCulled=false;tiles.instanceMatrix.setUsage(T.DynamicDrawUsage);world.scene.add(tiles);
   }
-  for(const [id,e]of this.entries)if(!live.has(id)){this.world.scene.remove(e.root);this.entries.delete(id);}
+  this.tileMatrix=new T.Matrix4();
  }
- clear(){for(const e of this.entries.values())this.world.scene.remove(e.root);this.entries.clear();}
- dispose(){this.clear();this.geometry.dispose();this.palmGeometry.dispose();this.material.dispose();}
+ update(b){
+  const body=new Map(),path=new Map(),key=({lane,col})=>lane*RULES.cols+col;
+  for(const unit of b.zombies){
+   if(unit.hp<=0||unit.knockFlight)continue;
+   if(footprintRadius(unit))for(const cell of footprint(unit))body.set(key(cell),cell);
+   if(unit.mode==='chargeWindup'&&unit.charge)for(const cell of unit.charge.cells)path.set(key(cell),cell);
+  }
+  this.showTiles(this.bodyTiles,body,.108);
+  this.showTiles(this.pathTiles,path,.113);
+ }
+ showTiles(tiles,cells,height){
+  tiles.count=0;
+  for(const {lane,col} of cells.values()){
+   this.tileMatrix.makeTranslation(cellX(col),height,laneZ(lane));tiles.setMatrixAt(tiles.count++,this.tileMatrix);
+  }
+  tiles.instanceMatrix.needsUpdate=true;
+ }
+ clear(){this.bodyTiles.count=this.pathTiles.count=0;}
+ dispose(){
+  this.clear();this.tileGeometry.dispose();
+  for(const tiles of [this.bodyTiles,this.pathTiles]){this.world.scene.remove(tiles);tiles.material.dispose();tiles.dispose();}
+ }
 }

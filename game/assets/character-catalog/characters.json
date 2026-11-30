@@ -1,0 +1,1590 @@
+[
+  {
+    "id": "woodland-mushroom",
+    "name": "林地红菇",
+    "category": "plant",
+    "portrait": "woodland-mushroom.png",
+    "facing": "right",
+    "pixelArt": false,
+    "clips": {
+      "idle": "woodland-mushroom-idle",
+      "attack": "woodland-mushroom-attack",
+      "death": "woodland-mushroom-death"
+    },
+    "author": "SpriteCanvas",
+    "source": "https://spritecanvas.com/free-sprite-sheets/mushroom/",
+    "sourceArchiveSha256": "b79894d740172d50050f1db39fe6fa2e97cb7f8007fda55246fcbc1ea2ca52d4",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "note": "原作者披露使用 AI 生成并逐帧处理。",
+    "actionLabels": {
+      "death": "退场"
+    }
+  },
+  {
+    "id": "umber-mushroom",
+    "name": "褐伞菇",
+    "category": "plant",
+    "portrait": "umber-mushroom.png",
+    "facing": "right",
+    "pixelArt": true,
+    "clips": {
+      "idle": "umber-mushroom-idle",
+      "attack": "umber-mushroom-attack",
+      "death": "umber-mushroom-death"
+    },
+    "author": "LuizMelo",
+    "source": "https://luizmelo.itch.io/monsters-creatures-fantasy",
+    "sourceArchiveSha256": "31f90c4c825fc214359289bb654372dd84889a761a10c04f45da266d6f025359",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "actionLabels": {
+      "death": "退场"
+    }
+  },
+  {
+    "id": "snapping-vine",
+    "name": "咬合藤",
+    "category": "plant",
+    "portrait": "snapping-vine.png",
+    "facing": "right",
+    "pixelArt": true,
+    "clips": {
+      "idle": "snapping-vine-idle",
+      "attack": "snapping-vine-attack",
+      "death": "snapping-vine-death"
+    },
+    "author": "Zesh",
+    "source": "https://zeshant.itch.io/carnivorous-plant-enemy-pixel-art",
+    "sourceArchiveSha256": "8f70d06503ce4cf52ee599f60fac8ace55aff3d68f47bc3df91faf0ede75911c",
+    "license": "Zesh",
+    "licenseUrl": "https://zeshant.itch.io/carnivorous-plant-enemy-pixel-art",
+    "note": "使用原配色。素材仅用于项目内，作者允许修改及项目使用，并限制单独分发素材。",
+    "actionLabels": {
+      "death": "退场"
+    }
+  },
+  {
+    "id": "glassjaw-flower",
+    "name": "玻璃颚花",
+    "category": "plant",
+    "portrait": "glassjaw-flower.png",
+    "facing": "right",
+    "pixelArt": false,
+    "clips": {
+      "idle": "glassjaw-flower-idle",
+      "attack": "glassjaw-flower-attack",
+      "death": "glassjaw-flower-death"
+    },
+    "author": "Bevouliin",
+    "source": "https://opengameart.org/content/bevouliin-free-sprite-sheets-plant-monster",
+    "sourceArchiveSha256": "fcf9c2a4d53fce7d4458d17bcbcb08497170399a5600e008416165e09eb02943",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "note": "用作者的两张姿态图离线合成呼吸和前扑动作。",
+    "actionLabels": {
+      "death": "退场"
+    }
+  },
+  {
+    "id": "mire-zombie",
+    "name": "沼地僵尸",
+    "category": "zombie",
+    "portrait": "mire-zombie.png",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "mire-zombie-idle",
+      "attack": "mire-zombie-attack",
+      "walk": "mire-zombie-walk",
+      "death": "mire-zombie-death"
+    },
+    "author": "Cethiel",
+    "source": "https://opengameart.org/content/zombie-fully-animated",
+    "sourceArchiveSha256": "41f3bdcaa035636ca464da5fc388aa4ffb054ff676e00fe0af7f7d43b56f991b",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "note": "保留原始 60 FPS 顺序和全部帧，空间尺寸缩小到项目图集规格。",
+    "actionLabels": {
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "chibi-zombie",
+    "name": "绿衣像素僵尸",
+    "category": "zombie",
+    "portrait": "chibi-zombie.png",
+    "facing": "left",
+    "pixelArt": true,
+    "clips": {
+      "idle": "chibi-zombie-idle",
+      "attack": "chibi-zombie-attack",
+      "walk": "chibi-zombie-walk",
+      "death": "chibi-zombie-death"
+    },
+    "author": "stealthix",
+    "source": "https://opengameart.org/content/animated-monsters",
+    "sourceArchiveSha256": "1d7c1742e1e4c64e9dd07869dc2a46ce7c8e47ffc06d6b1f87745e518bc5a423",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "note": "从连续图条按姿态切出待命与挥拳。",
+    "actionLabels": {
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "nes-zombie",
+    "name": "复古像素僵尸",
+    "category": "zombie",
+    "portrait": "nes-zombie.png",
+    "facing": "left",
+    "pixelArt": true,
+    "clips": {
+      "idle": "nes-zombie-idle",
+      "attack": "nes-zombie-attack",
+      "walk": "nes-zombie-walk",
+      "run": "nes-zombie-run",
+      "death": "nes-zombie-death"
+    },
+    "author": "Chasersgaming",
+    "source": "https://opengameart.org/content/rpg-asset-character-zombie-nes",
+    "sourceArchiveSha256": "3b2dc4fa1bdd87f0b54ec776ed13d5ff778c8b784cd7decd03e6b55377e55880",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "actionLabels": {
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "male-cartoon-zombie",
+    "name": "红衫僵尸",
+    "category": "zombie",
+    "portrait": "male-cartoon-zombie.png",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "male-cartoon-zombie-idle",
+      "attack": "male-cartoon-zombie-attack",
+      "walk": "male-cartoon-zombie-walk",
+      "death": "male-cartoon-zombie-death"
+    },
+    "author": "GameArt2D",
+    "source": "https://www.gameart2d.com/the-zombies-free-sprites.html",
+    "sourceArchiveSha256": "cdb8c305be3f63a3babdde516fed863ac5d598bc49b02d19e9537b441fc685a7",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "actionLabels": {
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "female-cartoon-zombie",
+    "name": "粉发僵尸",
+    "category": "zombie",
+    "portrait": "female-cartoon-zombie.png",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "female-cartoon-zombie-idle",
+      "attack": "female-cartoon-zombie-attack",
+      "walk": "female-cartoon-zombie-walk",
+      "death": "female-cartoon-zombie-death"
+    },
+    "author": "GameArt2D",
+    "source": "https://www.gameart2d.com/the-zombies-free-sprites.html",
+    "sourceArchiveSha256": "cdb8c305be3f63a3babdde516fed863ac5d598bc49b02d19e9537b441fc685a7",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "actionLabels": {
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-backup-dancer",
+    "name": "伴舞僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-backup-dancer-idle",
+      "walk": "classic-backup-dancer-walk",
+      "attack": "classic-backup-dancer-attack",
+      "death": "classic-backup-dancer-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/BackupDancer",
+    "portrait": "classic-zombies/classic-backup-dancer.png"
+  },
+  {
+    "id": "classic-dancing-zombie",
+    "name": "舞王僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-dancing-zombie-idle",
+      "walk": "classic-dancing-zombie-walk",
+      "attack": "classic-dancing-zombie-attack",
+      "death": "classic-dancing-zombie-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/DancingZombie",
+    "portrait": "classic-zombies/classic-dancing-zombie.png"
+  },
+  {
+    "id": "classic-dolphin-rider",
+    "name": "海豚骑士僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-dolphin-rider-idle",
+      "walk": "classic-dolphin-rider-walk",
+      "attack": "classic-dolphin-rider-attack",
+      "death": "classic-dolphin-rider-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/DolphinRiderZombie",
+    "portrait": "classic-zombies/classic-dolphin-rider.png"
+  },
+  {
+    "id": "classic-ducky-tube",
+    "name": "普通鸭子救生圈僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-ducky-tube-idle",
+      "walk": "classic-ducky-tube-walk",
+      "attack": "classic-ducky-tube-attack",
+      "death": "classic-ducky-tube-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/DuckyTubeZombie1",
+    "portrait": "classic-zombies/classic-ducky-tube.png"
+  },
+  {
+    "id": "charger",
+    "name": "冲锋僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "charger-idle",
+      "walk": "charger-walk",
+      "attack": "charger-attack",
+      "death": "charger-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/FootballZombie",
+    "portrait": "classic-zombies/charger.png"
+  },
+  {
+    "id": "classic-jack-in-the-box",
+    "name": "玩偶匣僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-jack-in-the-box-idle",
+      "walk": "classic-jack-in-the-box-walk",
+      "attack": "classic-jack-in-the-box-attack",
+      "death": "classic-jack-in-the-box-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/JackinTheBoxZombie",
+    "portrait": "classic-zombies/classic-jack-in-the-box.png"
+  },
+  {
+    "id": "classic-newspaper",
+    "name": "读报僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-newspaper-idle",
+      "walk": "classic-newspaper-walk",
+      "attack": "classic-newspaper-attack",
+      "death": "classic-newspaper-death",
+      "tear": "classic-newspaper-tear",
+      "rage-walk": "classic-newspaper-rage-walk",
+      "rage-attack": "classic-newspaper-rage-attack"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/NewspaperZombie",
+    "portrait": "classic-zombies/classic-newspaper.png"
+  },
+  {
+    "id": "classic-pole-vaulting",
+    "name": "撑杆僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-pole-vaulting-idle",
+      "walk": "classic-pole-vaulting-walk",
+      "attack": "classic-pole-vaulting-attack",
+      "death": "classic-pole-vaulting-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/PoleVaultingZombie",
+    "portrait": "classic-zombies/classic-pole-vaulting.png"
+  },
+  {
+    "id": "classic-snorkel",
+    "name": "潜水僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "classic-snorkel-idle",
+      "walk": "classic-snorkel-walk",
+      "attack": "classic-snorkel-attack",
+      "death": "classic-snorkel-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/SnorkelZombie",
+    "portrait": "classic-zombies/classic-snorkel.png"
+  },
+  {
+    "id": "normal",
+    "name": "普通僵尸",
+    "category": "zombie",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "normal-idle",
+      "walk": "normal-walk",
+      "attack": "normal-attack",
+      "death": "normal-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/Zombie",
+    "portrait": "classic-zombies/normal.png"
+  },
+  {
+    "id": "classic-coffee-bean",
+    "name": "咖啡豆",
+    "category": "plant",
+    "facing": "right",
+    "pixelArt": false,
+    "portrait": "classic-plants/classic-coffee-bean.png",
+    "clips": {
+      "idle": "classic-coffee-bean-idle",
+      "attack": "classic-coffee-bean-attack",
+      "death": "classic-coffee-bean-death"
+    },
+    "actionLabels": {
+      "attack": "唤醒",
+      "death": "退场"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/CoffeeBean"
+  },
+  {
+    "id": "classic-doom-shroom",
+    "name": "毁灭菇",
+    "category": "plant",
+    "facing": "right",
+    "pixelArt": false,
+    "portrait": "classic-plants/classic-doom-shroom.png",
+    "clips": {
+      "idle": "classic-doom-shroom-idle",
+      "attack": "classic-doom-shroom-attack",
+      "death": "classic-doom-shroom-death"
+    },
+    "actionLabels": {
+      "attack": "引爆",
+      "death": "退场"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/DoomShroom"
+  },
+  {
+    "id": "classic-squash",
+    "name": "窝瓜",
+    "category": "plant",
+    "facing": "right",
+    "pixelArt": false,
+    "portrait": "classic-plants/classic-squash.png",
+    "clips": {
+      "idle": "classic-squash-idle",
+      "attack": "classic-squash-attack",
+      "death": "classic-squash-death"
+    },
+    "actionLabels": {
+      "attack": "压击",
+      "death": "退场"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Squash"
+  },
+  {
+    "id": "classic-cherry-bomb",
+    "name": "樱桃炸弹",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "reanim-classic-cherry-bomb-idle",
+      "attack": "reanim-classic-cherry-bomb-attack",
+      "death": "reanim-classic-cherry-bomb-death"
+    },
+    "source": "assets/pvz1/raw/original/reanim/CherryBomb.reanim",
+    "portrait": "reanim-previews/classic-cherry-bomb.png",
+    "actionLabels": {
+      "attack": "引爆",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-jalapeno",
+    "name": "火爆辣椒",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "reanim-classic-jalapeno-idle",
+      "attack": "reanim-classic-jalapeno-attack",
+      "death": "reanim-classic-jalapeno-death"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Jalapeno.reanim",
+    "portrait": "reanim-previews/classic-jalapeno.png",
+    "actionLabels": {
+      "attack": "点燃",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-tangle-kelp",
+    "name": "缠绕水草",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "reanim-classic-tangle-kelp-idle",
+      "attack": "reanim-classic-tangle-kelp-attack",
+      "death": "reanim-classic-tangle-kelp-death"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Tanglekelp.reanim",
+    "portrait": "reanim-previews/classic-tangle-kelp.png",
+    "actionLabels": {
+      "attack": "抓取",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-buckethead",
+    "name": "铁桶僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "reanim-classic-buckethead-idle",
+      "walk": "reanim-classic-buckethead-walk",
+      "attack": "reanim-classic-buckethead-attack",
+      "death": "reanim-shared-zombie-death"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+    "portrait": "reanim-previews/classic-buckethead.png"
+  },
+  {
+    "id": "classic-conehead",
+    "name": "路障僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "reanim-classic-conehead-idle",
+      "walk": "reanim-classic-conehead-walk",
+      "attack": "reanim-classic-conehead-attack",
+      "death": "reanim-shared-zombie-death"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+    "portrait": "reanim-previews/classic-conehead.png"
+  },
+  {
+    "id": "classic-cone-ducky",
+    "name": "路障救生圈僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "reanim-classic-cone-ducky-idle",
+      "walk": "reanim-classic-cone-ducky-walk",
+      "attack": "reanim-classic-cone-ducky-attack",
+      "death": "reanim-shared-zombie-waterdeath"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+    "portrait": "reanim-previews/classic-cone-ducky.png",
+    "actionLabels": {
+      "walk": "游泳",
+      "attack": "啃咬",
+      "death": "下沉"
+    }
+  },
+  {
+    "id": "classic-bucket-ducky",
+    "name": "铁桶救生圈僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "reanim-classic-bucket-ducky-idle",
+      "walk": "reanim-classic-bucket-ducky-walk",
+      "attack": "reanim-classic-bucket-ducky-attack",
+      "death": "reanim-shared-zombie-waterdeath"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+    "portrait": "reanim-previews/classic-bucket-ducky.png",
+    "actionLabels": {
+      "walk": "游泳",
+      "attack": "啃咬",
+      "death": "下沉"
+    }
+  },
+  {
+    "id": "classic-flag-zombie",
+    "name": "旗帜僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "reanim-classic-flag-zombie-idle",
+      "walk": "reanim-classic-flag-zombie-walk",
+      "attack": "reanim-classic-flag-zombie-attack",
+      "death": "reanim-shared-zombie-death"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+    "portrait": "reanim-previews/classic-flag-zombie.png"
+  },
+  {
+    "id": "shield",
+    "name": "护盾僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "reanim-shield-idle",
+      "walk": "reanim-shield-walk",
+      "attack": "reanim-shield-attack",
+      "death": "reanim-shared-zombie-death"
+    },
+    "source": "assets/pvz1/raw/original/reanim/Zombie.reanim",
+    "portrait": "reanim-previews/shield.png"
+  },
+  {
+    "id": "classic-grave-buster",
+    "name": "墓碑吞噬者",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "particle-classic-grave-buster-idle",
+      "attack": "particle-classic-grave-buster-attack",
+      "death": "particle-classic-grave-buster-death"
+    },
+    "source": "assets/pvz1/raw/original/particles/GraveBusterDie.xml",
+    "portrait": "particle-previews/classic-grave-buster.png",
+    "actionLabels": {
+      "attack": "吞噬",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-hypno-shroom",
+    "name": "魅惑菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "particle-classic-hypno-shroom-idle",
+      "attack": "particle-classic-hypno-shroom-attack",
+      "death": "particle-classic-hypno-shroom-death"
+    },
+    "source": "assets/pvz1/raw/original/particles/MindControl.xml",
+    "portrait": "particle-previews/classic-hypno-shroom.png",
+    "actionLabels": {
+      "attack": "魅惑",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-ice-shroom",
+    "name": "寒冰菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "particle-classic-ice-shroom-idle",
+      "attack": "particle-classic-ice-shroom-attack",
+      "death": "particle-classic-ice-shroom-death"
+    },
+    "source": "assets/pvz1/raw/original/particles/IceTrap.xml",
+    "portrait": "particle-previews/classic-ice-shroom.png",
+    "actionLabels": {
+      "attack": "冻结",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-potato-mine",
+    "name": "土豆地雷",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "particle-classic-potato-mine-idle",
+      "attack": "particle-classic-potato-mine-attack",
+      "death": "particle-classic-potato-mine-death"
+    },
+    "source": "assets/pvz1/raw/original/particles/PotatoMine.xml",
+    "portrait": "particle-previews/classic-potato-mine.png",
+    "actionLabels": {
+      "attack": "引爆",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-blover",
+    "name": "三叶草",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-blover-idle",
+      "attack": "completed-classic-blover-attack",
+      "death": "completed-classic-blover-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Blover",
+    "portrait": "completed-previews/classic-blover.png",
+    "actionLabels": {
+      "attack": "吹风",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-cactus",
+    "name": "仙人掌",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-cactus-idle",
+      "attack": "completed-classic-cactus-attack",
+      "death": "completed-classic-cactus-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Cactus",
+    "portrait": "completed-previews/classic-cactus.png",
+    "actionLabels": {
+      "attack": "发射尖刺",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-chomper",
+    "name": "大嘴花",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-chomper-idle",
+      "attack": "completed-classic-chomper-attack",
+      "death": "completed-classic-chomper-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Chomper",
+    "portrait": "completed-previews/classic-chomper.png",
+    "actionLabels": {
+      "attack": "啃咬",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-flower-pot",
+    "name": "花盆",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-flower-pot-idle",
+      "attack": "completed-classic-flower-pot-attack",
+      "death": "completed-classic-flower-pot-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/FlowerPot",
+    "portrait": "completed-previews/classic-flower-pot.png",
+    "actionLabels": {
+      "attack": "承载",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "bloom",
+    "name": "爆裂菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-bloom-idle",
+      "attack": "completed-bloom-attack",
+      "death": "completed-bloom-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/FumeShroom",
+    "portrait": "completed-previews/bloom.png",
+    "actionLabels": {
+      "attack": "喷雾",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-garlic",
+    "name": "大蒜",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-garlic-idle",
+      "attack": "completed-classic-garlic-attack",
+      "death": "completed-classic-garlic-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Garlic",
+    "portrait": "completed-previews/classic-garlic.png",
+    "actionLabels": {
+      "attack": "驱赶",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-gatling-pea",
+    "name": "机枪豌豆",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-gatling-pea-idle",
+      "attack": "completed-classic-gatling-pea-attack",
+      "death": "completed-classic-gatling-pea-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/GatlingPea",
+    "portrait": "completed-previews/classic-gatling-pea.png",
+    "actionLabels": {
+      "attack": "四连射",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-gloom-shroom",
+    "name": "忧郁菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-gloom-shroom-idle",
+      "attack": "completed-classic-gloom-shroom-attack",
+      "death": "completed-classic-gloom-shroom-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/GloomShroom",
+    "portrait": "completed-previews/classic-gloom-shroom.png",
+    "actionLabels": {
+      "attack": "环形喷雾",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-lily-pad",
+    "name": "睡莲",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-lily-pad-idle",
+      "attack": "completed-classic-lily-pad-attack",
+      "death": "completed-classic-lily-pad-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/LilyPad",
+    "portrait": "completed-previews/classic-lily-pad.png",
+    "actionLabels": {
+      "attack": "承载",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "pea",
+    "name": "豌豆射手",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-pea-idle",
+      "attack": "completed-pea-attack",
+      "death": "completed-pea-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Peashooter",
+    "portrait": "completed-previews/pea.png",
+    "actionLabels": {
+      "attack": "发射豌豆",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-plantern",
+    "name": "路灯花",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-plantern-idle",
+      "attack": "completed-classic-plantern-attack",
+      "death": "completed-classic-plantern-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Plantern",
+    "portrait": "completed-previews/classic-plantern.png",
+    "actionLabels": {
+      "attack": "照明",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-puff-shroom",
+    "name": "小喷菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-puff-shroom-idle",
+      "attack": "completed-classic-puff-shroom-attack",
+      "death": "completed-classic-puff-shroom-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/PuffShroom",
+    "portrait": "completed-previews/classic-puff-shroom.png",
+    "actionLabels": {
+      "attack": "喷射孢子",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-pumpkin",
+    "name": "南瓜头",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-pumpkin-idle",
+      "attack": "completed-classic-pumpkin-attack",
+      "death": "completed-classic-pumpkin-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/PumpkinHead",
+    "portrait": "completed-previews/classic-pumpkin.png",
+    "actionLabels": {
+      "attack": "护壳",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-repeater",
+    "name": "双发射手",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-repeater-idle",
+      "attack": "completed-classic-repeater-attack",
+      "death": "completed-classic-repeater-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Repeater",
+    "portrait": "completed-previews/classic-repeater.png",
+    "actionLabels": {
+      "attack": "双发豌豆",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-scaredy-shroom",
+    "name": "胆小菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-scaredy-shroom-idle",
+      "attack": "completed-classic-scaredy-shroom-attack",
+      "death": "completed-classic-scaredy-shroom-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/ScaredyShroom",
+    "portrait": "completed-previews/classic-scaredy-shroom.png",
+    "actionLabels": {
+      "attack": "喷射孢子",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-sea-shroom",
+    "name": "海蘑菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-sea-shroom-idle",
+      "attack": "completed-classic-sea-shroom-attack",
+      "death": "completed-classic-sea-shroom-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/SeaShroom",
+    "portrait": "completed-previews/classic-sea-shroom.png",
+    "actionLabels": {
+      "attack": "喷射孢子",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "frost",
+    "name": "寒冰射手",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-frost-idle",
+      "attack": "completed-frost-attack",
+      "death": "completed-frost-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/SnowPea",
+    "portrait": "completed-previews/frost.png",
+    "actionLabels": {
+      "attack": "发射寒冰豌豆",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-spikerock",
+    "name": "地刺王",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-spikerock-idle",
+      "attack": "completed-classic-spikerock-attack",
+      "death": "completed-classic-spikerock-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Spikerock",
+    "portrait": "completed-previews/classic-spikerock.png",
+    "actionLabels": {
+      "attack": "尖刺顶击",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-spikeweed",
+    "name": "地刺",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-spikeweed-idle",
+      "attack": "completed-classic-spikeweed-attack",
+      "death": "completed-classic-spikeweed-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Spikeweed",
+    "portrait": "completed-previews/classic-spikeweed.png",
+    "actionLabels": {
+      "attack": "尖刺顶击",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-split-pea",
+    "name": "裂荚射手",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-split-pea-idle",
+      "attack": "completed-classic-split-pea-attack",
+      "death": "completed-classic-split-pea-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/SplitPea",
+    "portrait": "completed-previews/classic-split-pea.png",
+    "actionLabels": {
+      "attack": "双向射击",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-starfruit",
+    "name": "杨桃",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-starfruit-idle",
+      "attack": "completed-classic-starfruit-attack",
+      "death": "completed-classic-starfruit-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Starfruit",
+    "portrait": "completed-previews/classic-starfruit.png",
+    "actionLabels": {
+      "attack": "五向星弹",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-sunflower",
+    "name": "向日葵",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-sunflower-idle",
+      "attack": "completed-classic-sunflower-attack",
+      "death": "completed-classic-sunflower-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/SunFlower",
+    "portrait": "completed-previews/classic-sunflower.png",
+    "actionLabels": {
+      "attack": "产出阳光",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-sun-shroom",
+    "name": "阳光菇",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-sun-shroom-idle",
+      "attack": "completed-classic-sun-shroom-attack",
+      "death": "completed-classic-sun-shroom-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/SunShroom",
+    "portrait": "completed-previews/classic-sun-shroom.png",
+    "actionLabels": {
+      "attack": "产出阳光",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-tallnut",
+    "name": "高坚果",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-tallnut-idle",
+      "attack": "completed-classic-tallnut-attack",
+      "death": "completed-classic-tallnut-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/TallNut",
+    "portrait": "completed-previews/classic-tallnut.png",
+    "actionLabels": {
+      "attack": "格挡",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-threepeater",
+    "name": "三线射手",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-threepeater-idle",
+      "attack": "completed-classic-threepeater-attack",
+      "death": "completed-classic-threepeater-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Threepeater",
+    "portrait": "completed-previews/classic-threepeater.png",
+    "actionLabels": {
+      "attack": "三路发射",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-torchwood",
+    "name": "火炬树桩",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-torchwood-idle",
+      "attack": "completed-classic-torchwood-attack",
+      "death": "completed-classic-torchwood-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/Torchwood",
+    "portrait": "completed-previews/classic-torchwood.png",
+    "actionLabels": {
+      "attack": "点燃豌豆",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-twin-sunflower",
+    "name": "双子向日葵",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-classic-twin-sunflower-idle",
+      "attack": "completed-classic-twin-sunflower-attack",
+      "death": "completed-classic-twin-sunflower-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/TwinSunflower",
+    "portrait": "completed-previews/classic-twin-sunflower.png",
+    "actionLabels": {
+      "attack": "产出双阳光",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "nut",
+    "name": "坚果守卫",
+    "category": "plant",
+    "pixelArt": false,
+    "facing": "right",
+    "clips": {
+      "idle": "completed-nut-idle",
+      "attack": "completed-nut-attack",
+      "death": "completed-nut-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Plants/WallNut",
+    "portrait": "completed-previews/nut.png",
+    "actionLabels": {
+      "attack": "格挡",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-imp",
+    "name": "小鬼僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "completed-classic-imp-idle",
+      "walk": "completed-classic-imp-walk",
+      "attack": "completed-classic-imp-attack",
+      "death": "completed-classic-imp-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/Imp",
+    "portrait": "completed-previews/classic-imp.png"
+  },
+  {
+    "id": "classic-zomboni",
+    "name": "冰车僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "facing": "left",
+    "clips": {
+      "idle": "completed-classic-zomboni-idle",
+      "walk": "completed-classic-zomboni-walk",
+      "attack": "completed-classic-zomboni-attack",
+      "death": "completed-classic-zomboni-death"
+    },
+    "source": "assets/pvz1/raw/web-classic/663/images/Zombies/Zomboni",
+    "portrait": "completed-previews/classic-zomboni.png",
+    "actionLabels": {
+      "walk": "行驶",
+      "attack": "碾压"
+    }
+  },
+  {
+    "id": "classic-magnet-shroom",
+    "name": "磁力菇",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-magnet-shroom-idle",
+      "attack": "remaining-classic-magnet-shroom-attack",
+      "death": "remaining-classic-magnet-shroom-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Magnetshroom.reanim",
+    "portrait": "remaining-previews/classic-magnet-shroom.png",
+    "actionLabels": {
+      "attack": "吸取金属",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-cabbage-pult",
+    "name": "卷心菜投手",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-cabbage-pult-idle",
+      "attack": "remaining-classic-cabbage-pult-attack",
+      "death": "remaining-classic-cabbage-pult-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Cabbagepult.reanim",
+    "portrait": "remaining-previews/classic-cabbage-pult.png",
+    "actionLabels": {
+      "attack": "投掷卷心菜",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-kernel-pult",
+    "name": "玉米投手",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-kernel-pult-idle",
+      "attack": "remaining-classic-kernel-pult-attack",
+      "death": "remaining-classic-kernel-pult-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Cornpult.reanim",
+    "portrait": "remaining-previews/classic-kernel-pult.png",
+    "actionLabels": {
+      "attack": "投掷玉米",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-umbrella-leaf",
+    "name": "叶子保护伞",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-umbrella-leaf-idle",
+      "attack": "remaining-classic-umbrella-leaf-attack",
+      "death": "remaining-classic-umbrella-leaf-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Umbrellaleaf.reanim",
+    "portrait": "remaining-previews/classic-umbrella-leaf.png",
+    "actionLabels": {
+      "attack": "撑伞格挡",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-marigold",
+    "name": "金盏花",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-marigold-idle",
+      "attack": "remaining-classic-marigold-attack",
+      "death": "remaining-classic-marigold-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Marigold.reanim",
+    "portrait": "remaining-previews/classic-marigold.png",
+    "actionLabels": {
+      "attack": "产出金币",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-melon-pult",
+    "name": "西瓜投手",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-melon-pult-idle",
+      "attack": "remaining-classic-melon-pult-attack",
+      "death": "remaining-classic-melon-pult-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Melonpult.reanim",
+    "portrait": "remaining-previews/classic-melon-pult.png",
+    "actionLabels": {
+      "attack": "投掷西瓜",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-cattail",
+    "name": "香蒲",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-cattail-idle",
+      "attack": "remaining-classic-cattail-attack",
+      "death": "remaining-classic-cattail-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Cattail.reanim",
+    "portrait": "remaining-previews/classic-cattail.png",
+    "actionLabels": {
+      "attack": "发射尖刺",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-winter-melon",
+    "name": "冰瓜投手",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-winter-melon-idle",
+      "attack": "remaining-classic-winter-melon-attack",
+      "death": "remaining-classic-winter-melon-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/WinterMelon.reanim",
+    "portrait": "remaining-previews/classic-winter-melon.png",
+    "actionLabels": {
+      "attack": "投掷冰瓜",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-gold-magnet",
+    "name": "吸金磁",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-gold-magnet-idle",
+      "attack": "remaining-classic-gold-magnet-attack",
+      "death": "remaining-classic-gold-magnet-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/GoldMagnet.reanim",
+    "portrait": "remaining-previews/classic-gold-magnet.png",
+    "actionLabels": {
+      "attack": "吸取金币",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-cob-cannon",
+    "name": "玉米加农炮",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-cob-cannon-idle",
+      "attack": "remaining-classic-cob-cannon-attack",
+      "death": "remaining-classic-cob-cannon-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/CobCannon.reanim",
+    "portrait": "remaining-previews/classic-cob-cannon.png",
+    "actionLabels": {
+      "attack": "发射玉米炮",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-imitater",
+    "name": "模仿者",
+    "category": "plant",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-imitater-idle",
+      "attack": "remaining-classic-imitater-attack",
+      "death": "remaining-classic-imitater-death"
+    },
+    "facing": "right",
+    "source": "assets/pvz1/raw/original/reanim/Imitater.reanim",
+    "portrait": "remaining-previews/classic-imitater.png",
+    "actionLabels": {
+      "attack": "变身",
+      "death": "退场"
+    }
+  },
+  {
+    "id": "classic-bobsled-team",
+    "name": "雪橇僵尸小队",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-bobsled-team-idle",
+      "walk": "remaining-classic-bobsled-team-walk",
+      "attack": "remaining-classic-bobsled-team-attack",
+      "death": "remaining-classic-bobsled-team-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_bobsled.reanim",
+    "portrait": "remaining-previews/classic-bobsled-team.png",
+    "actionLabels": {
+      "walk": "推雪橇",
+      "attack": "啃咬",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-balloon-zombie",
+    "name": "气球僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-balloon-zombie-idle",
+      "walk": "remaining-classic-balloon-zombie-walk",
+      "attack": "remaining-classic-balloon-zombie-attack",
+      "death": "remaining-classic-balloon-zombie-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_balloon.reanim",
+    "portrait": "remaining-previews/classic-balloon-zombie.png",
+    "actionLabels": {
+      "walk": "飞行",
+      "attack": "啃咬",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-digger-zombie",
+    "name": "矿工僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-digger-zombie-idle",
+      "walk": "remaining-classic-digger-zombie-walk",
+      "attack": "remaining-classic-digger-zombie-attack",
+      "death": "remaining-classic-digger-zombie-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_digger.reanim",
+    "portrait": "remaining-previews/classic-digger-zombie.png",
+    "actionLabels": {
+      "walk": "行走",
+      "attack": "啃咬",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-pogo-zombie",
+    "name": "跳跳僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-pogo-zombie-idle",
+      "walk": "remaining-classic-pogo-zombie-walk",
+      "attack": "remaining-classic-pogo-zombie-attack",
+      "death": "remaining-classic-pogo-zombie-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_pogo.reanim",
+    "portrait": "remaining-previews/classic-pogo-zombie.png",
+    "actionLabels": {
+      "walk": "跳跃",
+      "attack": "啃咬",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-zombie-yeti",
+    "name": "雪人僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-zombie-yeti-idle",
+      "walk": "remaining-classic-zombie-yeti-walk",
+      "attack": "remaining-classic-zombie-yeti-attack",
+      "death": "remaining-classic-zombie-yeti-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_yeti.reanim",
+    "portrait": "remaining-previews/classic-zombie-yeti.png",
+    "actionLabels": {
+      "walk": "行走",
+      "attack": "啃咬",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-bungee-zombie",
+    "name": "蹦极僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-bungee-zombie-idle",
+      "walk": "remaining-classic-bungee-zombie-walk",
+      "attack": "remaining-classic-bungee-zombie-attack",
+      "death": "remaining-classic-bungee-zombie-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_bungi.reanim",
+    "portrait": "remaining-previews/classic-bungee-zombie.png",
+    "actionLabels": {
+      "walk": "下降",
+      "attack": "抓取",
+      "death": "撤离"
+    }
+  },
+  {
+    "id": "classic-ladder-zombie",
+    "name": "扶梯僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-ladder-zombie-idle",
+      "walk": "remaining-classic-ladder-zombie-walk",
+      "attack": "remaining-classic-ladder-zombie-attack",
+      "death": "remaining-classic-ladder-zombie-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_ladder.reanim",
+    "portrait": "remaining-previews/classic-ladder-zombie.png",
+    "actionLabels": {
+      "walk": "携梯行走",
+      "attack": "架梯",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-catapult-zombie",
+    "name": "投石车僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-catapult-zombie-idle",
+      "walk": "remaining-classic-catapult-zombie-walk",
+      "attack": "remaining-classic-catapult-zombie-attack",
+      "death": "remaining-classic-catapult-zombie-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_catapult.reanim",
+    "portrait": "remaining-previews/classic-catapult-zombie.png",
+    "actionLabels": {
+      "walk": "行驶",
+      "attack": "投掷",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-gargantuar",
+    "name": "巨人僵尸",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-gargantuar-idle",
+      "walk": "remaining-classic-gargantuar-walk",
+      "attack": "remaining-classic-gargantuar-attack",
+      "death": "remaining-classic-gargantuar-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_gargantuar.reanim",
+    "portrait": "remaining-previews/classic-gargantuar.png",
+    "actionLabels": {
+      "walk": "行走",
+      "attack": "砸击",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "classic-dr-zomboss",
+    "name": "僵王博士及僵王机甲",
+    "category": "zombie",
+    "pixelArt": false,
+    "clips": {
+      "idle": "remaining-classic-dr-zomboss-idle",
+      "walk": "remaining-classic-dr-zomboss-walk",
+      "attack": "remaining-classic-dr-zomboss-attack",
+      "death": "remaining-classic-dr-zomboss-death"
+    },
+    "facing": "left",
+    "source": "assets/pvz1/raw/original/reanim/Zombie_boss.reanim",
+    "portrait": "remaining-previews/classic-dr-zomboss.png",
+    "actionLabels": {
+      "walk": "机甲进场",
+      "attack": "喷吐",
+      "death": "死亡"
+    }
+  },
+  {
+    "id": "shell",
+    "name": "驮壳僵尸",
+    "category": "zombie",
+    "portrait": "recovered-actions/shell.png",
+    "facing": "left",
+    "pixelArt": false,
+    "clips": {
+      "idle": "shell-idle",
+      "walk": "shell-walk",
+      "attack": "shell-attack",
+      "death": "shell-death"
+    },
+    "source": "game/assets/character-catalog/classic-zombies/normal-atlas.png",
+    "actionLabels": {
+      "attack": "啃咬",
+      "death": "倒地脱壳"
+    }
+  }
+]

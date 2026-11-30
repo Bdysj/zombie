@@ -1,41 +1,191 @@
-import {RULES,cellX,laneZ} from './config.js';
-import {tickNormalZombie} from './normal-zombie-skill.js';
+import {BLOOM,bloomSkillInfo,tickBloom} from './bloom-skill.js';
+import {RULES,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,laneZ,statsFor} from './config.js';
+import {tickMireZombie} from './mire-zombie-skill.js';
+import {tickNewspaperZombie} from './newspaper-zombie-skill.js';
+import {tickPoleZombie} from './pole-zombie-skill.js';
+import {tickRedZombie} from './red-zombie-skill.js';
+import {tickImpZombie} from './imp-zombie-skill.js';
+import {tickPixelZombie} from './pixel-zombie-skill.js';
+import {driveZomboni} from './zomboni-zombie-skill.js';
+import {CLASSIC_PLANTS} from './classic-plants.js';
+import {tickClassicPlant} from './classic-plant-skills.js';
+import {RESERVE_PLANTS,RESERVE_ZOMBIES} from './reserve-cards.js';
+import {ALMANAC_PLANTS} from './almanac-cards.js';
+import {MELEE_PLANTS,MELEE_ZOMBIES,ZOMBIE_MELEE} from './melee-cards.js';
+import {tickAlmanacPlant,tickAlmanacZombie} from './almanac-skills.js';
+import {tickReservePlant,tickReserveZombie} from './reserve-skills.js';
+import {tickWoodlandMushroom,woodlandSkillInfo} from './woodland-mushroom-skill.js';
+import {tickUmberMushroom,umberSkillInfo} from './umber-mushroom-skill.js';
+import {frostSkillInfo,tickFrost} from './frost-skill.js';
+import {tickVine,vineSkillInfo} from './vine-skill.js';
+import {doomSkillInfo,tickDoom} from './doom-skill.js';
+import {CACTUS,cactusSkillInfo,tickCactus} from './cactus-skill.js';
+import {potatoSkillInfo,tickPotato} from './potato-skill.js';
+import {REPEATER,repeaterSkillInfo,tickRepeater} from './repeater-skill.js';
+import {GATLING,gatlingSkillInfo,tickGatling} from './gatling-skill.js';
+import {attackRate} from './statuses.js';
+import {THREEPEATER,mouthTiming} from './shooter-mouth.js';
+import {threepeaterSkillInfo,tickThreepeater} from './threepeater-skill.js';
+import {CHOMPER,GLOOM_SHROOM,PUFF_SHROOM,SEA_SHROOM,SPLIT_PEA,STARFRUIT} from './plant-skill-projectiles.js';
+import {splitSkillInfo,tickSplitPea} from './split-pea-skill.js';
+import {puffSkillInfo,tickPuffShroom} from './puff-shroom-skill.js';
+import {seaSkillInfo,tickSeaShroom} from './sea-shroom-skill.js';
+import {starSkillInfo,tickStarfruit} from './starfruit-skill.js';
+import {chomperSkillInfo,tickChomper} from './chomper-skill.js';
+import {gloomSkillInfo,tickGloomShroom} from './gloom-shroom-skill.js';
+import {FORTRESS_PLANTS,fortressInfo,tickFortress} from './nut-fortress-skill.js';
+import {MELON_PLANTS,melonInfo,tickMelon} from './melon-skill.js';
+import {tickChargerZombie} from './charger-zombie-skill.js';
+import {footprintRadius,laneDistance,laneGap,xGap} from './board-occupancy.js';
 export const ABILITIES={
- pea:{name:'豌豆射手',five:'万向豌豆风暴',clip:'pea'},frost:{name:'寒冰射手',five:'极寒三重柱',clip:'frost'},bloom:{name:'爆裂菇',five:'万象毒烟花',clip:'bloom'},nut:{name:'坚果守卫',five:'天坠山岳',clip:'nut'},rime:{name:'霜牙射手',five:'极寒巨荚',clip:'pea'},forge:{name:'熔壳堡垒',five:'熔核星爆',clip:'nut'}
+ pea:{name:'豌豆射手',five:'万向豌豆风暴',clip:'pea'},frost:{name:'寒冰射手',five:'极寒冰封',clip:'frost'},bloom:{name:'爆裂菇',five:'万毒创生·灭世孢灾',clip:'bloom'},nut:{name:'坚果守卫',five:'永恒守护·万壳天陨',clip:'nut'}
 };
-export function abilityInfo(id,star){
- const a=ABILITIES[id];if(id==='bloom')return [null,
- {name:'爆裂孢子',timing:'每2.4秒一颗',steps:['锁定本路目标','抛射普通爆裂孢子','命中造成原有范围伤害'],note:'一星保持原有攻击机制。'},
- {name:'急速孢子',timing:'每1.5秒一颗',steps:['锁定本路目标','加快抛射频率','孢子落地造成范围伤害'],note:'二星专注提升攻击频率。'},
- {name:'带毒孢子',timing:'每1.5秒一颗 · 中毒3秒',steps:['孢子包裹紫色毒物','命中附加持续中毒','每0.25秒结算毒伤，持续3秒'],note:'毒物每秒造成面板伤害的20%；同一施法者刷新持续时间，不无限叠加。'},
- {name:'四格瘴池',timing:'每3秒一颗 · 毒区3秒',steps:['抛射带毒孢子并锁定落点','落地形成2×2格紫色毒区','经过毒区的敌人中毒，离开后仍持续3秒'],note:'每个毒区持续3秒；同一来源重叠不重复叠毒。'},
- {name:'万象毒烟花',timing:'升空1.2秒 → 全屏毒域3秒 · 冷却8秒',steps:['向上发射一颗毒物烟花','高空爆炸，紫色粒子扩散全场','全部63格染毒，敌方获得四星相同中毒效果'],note:'场内及持续期间新上场的敌方单位均可中毒。全屏粒子不遮蔽卡牌与生命条。'}][star];
+export function abilityInfo(id,star,balance){
+ if(FORTRESS_PLANTS.includes(id))return fortressInfo(id,star);
+ if(MELON_PLANTS.includes(id))return melonInfo(id,star);
+ const melee=MELEE_PLANTS[id];
+ if(melee)return {name:melee.trait,timing:`间隔 ${Number(statsFor(id,star).interval.toFixed(2))} 秒`,steps:[melee.description],note:''};
+ if(ALMANAC_PLANTS[id]){
+  const plant=ALMANAC_PLANTS[id];
+  return {name:plant.trait,timing:'满足条件时自动触发',steps:[plant.description],note:''};
+ }
+ if(id===POTATO_MINE)return potatoSkillInfo(star);
+ if(id===REPEATER)return repeaterSkillInfo(star);
+ if(id===GATLING)return gatlingSkillInfo(star);
+ if(id===THREEPEATER)return threepeaterSkillInfo(star);
+ if(id===SPLIT_PEA)return splitSkillInfo(star);
+ if(id===PUFF_SHROOM)return puffSkillInfo(star);
+ if(id===SEA_SHROOM)return seaSkillInfo(star);
+ if(id===STARFRUIT)return starSkillInfo(star);
+ if(id===CHOMPER)return chomperSkillInfo(star);
+ if(id===GLOOM_SHROOM)return gloomSkillInfo(star);
+ if(id===CACTUS)return cactusSkillInfo(star);
+ if(RESERVE_PLANTS[id]){
+  const plant=RESERVE_PLANTS[id];
+  return {name:plant.trait,timing:`准备 ${plant.windup} 秒 · 触发后退场`,steps:[plant.description],note:''};
+ }
+ const classic=CLASSIC_PLANTS[id];
+ if(classic){
+  const interval=Number(statsFor(id,star).interval.toFixed(2));
+  return {name:classic.trait,timing:interval?`间隔 ${interval} 秒`:'满足条件时触发',
+   steps:[classic.description],note:'各星级沿用同一种技能，按现有规则成长。'};
+ }
+ if(id===WOODLAND_MUSHROOM)return woodlandSkillInfo(star);
+ if(id===UMBER_MUSHROOM)return umberSkillInfo(star,balance?.config.criticalMultiplier);
+ if(id==='frost')return frostSkillInfo(star);
+ if(id===SNAPPING_VINE)return vineSkillInfo(star);
+ if(id===DOOM_SHROOM)return doomSkillInfo(star);
+ if(id===BLOOM)return bloomSkillInfo(star);
+ const a=ABILITIES[id];
  if(star<5)return {name:a.name+' · '+star+'星',timing:'按基础攻击间隔循环',steps:['按施法者阵营寻找敌方目标','从角色或附魔投影的锚点释放','伤害、减速与冷却由技能系统结算'],note:'技能可由任意植物或僵尸承载；伤害按承载者面板计算。'};
- return {pea:{name:a.five,timing:'散射2秒 → 冷却1秒',steps:['中心聚能','每0.1秒向360°散射24颗豌豆','20轮结束，冷却1秒后重复'],note:'真实二维弹道，向所有方向攻击敌方，每颗14%面板伤害。'},frost:{name:a.five,timing:'喷射3秒 → 冷却4秒',steps:['喷口对齐嘴部，保持前倾姿态','扇形冰柱连续覆盖自身及相邻上下路','每0.1秒结算伤害，3秒后收束'],note:'每次8%面板伤害并减速；边缘自动裁剪。'},nut:{name:a.five,timing:'蓄力0.65秒 → 1.45秒重砸 → 冷却3秒',steps:['翻倍并锁定敌人所在2×2格','旋转跳跃至屏幕外','重砸四格，恢复体型并随机驻留空格'],note:'250%面板伤害；不会覆盖其他角色。'},rime:{name:a.five,timing:'锁定 → 0.55秒破土',steps:['锁定单个敌人','极寒巨荚破土咬合','冻结0.8秒，目标死亡则落空'],note:'非正面单体伤害。'},forge:{name:a.five,timing:'抛射 → 范围星爆',steps:['锁定近程目标','熔核抛射','落点范围爆炸'],note:'保留高生命前排定位。'}}[id];
+ return {name:a.five,timing:'散射2秒 → 冷却1秒',steps:['中心聚能','每0.1秒向360°散射24颗豌豆','20轮结束，冷却1秒后重复'],note:'真实二维弹道，向所有方向攻击敌方，每颗14%面板伤害。'};
 }
+function tickMelee(b,u,card,walks,dt){
+ const attack=b.attackContext(u,true);
+ const targets=b.targets(attack).filter(target=>laneGap(u,target)===0&&!target.grabbedBy);
+ const inReach=target=>xGap(u,target)<=u.range&&
+  (attack.blindOrigin||(target.x-u.x)*u.direction>=-.22-(footprintRadius(u)+footprintRadius(target))*RULES.cell);
+ const swing=u.skill?.kind==='melee'?u.skill:null;
+ if(swing){
+  if(!swing.landed&&b.time+1e-8>=swing.hitAt){
+   swing.landed=true;
+   const target=targets.find(target=>target.id===swing.targetId&&inReach(target));
+   if(target)b.basicStrike(u,target,b.damage(u));
+  }
+  if(b.time+1e-8<swing.end)return;
+  u.skill=null;
+ }
+ if(walks)u.mode='idle';
+ const target=targets.filter(target=>walks||inReach(target)).sort((a,c)=>xGap(u,a)-xGap(u,c)||a.id-c.id)[0];
+ if(!target)return;
+ if(walks){
+  u.direction=Math.sign(target.x-u.x)||u.direction;
+  if(!inReach(target)){
+   if(b.canMove(u))b.walkToward(u,target,dt);
+   return;
+  }
+ }
+ if(u.cooldown>1e-8||!b.canBasicAttack(u))return;
+ b.beginAbility(u);
+ u.cooldown=u.interval;
+ u.skill={kind:'melee',start:b.time,hitAt:b.time+card.windup,end:b.time+card.attackTime,targetId:target.id,landed:false};
+ if(walks)u.mode='bite';
+ b.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind:walks?u.type:u.abilityId,star:u.star});
+}
+
 // The runtime knows only hosts and combat services; no plant/zombie class imports.
 export function runAbility(b,u,dt){
- if(u.type==='normal'&&u.abilityId==='bite'){tickNormalZombie(b,u,dt);return;}
- const id=u.abilityId,star=u.star;u.cooldown-=dt;if(u.rebirthLeft>0||b.time<u.frozenUntil)return;
- const enemies=b.enemies(u),forward=z=>(z.x-u.x)*u.direction>=-.25;
- if(star===5&&['pea','frost','nut'].includes(id)){
-  if(!u.skill){if(u.cooldown>1e-8)return;const targets=enemies.filter(z=>id==='nut'||id==='pea'||(Math.abs(z.lane-u.lane)<=1&&forward(z)));if(id==='nut'&&!targets.length)return;
-   const t=targets.sort((a,c)=>Math.abs(a.x-u.x)+Math.abs(a.lane-u.lane)-Math.abs(c.x-u.x)-Math.abs(c.lane-u.lane))[0];const s={kind:id,age:0,tick:0,hit:false,duration:id==='pea'?2:id==='frost'?3:1.7,startX:u.x,startLane:u.lane};
-   if(id==='nut'){const col=Math.max(0,Math.min(RULES.cols-2,Math.round((t.x-RULES.firstX)/RULES.cell))),lane=Math.min(RULES.lanes-2,t.lane);s.cells=[{lane,col},{lane,col:col+1},{lane:lane+1,col},{lane:lane+1,col:col+1}];s.x=cellX(col)+RULES.cell/2;s.lane=lane+.5;}
-   u.skill=s;b.emit('skillStart',{id:u.id,kind:id,x:u.x,lane:u.lane,cells:s.cells,duration:s.duration});
+ if(u.type==='charger'&&u.abilityId==='bite'){tickChargerZombie(b,u,dt);return;}
+ if(u.type===ZOMBONI_ZOMBIE&&u.abilityId==='crush'){driveZomboni(b,u,dt);return;}
+ const id=u.abilityId,star=u.star;
+ if(id!==DOOM_SHROOM||star===5)u.cooldown-=dt*attackRate(u,b.time);
+ if(u.rebirthLeft>0||!b.canAttack(u))return;
+ if(id===BLOOM){tickBloom(b,u);return;}
+ const meleeCard=id===ZOMBIE_MELEE?MELEE_ZOMBIES[u.type]:MELEE_PLANTS[id];
+ if(meleeCard){tickMelee(b,u,meleeCard,id===ZOMBIE_MELEE,dt);return;}
+ if(ALMANAC_PLANTS[id]){
+  if(!MELON_PLANTS.includes(id)||!tickMelon(b,u))tickAlmanacPlant(b,u);
+  return;
+ }
+ if(id==='almanac-zombie'){tickAlmanacZombie(b,u,dt);return;}
+ if(RESERVE_PLANTS[id]){tickReservePlant(b,u);return;}
+ if(id==='bite'&&RESERVE_ZOMBIES[u.type]){tickReserveZombie(b,u);return;}
+ if(id===CACTUS){tickCactus(b,u);return;}
+ if(id===POTATO_MINE){tickPotato(b,u,dt);return;}
+ if(id===REPEATER){tickRepeater(b,u,dt);return;}
+ if(id===GATLING){tickGatling(b,u);return;}
+ if(id===THREEPEATER&&tickThreepeater(b,u))return;
+ if(id===SPLIT_PEA&&tickSplitPea(b,u))return;
+ if(id===PUFF_SHROOM&&tickPuffShroom(b,u))return;
+ if(id===SEA_SHROOM&&tickSeaShroom(b,u))return;
+ if(id===STARFRUIT&&tickStarfruit(b,u))return;
+ if(id===CHOMPER&&tickChomper(b,u))return;
+ if(id===GLOOM_SHROOM&&tickGloomShroom(b,u))return;
+ if(FORTRESS_PLANTS.includes(id)&&tickFortress(b,u))return;
+ if(Object.hasOwn(CLASSIC_PLANTS,id)){tickClassicPlant(b,u,CLASSIC_PLANTS[id].behavior);return;}
+ if(u.type===MIRE_ZOMBIE&&id==='bite'){tickMireZombie(b,u);return;}
+ if(u.type===NEWSPAPER_ZOMBIE&&id==='bite'){tickNewspaperZombie(b,u);return;}
+ if(u.type===POLE_ZOMBIE&&id==='bite'){tickPoleZombie(b,u);return;}
+ if(u.type===RED_ZOMBIE&&id==='bite'){tickRedZombie(b,u);return;}
+ if(u.type===IMP_ZOMBIE&&id==='bite'){tickImpZombie(b,u);return;}
+ if(u.type===PIXEL_ZOMBIE&&id==='bite'){tickPixelZombie(b,u);return;}
+ if(id===WOODLAND_MUSHROOM){tickWoodlandMushroom(b,u);return;}
+ if(id===UMBER_MUSHROOM){tickUmberMushroom(b,u);return;}
+ if(id==='frost'){tickFrost(b,u);return;}
+ if(id===SNAPPING_VINE){tickVine(b,u);return;}
+ if(id===DOOM_SHROOM){tickDoom(b,u);return;}
+ const melee=id==='nut'||id==='bite',attack=b.attackContext(u,melee);
+ const enemies=b.targets(attack),forward=z=>attack.blindOrigin||(z.x-u.x)*u.direction>=-.25-(footprintRadius(u)+footprintRadius(z))*RULES.cell;
+ if(star===5&&id==='pea'){
+  if(!u.skill){if(u.cooldown>1e-8||attack.blindOrigin&&!enemies.length)return;
+   b.beginAbility(u);
+   const s={kind:id,age:0,tick:0,duration:2};
+   u.skill=s;b.emit('skillStart',{id:u.id,kind:id,x:u.x,lane:u.lane,duration:s.duration});
   }
   const s=u.skill;s.age+=dt;
-  if(id==='pea')while(s.tick<20&&s.tick*.1<=s.age+1e-8){for(let i=0;i<24;i++){const a=i/24*Math.PI*2+s.tick*.19;b.projectiles.push({id:b.nextId++,source:u.id,team:u.team,kind:id,star,mode:'radial',lane:u.lane,x:u.x,z:laneZ(u.lane),vx:Math.cos(a)*12,vz:Math.sin(a)*12,t:0,duration:2,damage:u.damage*.14});}s.tick++;b.emit('radialPulse',{id:u.id,x:u.x,lane:u.lane,tick:s.tick});}
-  if(id==='frost')while(s.tick<30&&s.tick*.1<=s.age+1e-8){b.area(u,z=>Math.abs(z.lane-u.lane)<=1&&forward(z),u.damage*.08,{slow:2});s.tick++;b.emit('iceTick',{id:u.id,x:u.x,lane:u.lane});}
-  if(id==='nut'&&s.age>=1.45&&!s.hit){s.hit=true;b.area(u,z=>s.cells.some(c=>c.lane===z.lane&&Math.abs(z.x-cellX(c.col))<=RULES.cell/2+.08),u.damage*2.5);const free=s.cells.filter(c=>!b.units.some(q=>q.id!==u.id&&q.hp>0&&q.lane===c.lane&&Math.abs(q.x-cellX(c.col))<.6));if(free.length){const c=free[Math.floor(b.rng()*free.length)];Object.assign(u,c,{x:cellX(c.col)});}b.emit('meteorImpact',{id:u.id,x:s.x,lane:s.lane,cells:s.cells});}
-  if(s.age>=s.duration-1e-8){u.skill=null;u.cooldown=id==='pea'?1:id==='frost'?4:3;}return;
+  while(s.tick<20&&s.tick*.1<=s.age+1e-8){
+   const damage=b.damage(u)*.14;
+   const critDecision=b.rollCritical();
+   u.mouthAttackAt=b.time;
+   const primary=(Math.round((u.direction>0?0:12)-s.tick*.19*12/Math.PI)+24)%24;
+   const release=mouthTiming(id,b.time,false,true);
+   for(let i=0;i<24;i++){const a=i/24*Math.PI*2+s.tick*.19;b.projectiles.push({id:b.nextId++,source:u.id,team:u.team,direction:u.direction,attack,kind:id,star,mode:'radial',lane:u.lane,startLane:u.lane,startX:u.x,x:u.x,z:laneZ(u.lane),vx:Math.cos(a)*12,vz:Math.sin(a)*12,t:0,duration:2,damage,
+    critDecision,mouthPrimary:i===primary,...release});}
+   s.tick++;b.emit('radialPulse',{id:u.id,x:u.x,lane:u.lane,tick:s.tick});
+  }
+  if(s.age>=s.duration-1e-8){u.skill=null;u.cooldown=1;}return;
  }
  if(u.cooldown>1e-8)return;
- const target=enemies.filter(z=>z.lane===u.lane&&forward(z)&&Math.abs(z.x-u.x)<=u.range).sort((a,c)=>Math.abs(a.x-u.x)-Math.abs(c.x-u.x))[0];
- if(id==='bloom'&&star===5){u.cooldown=9.2;b.launch(u,null,'firework');return;}
+ if(!b.canBasicAttack(u))return;
+ const pool=id==='pea'?b.basicProjectileTargets(attack):enemies;
+ const target=pool.filter(z=>(melee?laneGap(z,u)===0:laneDistance(z,u.lane)===0)&&forward(z)&&(attack.blindOrigin||(melee?xGap(z,u):Math.abs(z.x-u.x))<=u.range)).sort((a,c)=>Math.abs(a.x-u.x)-Math.abs(c.x-u.x))[0];
  if(!target)return;
- u.cooldown=id==='bloom'?star===4?3:star>=2?1.5:2.4:u.interval;
- if(id==='bite'){b.hit(target,u.damage,{source:u.id});u.mode='bite';return;}
- if(id==='nut'){b.hit(target,u.damage,{source:u.id});b.emit('slam',{x:target.x,lane:u.lane,five:false});return;}
- b.launch(u,target,star===5&&id==='rime'?'burrow':['bloom','forge'].includes(id)?'lob':'bolt');
+ b.beginAbility(u);
+ u.cooldown=u.interval;
+ if(id==='bite'){
+  b.basicStrike(u,target,b.damage(u));u.mode='bite';
+  return;
+ }
+ if(id==='nut'){b.basicStrike(u,target,b.damage(u));b.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind:id,star});b.emit('slam',{x:target.x,lane:u.lane,five:false});return;}
+ b.launch(u,target,'bolt',attack);
 }

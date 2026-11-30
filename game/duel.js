@@ -1,64 +1,850 @@
-import {RULES,PLANTS,cellX,laneZ,statsFor,seededRandom,priceFor} from './config.js';
+import {BLOOM,FIREWORK,cancelBloomSkill,checkBloomCast,configureBloomTargets} from './bloom-skill.js';
+import {configureShellTargets,pullShellProjectile,shellDamageFactor,tickShellZombie} from './shell-zombie-skill.js';
+import {RULES,PLANTS,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,cellX,laneZ,seededRandom,priceFor} from './config.js';
+import {nextLevelCost,rollShopStar} from './shop-rules.js';
+import {doomBlocksPlant,stepDoom,syncDoomCraters} from './doom-skill.js';
+import {configurePotatoTargets,stepPotatoClones} from './potato-skill.js';
+import {CACTUS,configureCactusTargets,stepCactusShot,stepCactusWound} from './cactus-skill.js';
+import {THREEPEATER,mouthTiming,shotPreparing} from './shooter-mouth.js';
+import {REPEATER,configureRepeaterTargets,endRepeater,plantRepeaterMine,stepRepeaterBolt,stepRepeaterExecution,stepRepeaterVines} from './repeater-skill.js';
+import {configureThreepeaterTargets,stepThreepeaterShot} from './threepeater-skill.js';
+import {CHOMPER,GLOOM_SHROOM,PUFF_SHROOM,SEA_SHROOM,SKILL_PLANTS,SPLIT_PEA,STARFRUIT} from './plant-skill-projectiles.js';
+import {configureSplitTargets,stepSplitShot,stepSplitTraps} from './split-pea-skill.js';
+import {configurePuffTargets,sharePuffDamage,stepPuffFields,stepPuffInfections,stepPuffShot} from './puff-shroom-skill.js';
+import {cancelSeaSkill,configureSeaTargets,stepSeaJellies,stepSeaRites,stepSeaShot} from './sea-shroom-skill.js';
+import {cancelStarSkill,configureStarTargets,stepStarRites,stepStarShot} from './starfruit-skill.js';
+import {cancelChomperSkill,configureChomperTargets,stepChomperPools,stepChomperRites} from './chomper-skill.js';
+import {cancelGloomSkill,configureGloomTargets,stepGloomRites} from './gloom-shroom-skill.js';
+import {FORTRESS_PLANTS,absorbAmberAttack,cancelFortress,configureFortressTargets,recordFortressBlock,
+ stepFortressFields,stepFortressRites} from './nut-fortress-skill.js';
+import {MELON_PLANTS,cancelMelon,configureMelonTargets,stepMelonRites} from './melon-skill.js';
+import {GATLING,configureGatlingTargets,stepGatlingFields} from './gatling-skill.js';
+import {BACKUP_DANCER,cancelDancer,configureDancerTargets} from './backup-dancer-skill.js';
+import {DOLPHIN_RIDER,cancelDolphin,configureDolphinTargets,stepDolphinWater} from './dolphin-skill.js';
+import {DANCE_KING,cancelKing,configureKingTargets,recordFallenGuard} from './dance-king-skill.js';
+import {SNORKEL,cancelSnorkel,configureSnorkelTargets,snorkelDecoys,snorkelProjectileStep,stepSnorkelWater} from './snorkel-skill.js';
+import {JACK,cancelJack,captureJackProjectile,configureJackTargets,stepJackPayloads,stepJackRetreats} from './jack-skill.js';
+import {FLAG,cancelFlag,configureFlagTargets,stepFlagCasts} from './flag-skill.js';
+import {CONE,configureConeTargets,tickCone} from './cone-skill.js';
+import {BUCKET,configureBucketTargets,tickBucket} from './bucket-skill.js';
+import {DUCKY,configureDuckyTargets,tickDucky} from './ducky-skill.js';
+import {armoredDucky,configureArmoredDuckyTargets,tickArmoredDucky} from './armored-ducky-skill.js';
+import {isOrdinaryProjectile} from './projectile-flight.js';
+import {stepVines} from './vine-skill.js';
+import {cancelWoodlandSkill,checkWoodlandCast,configureWoodlandTargets,stepWoodlandMarks} from './woodland-mushroom-skill.js';
+import {frostBoltStatus,stepFrostArc,stepFrostFields,stepFrostPrisons} from './frost-skill.js';
+import {endUmberSkill} from './umber-mushroom-skill.js';
+import {configureMireTargets,isMireHidden,mireMoveFactor,tickMires} from './mire-zombie-skill.js';
+import {configureNewspaperTargets,tickNewspaperEffects} from './newspaper-zombie-skill.js';
+import {configurePoleTargets,tickPoleEffects} from './pole-zombie-skill.js';
+import {configureRedTargets,tickRedEffects} from './red-zombie-skill.js';
+import {configureImpTargets,tickImpActions} from './imp-zombie-skill.js';
+import {configureZomboniTargets,tickZomboniSnow} from './zomboni-zombie-skill.js';
+import {configurePixelTargets,tickPixelEffects} from './pixel-zombie-skill.js';
 import {runAbility} from './abilities.js';
-import {normalStats,endGrab,normalProfile} from './normal-zombie-skill.js';
-export const MATCH={duration:600,rushAt:480,startingCoins:30,income:1,refreshCost:2,enchantCost:3};
-export const ZOMBIES={normal:{name:'普通僵尸',hp:340,damage:20,speed:.38,shield:0},charger:{name:'冲锋僵尸',hp:260,damage:16,speed:.58,shield:0},shield:{name:'护盾僵尸',hp:390,damage:18,speed:.28,shield:180},shell:{name:'驮壳僵尸',hp:540,damage:18,speed:.25,shield:0}};
+import {CLASSIC_PLANTS} from './classic-plants.js';
+import {RESERVE_PLANTS,RESERVE_ZOMBIES} from './reserve-cards.js';
+import {ALMANAC_PLANTS,ALMANAC_ZOMBIES} from './almanac-cards.js';
+import {MELEE_ZOMBIES} from './melee-cards.js';
+import {collectAlmanacGold,configureAlmanacTrial,impactAlmanacShot,interceptPlantLob} from './almanac-skills.js';
+import {configureReserveTargets,restoreReserveCharm} from './reserve-skills.js';
+import {amplifyPea,classicDamage,configureClassicTargets,finishClassicWind,repelWithGarlic} from './classic-plant-skills.js';
+import {configureNormalTargets,tickNormalZombie} from './normal-zombie-skill.js';
+import {endMeleeCast} from './zombie-melee-cast.js';
+import {BalanceRules,BASELINE_BALANCE} from './balance.js';
+import {EFFECTS, StatusManager, STATUS_TYPES, blocksAction, canAttack, canMove, defenseFactor, isAirborne, normalAccuracy, statusOf} from './statuses.js';
+import {configureStatusTrial, STATUS_TRIALS} from './status-trial.js';
+import {alternateChargeLanding,configureChargerTargets,endCharge} from './charger-zombie-skill.js';
+import {tickKnockFlight} from './knock-motion.js';
+import {absorbShield,shieldIsThrown,captureShieldProjectile,configureShieldTargets,reflectSteelDomain,shieldDamageFactor,shieldValue,tickShieldSkill} from './shield-zombie-skill.js';
+import {blocksCell,columnAt,footprint,footprintRadius,keepOnBoard,laneDistance,laneGap,radialContactDistance,setCell,xDistance,xGap} from './board-occupancy.js';
+export const MATCH={duration:600,rushAt:480,startingCoins:30,income:4,refreshCost:2,enchantCost:3};
+export const ZOMBIES={normal:{name:'普通僵尸',hp:340,damage:20,speed:.38,shield:0,balance:{attackCurve:[1,1,1,1.5,1.5],intervalCurve:[1,2/3,2/3,2/3,2/3],moveCurve:[1,1.25,1.25,1.25,1.25]}},charger:{name:'冲锋僵尸',hp:260,damage:16,speed:.58,shield:0},shield:{name:'护盾僵尸',hp:390,damage:18,speed:.28,shield:180},shell:{name:'驮壳僵尸',hp:540,damage:18,speed:.25,shield:0,portrait:'character-catalog/recovered-actions/shell.png'}};
+ZOMBIES[MIRE_ZOMBIE]={name:'沼地僵尸',hp:370,damage:20,speed:.34,shield:0,portrait:'character-catalog/mire-zombie.png'};
+ZOMBIES[NEWSPAPER_ZOMBIE]={name:'读报僵尸',hp:355,damage:20,speed:.35,shield:0,portrait:'character-catalog/classic-zombies/classic-newspaper.png'};
+ZOMBIES[POLE_ZOMBIE]={name:'撑杆僵尸',hp:345,damage:22,speed:.44,shield:0,portrait:'character-catalog/classic-zombies/classic-pole-vaulting.png'};
+ZOMBIES[RED_ZOMBIE]={name:'红衫僵尸',hp:350,damage:23,speed:.42,shield:0,portrait:'character-catalog/male-cartoon-zombie.png'};
+ZOMBIES[IMP_ZOMBIE]={name:'小鬼僵尸',hp:210,damage:14,speed:.68,shield:0,portrait:'character-catalog/completed-previews/classic-imp.png'};
+ZOMBIES[ZOMBONI_ZOMBIE]={name:'冰车僵尸',hp:560,damage:90,speed:.58,shield:0,ability:'crush',portrait:'character-catalog/completed-previews/classic-zomboni.png'};
+ZOMBIES[PIXEL_ZOMBIE]={name:'绿衣像素僵尸',hp:310,damage:12,speed:.40,shield:0,portrait:'character-catalog/chibi-zombie.png'};
+Object.assign(ZOMBIES,RESERVE_ZOMBIES);
+Object.assign(ZOMBIES,ALMANAC_ZOMBIES);
+Object.assign(ZOMBIES,MELEE_ZOMBIES);
 const opposite=t=>t==='plants'?'zombies':'plants';
+const BLIND_RANGE = RULES.cell + .08;
+const incomingFace=(unit,dx)=>dx*unit.direction>0?'rear':'front';
+
+export function rosterStats(key,star,balance=BASELINE_BALANCE){
+ const plant=Object.hasOwn(PLANTS,key);
+ return balance.unitStats(plant?PLANTS[key]:ZOMBIES[key],star,{plant});
+}
+
 export class Duel{
- constructor({team='plants',ai=true,training=false,starter=true,seed=718}={}){this.duel=true;this.playerTeam=team;this.aiTeam=ai?opposite(team):null;this.training=training;this.phase=training?'combat':'prep';this.time=0;this.units=[];this.projectiles=[];this.zones=[];this.events=[];this.nextId=1;this.rng=seededRandom(seed);this.economy={plants:MATCH.startingCoins,zombies:MATCH.startingCoins};this.shops={plants:[],zombies:[]};this.incomeClock=0;this.aiClock=0;this.winner=null;this.resultReason='';this.rush=false;this.kills=0;this.source={types:ZOMBIES};for(const t of ['plants','zombies'])this.shops[t]=Array.from({length:4},(_,i)=>this.rollCard(t,i));if(starter)for(const t of ['plants','zombies'])for(const lane of [1,4,7])this.addUnit(t,t==='plants'?['pea','frost','bloom'][Math.floor(lane/3)]:'normal',1,lane,t==='plants'?1:5);this.events=[];}
+ constructor({team='plants',ai=true,training=false,starter=true,seed=718,balance=BASELINE_BALANCE,waterLanes}={}){
+  this.balance=balance instanceof BalanceRules?balance:new BalanceRules(balance);
+  this.waterLanes=waterLanes;
+  this.criticalRandom=seededRandom(seed^0x71b845c3);
+  this.duel=true;this.playerTeam=team;this.aiTeam=ai?opposite(team):null;this.training=training;this.phase=training?'combat':'prep';this.time=0;this.units=[];this.projectiles=[];this.zones=[];this.events=[];this.nextId=1;this.rng=seededRandom(seed);this.economy={plants:MATCH.startingCoins,zombies:MATCH.startingCoins};this.levels={plants:0,zombies:0};this.shops={plants:[],zombies:[]};this.incomeClock=0;this.aiClock=0;this.winner=null;this.resultReason='';this.rush=false;this.kills=0;this.source={types:ZOMBIES};for(const t of ['plants','zombies'])this.shops[t]=Array.from({length:4},(_,i)=>this.rollCard(t,i));if(starter)for(const t of ['plants','zombies'])for(const lane of [1,4,7])this.addUnit(t,t==='plants'?['pea','frost','bloom'][Math.floor(lane/3)]:'normal',1,lane,t==='plants'?1:5);this.events=[];
+ }
  get plants(){return this.units.filter(u=>u.kind);}
  get zombies(){return this.units.filter(u=>u.type);}
+ mires=[];
+ frostFields=[];
+ vineFragments=[];
+ vineRollers=[];
+ doomCraters=[];
+ doomCasts=[];
+ potatoClones=[];
+ repeaterVines=[];
+ gatlingFields=[];
+ plantFields=[];
+ seaRites=[];
+ starRites=[];
+ chompRites=[];
+ gloomRites=[];
+ fortressRites=[];
+ melonRites=[];
+ dolphinWater=[];
+ snorkelWater=[];
+ jackPayloads=[];
+ doomNuke=null;
+ newsSheets=[];
+ newsBlackout=null;
+ poleShots=[];
+ statusFields=[];
+ zomboniSnow=[];
+ zomboniRingouts=[];
+ pixelFoils=[];
+ redRingouts=[];
+ damageSources=new Map();
+ get timeLimit(){return this.training?Infinity:MATCH.duration;}
+ get statuses(){return this.statusManager ??= new StatusManager(this);}
+ get demoHost(){return this.units.find(u=>u.id===this.lab?.hostId);}
  warnings(){return [];}
  emit(type,data={}){this.events.push({...data,type,at:this.time});if(this.events.length>3000)this.events.shift();}
  drain(){return this.events.splice(0);}
- enemies(u){return this.units.filter(z=>z.team!==u.team&&z.hp>0);}
- totalHp(team){return this.units.filter(u=>u.team===team&&u.hp>0).reduce((s,u)=>s+u.hp,0);}
- rollCard(team,slot){const keys=team==='plants'?['pea','frost','bloom','nut']:Object.keys(ZOMBIES),r=this.rng(),star=r<.7?1:r<.93?2:r<.985?3:r<.998?4:5;return {unit:keys[slot??Math.floor(this.rng()*keys.length)],star:slot===undefined?star:1,revealed:false};}
- addUnit(team,key,star,lane,col){const plant=!!PLANTS[key],base=plant?statsFor(key,star):key==='normal'?normalStats(ZOMBIES[key],star):{maxHp:ZOMBIES[key].hp*Math.pow(1.55,star-1),damage:ZOMBIES[key].damage*Math.pow(1.45,star-1),interval:1};const u={id:this.nextId++,team,direction:team==='plants'?1:-1,...(plant?{kind:key}:{type:key}),nativeAbility:plant?key:'bite',abilityId:plant?key:'bite',star,lane,col,x:cellX(col),...base,hp:base.maxHp,range:plant?PLANTS[key].range:.8,speed:plant?0:base.speed??ZOMBIES[key].speed,shield:plant?0:ZOMBIES[key].shield,initialShield:plant?0:ZOMBIES[key].shield,cooldown:0,mode:'walk',level:1,slowUntil:0,frozenUntil:0,poisons:[],rebirthLeft:0};this.units.push(u);return u;}
- start(){if(this.phase!=='prep')return false;this.phase='combat';return true;}
- canArrange(){return this.training||((this.phase==='prep'||this.phase==='combat')&&this.time<MATCH.rushAt);}
- legal(team,lane,col){return Number.isInteger(lane)&&lane>=0&&lane<RULES.lanes&&Number.isInteger(col)&&col>=0&&col<RULES.cols&&(this.training||(team==='plants'?col<=2:col>=4));}
- flip(team,index){if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};const c=this.shops[team]?.[index];if(!this.canArrange()||!c)return {ok:false,message:'封场阶段不能翻牌或上场'};c.revealed=true;return {ok:true,card:c};}
- refresh(team){if(!this.canArrange()||this.economy[team]<2)return {ok:false,message:'刷新需要2金币，且必须在封场前'};this.economy[team]-=2;this.shops[team]=this.shops[team].map(()=>this.rollCard(team));return {ok:true};}
- place(team,index,lane,col){if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};const c=this.shops[team]?.[index];if(!this.canArrange()||!this.legal(team,lane,col)||!c?.revealed)return {ok:false,message:'先翻牌，再放到己方部署区；最后2分钟不能上场'};if(this.economy[team]<priceFor(c.star))return {ok:false,message:'金币不足'};
- const q=this.units.find(u=>u.hp>0&&u.lane===lane&&Math.abs(u.x-cellX(col))<.65);if(q&&(q.team!==team||(q.kind||q.type)!==c.unit||q.star!==c.star||q.star>=5||q.skill||q.grab||q.grabbedBy||q.rebirthLeft>0))return {ok:false,message:'地块被占用；同种同星可合并'};
- this.economy[team]-=priceFor(c.star);let u;if(q){u=q;this.merge(q,null);}else{u=this.addUnit(team,c.unit,c.star,lane,col);this.emit('plant',{id:u.id,x:u.x,lane,kind:u.kind||'nut',star:u.star});}this.shops[team][index]=this.rollCard(team);return {ok:true,id:u.id};}
- merge(u,q){endGrab(this,u,true);const ratio=(u.hp/u.maxHp+(q?q.hp/q.maxHp:1))/2;u.star++;const key=u.kind||u.type;const stats=u.kind?statsFor(key,u.star):key==='normal'?normalStats(ZOMBIES[key],u.star):{maxHp:ZOMBIES[key].hp*Math.pow(1.55,u.star-1),damage:ZOMBIES[key].damage*Math.pow(1.45,u.star-1),interval:1};Object.assign(u,stats);u.hp=u.maxHp*ratio;u.skill=null;u.rebirthLeft=1.45;if(q)this.units=this.units.filter(x=>x.id!==q.id);this.emit('merge',{id:u.id,x:u.x,lane:u.lane,fromX:q?.x??u.x,fromLane:q?.lane??u.lane,star:u.star,kind:u.kind||'nut'});}
- move(team,id,lane,col){const u=this.units.find(u=>u.id===id&&u.team===team);if(u?.grab||u?.grabbedBy)return {ok:false,message:'拖拽中暂时不能移动'};if(!this.canArrange()||!this.legal(team,lane,col)||!u||u.rebirthLeft>0||u.skill?.kind==='nut')return {ok:false,message:'当前不能移动；封场或升星/腾空中'};const q=this.units.find(q=>q.id!==id&&q.hp>0&&q.lane===lane&&Math.abs(q.x-cellX(col))<.65);if(q){if(q.team!==team||q.rebirthLeft>0||q.skill)return {ok:false,message:'该位置不能交换'};if((q.kind||q.type)===(u.kind||u.type)&&q.star===u.star&&q.star<5){this.merge(q,u);return {ok:true,id:q.id};}Object.assign(q,{lane:u.lane,col:u.col,x:u.x});}Object.assign(u,{lane,col,x:cellX(col)});return {ok:true,id:u.id};}
- enchant(team,id,abilityId){const u=this.units.find(u=>u.id===id&&u.team===team);if(!this.canArrange()||!u||!Object.hasOwn(PLANTS,abilityId)||u.grab||u.grabbedBy||u.rebirthLeft>0||u.skill?.kind==='nut'||(!this.training&&this.economy[team]<3))return {ok:false,message:'附魔需要3金币，在封场前选择己方角色'};if(!this.training)this.economy[team]-=3;u.abilityId=abilityId;u.skill=null;u.cooldown=0;u.range=PLANTS[abilityId].range;this.emit('enchant',{id:u.id,x:u.x,lane:u.lane,kind:abilityId});return {ok:true};}
- hit(z,amount,{source=null,front=true,poison=null,slow=0}={}){if(!z||z.hp<=0||z.invulnerable||!Number.isFinite(amount))return;const a=front?Math.min(z.shield,amount):0;z.shield-=a;z.hp-=amount-a;if(amount)this.emit('hit',{id:z.id,x:z.x,lane:z.lane,amount:Math.round(amount),shield:a,source});if(a&&z.shield===0)this.emit('shieldBreak',{id:z.id,x:z.x,lane:z.lane});if(slow)z.slowUntil=Math.max(z.slowUntil,this.time+slow);if(poison)this.poison(z,source,poison);if(z.hp<=0){z.hp=0;this.kills++;this.emit(z.kind?'plantDeath':'death',{id:z.id,x:z.x,lane:z.lane,zombieType:z.type,kind:z.kind});}}
- poison(z,source,dps){const p=z.poisons.find(p=>p.source===source);if(p){p.until=this.time+3;p.dps=Math.max(p.dps,dps);}else z.poisons.push({source,until:this.time+3,next:this.time+.25,dps});}
- area(u,filter,damage,opts={}){for(const z of this.enemies(u).filter(filter))this.hit(z,damage,{source:u.id,...opts});}
- launch(u,target,mode){const id=u.abilityId,s={id:this.nextId++,source:u.id,team:u.team,direction:u.direction,kind:id,star:u.star,mode,lane:u.lane,x:u.x,startX:u.x,targetId:target?.id,targetX:target?.x??u.x,t:0,duration:mode==='firework'?1.2:mode==='burrow'?.55:Math.max(.45,Math.min(1.1,Math.abs((target?.x??u.x)-u.x)/10)),damage:u.damage,hitIds:[]};this.projectiles.push(s);this.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind:id,star:u.star});this.emit('fire',{...s});}
- zone(u,cells,global=false){const zone={id:this.nextId++,source:u.id,team:u.team,cells,global,until:this.time+3,dps:u.damage*.2};this.zones.push(zone);this.emit(global?'toxicFirework':'toxicZone',{id:zone.id,x:u.x,lane:u.lane,cells});}
- impact(s,target){const u=this.units.find(u=>u.id===s.source)||{id:s.source,team:s.team,damage:s.damage,x:s.targetX,lane:s.lane},x=target?.x??s.targetX;
- if(s.mode==='firework'){this.zone({...u,x:s.startX,lane:s.lane},Array.from({length:63},(_,i)=>({lane:Math.floor(i/7),col:i%7})),true);return;}
- if(s.kind==='bloom'||s.kind==='forge'){
-  this.area(u,z=>z.lane===s.lane&&Math.abs(z.x-x)<=1.1,s.damage,{poison:s.kind==='bloom'&&s.star>=3?s.damage*.2:null});
-  if(s.kind==='bloom'&&s.star>=4){const col=Math.max(0,Math.min(5,Math.round((x-RULES.firstX)/RULES.cell))),lane=Math.min(7,s.lane);this.zone({...u,x,lane:s.lane},[{lane,col},{lane,col:col+1},{lane:lane+1,col},{lane:lane+1,col:col+1}]);}
-  this.emit(s.kind==='bloom'&&s.star>=3?'toxicImpact':'explosion',{x,lane:s.lane,five:s.star===5});
- }else if(target){this.hit(target,s.damage,{source:s.source,front:s.mode!=='burrow',slow:['frost','rime'].includes(s.kind)?2:0});if(s.mode==='burrow'){target.frozenUntil=this.time+.8;this.emit('chomp',{x,lane:s.lane,ice:true});}}
+ enemies(u){return this.units.filter(z=>z.team!==u.team&&z.hp>0&&!z.jackRetreat);}
+ damage(u){return this.statuses.damage(u);}
+ rollCritical(){return this.balance.rollCritical(this.criticalRandom);}
+ canMove(u){return (!u.meleeCast||u.type==='shell')&&!u.finaleLock&&!u.pixelCast&&!u.pixelCollapse&&!u.impAction&&!u.vineSwallow&&!u.poleCast&&!u.redFlash&&!u.redPunch&&!u.redAscend&&!u.newsTear&&!u.mireCast&&!u.mireSink?.execute&&this.time>=u.frozenUntil&&canMove(u,this.time);}
+ canAttack(u){return (!u.finaleLock||u.finaleLock.allowsAttack)&&!u.pixelCollapse&&!u.vineSwallow&&!u.newsTear&&!u.mireCast&&!u.mireSink?.full&&this.time>=u.frozenUntil&&canAttack(u,this.time);}
+ canBasicAttack(u){return this.canAttack(u)&&!blocksAction(u,'blocksBasicAttack',this.time);}
+ blocksMobility(u){return blocksAction(u,'blocksMobility',this.time);}
+ rollBasicHit(u){const accuracy=normalAccuracy(u,this.time);return accuracy>=1||this.rng()<accuracy;}
+ basicStrike(u,target,damage,options){if(this.canBasicAttack(u)&&this.rollBasicHit(u))return this.strike(u,target,damage,options);}
+ cancelSkill(u){
+  endMeleeCast(this,u,true);
+  cancelBloomSkill(this,u);
+  cancelWoodlandSkill(this,u);
+  cancelDancer(this,u);
+  cancelDolphin(this,u);
+  cancelKing(this,u);
+  cancelSnorkel(this,u);
+  cancelJack(this,u);
+  cancelFlag(this,u);
+  cancelSeaSkill(this,u);
+  cancelStarSkill(this,u);
+  cancelChomperSkill(this,u);
+  cancelGloomSkill(this,u);
+  cancelFortress(this,u);
+  cancelMelon(this,u);
+  if(u.almanacCast)delete u.reserveActionAt;
+  delete u.almanacCast;
+  delete u.reserveCast;
+  delete u.reserveSubmerged;
+  delete u.frostSpray;
+  delete u.classicBurst;
+  delete u.cactusCast;
+  delete u.mouthReleasedAt;
+  delete u.mouthReleasedDirection;
+  delete u.repeaterFollow;
+  delete u.gatlingBurst;
+  if(u.skill?.kind===UMBER_MUSHROOM)endUmberSkill(this,u);
+  else if(u.skill?.kind===REPEATER)endRepeater(this,u);
+  else if(u.skill)u.skill=null;
  }
- stepShots(dt){for(const s of this.projectiles){s.t+=dt;const enemies=this.units.filter(z=>z.team!==s.team&&z.hp>0);
-  if(s.mode==='radial'){const ox=s.x,oz=s.z;s.x+=s.vx*dt;s.z+=s.vz*dt;const dx=s.x-ox,dz=s.z-oz,len=dx*dx+dz*dz;const z=enemies.filter(z=>{const t=Math.max(0,Math.min(1,((z.x-ox)*dx+(laneZ(z.lane)-oz)*dz)/len));return Math.hypot(z.x-ox-t*dx,laneZ(z.lane)-oz-t*dz)<.3;}).sort((a,b)=>Math.hypot(a.x-ox,laneZ(a.lane)-oz)-Math.hypot(b.x-ox,laneZ(b.lane)-oz))[0];if(z){this.hit(z,s.damage,{source:s.source,front:s.vx*s.direction>0});s.done=true;}if(s.t>=2||Math.abs(s.x)>8||Math.abs(s.z)>6)s.done=true;
-  }else if(s.mode==='bolt'){const old=s.x;s.x+=s.direction*9.5*dt;const z=enemies.filter(z=>z.lane===s.lane&&!s.hitIds.includes(z.id)&&z.x+.25>=Math.min(old,s.x)&&z.x-.25<=Math.max(old,s.x)).sort((a,b)=>Math.abs(a.x-old)-Math.abs(b.x-old))[0];if(z){this.impact(s,z);s.hitIds.push(z.id);s.done=s.kind!=='rime'||s.hitIds.length>=2;}if(Math.abs(s.x)>8)s.done=true;
-  }else{const z=enemies.find(z=>z.id===s.targetId);if(z&&s.mode!=='firework')s.targetX=z.x;s.x=s.startX+(s.targetX-s.startX)*Math.min(1,s.t/s.duration);if(s.t>=s.duration){if(s.mode!=='burrow'||z)this.impact(s,z);s.done=true;}}
+ releaseGrabbed(u){
+  if(!u.grabbedBy)return;
+  const holder=this.units.find(unit=>unit.id===u.grabbedBy);
+  if(holder?.skill?.kind===UMBER_MUSHROOM)endUmberSkill(this,holder);
+  delete u.grabbedBy;
+ }
+ applyStatus(u,effect){
+  if(u?.knockFlight?.airborne&&effect.kind==='stun'&&!effect.then&&u.hp>0&&Number.isFinite(effect.duration)&&effect.duration>0){
+   const pending=u.knockFlight.stun??0;
+   u.knockFlight.stun=effect.extend?pending+effect.duration:Math.max(pending,effect.duration);
+   return true;
+  }
+  if(!this.statuses.apply(u,effect))return false;
+  if(effect.kind==='timeStop')return true;
+  const confusion=effect.kind==='blind'&&effect.missChance===undefined;
+  if(!this.canAttack(u)&&!(u.meleeCast?.kind==='normal'&&u.meleeCast.star===4)){this.cancelSkill(u);u.mode='idle';}
+  if(confusion||effect.kind==='weightless'){endMeleeCast(this,u,true);cancelBloomSkill(this,u);if(u.skill?.star!==3)cancelWoodlandSkill(this,u);}
+  if(!this.canMove(u)||!this.canAttack(u)||confusion||effect.kind==='foundation')endCharge(this,u);
+  if(!this.canMove(u))this.releaseGrabbed(u);
+  return true;
+ }
+ beginAbility(u){this.applySkillStatus(u,u,true);}
+ applySkillStatus(u,target,onCast,deferStun=false){
+  const effect=u.skillStatus;
+  if(!effect||u.skillStatusUsed||Boolean(STATUS_TYPES[effect.kind]?.positive)!==onCast)return;
+  if(deferStun&&effect.kind==='stun'&&Number.isFinite(effect.duration)&&effect.duration>0){
+   if(effect.once)u.skillStatusUsed=true;
+   return effect.duration;
+  }
+  if(this.applyStatus(target,{...effect,source:u.id})&&effect.once)u.skillStatusUsed=true;
+ }
+ attackContext(u,melee=false){
+  const blind=u.statuses?.find(status=>status.kind==='blind'&&status.missChance===undefined&&
+   status.started<=this.time&&status.until>this.time+1e-8);
+  return {source:u.id,targetTeam:blind?u.team:opposite(u.team),melee,airborne:isAirborne(u,this.time),
+   ...(blind?{blindOrigin:{x:u.x,lane:u.lane}}:{})};
+ }
+ targets({source,targetTeam,melee,airborne,blindOrigin}){
+  return this.units.filter(target=>target.hp>0&&!target.jackRetreat&&!isMireHidden(target,this.time)&&target.id!==source&&target.team===targetTeam&&
+   (!melee||isAirborne(target,this.time)===airborne)&&
+   (!blindOrigin||(laneDistance(target,blindOrigin.lane)===0&&xDistance(target,blindOrigin.x)<=BLIND_RANGE)));
+ }
+ basicProjectileTargets(attack){return [...this.targets(attack),...snorkelDecoys(this,attack)];}
+ projectileTarget(id,attack){if(id!=null)return this.units.find(unit=>unit.id===id&&unit.hp>0&&!unit.jackRetreat)??snorkelDecoys(this,attack).find(unit=>unit.id===id);}
+ totalHp(team){return this.units.filter(u=>u.team===team&&u.hp>0&&!u.jackRetreat).reduce((s,u)=>s+u.hp,0);}
+ rollCard(team,slot){
+  const keys=Object.keys(team==='plants'?PLANTS:ZOMBIES),star=rollShopStar(this.levels[team],this.rng());
+  return {unit:keys[slot??Math.floor(this.rng()*keys.length)],star};
+ }
+ addUnit(team,key,star,lane,col){const plant=!!PLANTS[key],base=rosterStats(key,star,this.balance);const nativeAbility=plant?key:(ZOMBIES[key].ability??'bite');const mode=key===IMP_ZOMBIE||key===ZOMBONI_ZOMBIE||RESERVE_ZOMBIES[key]?'idle':'walk';const u={id:this.nextId++,team,direction:team==='plants'?1:-1,...(plant?{kind:key}:{type:key}),nativeAbility,abilityId:nativeAbility,star,lane,col,x:cellX(col),...base,hp:base.maxHp,range:plant?PLANTS[key].range:.8,shield:base.initialShield,cooldown:0,mode,level:1,slowUntil:0,frozenUntil:0,statuses:[],get poisons(){return this.statuses.filter(s=>s.kind==='poison');},rebirthLeft:0};
+  if(CLASSIC_PLANTS[key]?.behavior.action==='sun')u.classicGrowthAt=this.time;
+  if(key==='classic-balloon-zombie')u.almanacFlying=true;
+  if(ALMANAC_ZOMBIES[key]||MELEE_ZOMBIES[key]||key==='shell'||key===PIXEL_ZOMBIE)u.mode='idle';
+  setCell(u,lane,col);
+  // Projectiles and persistent effects can outlive the attacker.
+  this.damageSources.set(u.id,team);
+  this.units.push(u);return u;
+ }
+ walkToward(u,target,dt){
+  const gap=xGap(u,target);
+  if(gap<=.72||u.speed<=0)return;
+  const direction=Math.sign(target.x-u.x),radius=footprintRadius(u);
+  let distance=Math.min(gap-.7,u.speed*dt*mireMoveFactor(u)*this.statuses.movementFactor(u),
+    Math.max(0,(cellX(direction<0?radius:RULES.cols-1-radius)-u.x)*direction));
+  for(const unit of this.units){
+   if(unit===u||unit===target||unit.hp<=0||!(radius||footprintRadius(unit)||unit.knockFlight))continue;
+   const flight=unit.knockFlight;
+   const obstacle=flight?{...unit,x:flight.toX,lane:flight.toLane}:unit;
+   if(laneGap(u,obstacle)!==0||(obstacle.x-u.x)*direction<=0||(!flight&&isAirborne(unit,this.time)))continue;
+   distance=Math.min(distance,Math.max(0,xGap(u,obstacle)-RULES.cell));
+  }
+  if(distance<=0)return;
+  u.direction=direction;u.x+=direction*distance;u.col=columnAt(u.x);u.mode='walk';
+ }
+ start(){if(this.phase!=='prep')return false;this.phase='combat';return true;}
+ canArrange(){return !this.newsBlackout?.landed&&(this.training||((this.phase==='prep'||this.phase==='combat')&&this.time<MATCH.rushAt));}
+ legal(team,lane,col){return Number.isInteger(lane)&&lane>=0&&lane<RULES.lanes&&Number.isInteger(col)&&col>=0&&col<RULES.cols&&(this.training||(team==='plants'?col<=2:col>=4));}
+ placementLegal(unit,lane,col){return footprint(unit,lane,col).every(cell=>this.legal(unit.team,cell.lane,cell.col));}
+ placementBlockers(unit,lane,col,except=[]){
+  const cells=footprint(unit,lane,col);
+  return this.units.filter(q=>q.hp>0&&!q.jackRetreat&&q!==unit&&!except.includes(q)&&cells.some(cell=>blocksCell(q,cell)));
+ }
+ arrangeLocked(u,{interruptMelee=false}={}){return u.finaleLock||u.rebirthLeft>0||u.almanacCast||u.reserveCast||u.reserveCharm||u.danceCast||u.dolphinCast||u.kingCast||u.snorkelCast||u.jackCast||u.flagCast||u.jackRetreat||[BLOOM,'nut','melee',WOODLAND_MUSHROOM,UMBER_MUSHROOM,SNAPPING_VINE,DOOM_SHROOM,POTATO_MINE,REPEATER,GATLING,THREEPEATER,...SKILL_PLANTS,...FORTRESS_PLANTS,...MELON_PLANTS].includes(u.skill?.kind)||u.vineSwallow||u.grabbedBy||u.charge||u.chargeHeldBy||u.knockFlight||u.meleeCast&&!interruptMelee||u.mireCast||u.mireSink||u.newsTear||u.poleCast||u.redFlash||u.redPunch||u.redAscend||u.impAction||u.zomboniCast||u.pixelCast||u.pixelCollapse;}
+ refresh(team){
+  if(!Object.hasOwn(this.shops,team)||this.training||!this.canArrange())return {ok:false,message:'当前不能刷新商店'};
+  if(this.economy[team]<MATCH.refreshCost)return {ok:false,message:`刷新需要 ${MATCH.refreshCost} 金币`};
+  this.economy[team]-=MATCH.refreshCost;
+  this.shops[team]=this.shops[team].map(()=>this.rollCard(team));
+  return {ok:true};
+ }
+ upgradeLevel(team){
+  if(!Object.hasOwn(this.levels,team)||this.training||!this.canArrange())return {ok:false,message:'当前不能升级'};
+  const level=this.levels[team],cost=nextLevelCost(level);
+  if(cost===undefined)return {ok:false,message:'已达到最高等级'};
+  if(this.economy[team]<cost)return {ok:false,message:`升级需要 ${cost} 金币`};
+  this.economy[team]-=cost;
+  this.levels[team]=level+1;
+  return {ok:true,level:level+1};
+ }
+ place(team,index,lane,col){if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};const c=this.shops[team]?.[index];if(!this.canArrange()||!this.legal(team,lane,col)||!c)return {ok:false,message:'请放到己方部署区；最后2分钟不能上场'};if(this.economy[team]<priceFor(c.star))return {ok:false,message:'金币不足'};
+  const incoming={team,type:c.unit,star:c.star};
+  if(team==='plants'&&doomBlocksPlant(this,footprint(incoming,lane,col)))return {ok:false,message:'坑洞恢复前无法部署植物'};
+  if(!this.placementLegal(incoming,lane,col))return {ok:false,message:'五星冲锋僵尸需要己方部署区内的 3×3 格'};
+  const blockers=this.placementBlockers(incoming,lane,col),q=blockers[0];
+  if(q&&(blockers.length>1||q.team!==team||(q.kind||q.type)!==c.unit||q.star!==c.star||q.star>=5||q.skill||this.arrangeLocked(q)))return {ok:false,message:'地块被占用；同种同星可合并'};
+  if(q&&!this.merge(q,null))return {ok:false,message:'升至五星需要空出的 3×3 格'};
+  this.economy[team]-=priceFor(c.star);const u=q??this.addUnit(team,c.unit,c.star,lane,col);
+  if(!q)this.emit('plant',{id:u.id,x:u.x,lane,kind:u.kind||'nut',star:u.star});
+  this.shops[team][index]=this.rollCard(team);return {ok:true,id:u.id};
+ }
+ merge(u,q){
+  if(u.finaleLock||q?.finaleLock||u.repeaterExecution||q?.repeaterExecution)return false;
+  if(u.type==='charger'&&u.star===4){
+   const body={...u,star:5},lane=Math.max(1,Math.min(RULES.lanes-2,u.lane)),col=this.training?Math.max(1,Math.min(RULES.cols-2,columnAt(u.x))):u.team==='plants'?1:RULES.cols-2;
+   if(!this.placementLegal(body,lane,col)||this.placementBlockers(body,lane,col,[u,q]).length)return false;
+   setCell(u,lane,col);
+  }
+  endMeleeCast(this,u,true);endCharge(this,u);
+  const ratio=(u.hp/u.maxHp+(q?q.hp/q.maxHp:1))/2;u.star++;
+  const {damage,maxHp,interval,initialShield,speed}=rosterStats(u.kind||u.type,u.star,this.balance);
+  Object.assign(u,{damage,maxHp,interval,initialShield});
+  if(u.type==='normal')u.speed=speed;
+  u.hp=u.maxHp*ratio;u.skill=null;delete u.classicBurst;u.rebirthLeft=1.45;
+  if(q)this.units=this.units.filter(x=>x.id!==q.id);
+  this.emit('merge',{id:u.id,x:u.x,lane:u.lane,fromX:q?.x??u.x,fromLane:q?.lane??u.lane,star:u.star,kind:u.kind||'nut'});
+  return true;
+ }
+ move(team,id,lane,col){
+  const u=this.units.find(u=>u.id===id&&u.team===team);
+  if(!this.canArrange()||!u||!this.legal(team,lane,col)||this.arrangeLocked(u)||!this.canMove(u))return {ok:false,message:'角色当前无法移动'};
+  if(!this.placementLegal(u,lane,col))return {ok:false,message:'需要部署区内完整的 3×3 格'};
+  const blockers=this.placementBlockers(u,lane,col),q=blockers[0];
+  if(q){
+   if(blockers.length>1||q.team!==team||q.skill||this.arrangeLocked(q)||!this.canMove(q))return {ok:false,message:'该位置不能交换'};
+   if((q.kind||q.type)===(u.kind||u.type)&&q.star===u.star&&q.star<5){
+    if(statusOf(u,'lastStand',this.time)?.deferred>0)return {ok:false,message:'待结算伤害结束后可合并'};
+    return this.merge(q,u)?{ok:true,id:q.id}:{ok:false,message:'升至五星需要空出的 3×3 格'};
+   }
+   const oldCol=columnAt(u.x),from=footprint(q,u.lane,oldCol),to=footprint(u,lane,col);
+   if((footprintRadius(q)&&!this.placementLegal(q,u.lane,oldCol))||this.placementBlockers(q,u.lane,oldCol,[u]).length||
+      from.some(a=>to.some(b=>a.lane===b.lane&&a.col===b.col)))return {ok:false,message:'交换后没有足够的格子'};
+   Object.assign(q,{lane:u.lane,col:oldCol,x:u.x});
+  }
+  setCell(u,lane,col);return {ok:true,id:u.id};
+ }
+ enchant(team,id,abilityId){const u=this.units.find(u=>u.id===id&&u.team===team);if(!this.canArrange()||!u||!Object.hasOwn(PLANTS,abilityId)||this.arrangeLocked(u)||(!this.training&&this.economy[team]<3))return {ok:false,message:'附魔需要3金币，在封场前选择己方角色'};if(!this.training)this.economy[team]-=3;this.cancelSkill(u);delete u.classicHiding;delete u.classicGrowthAt;delete u.classicActionAt;u.abilityId=abilityId;u.cooldown=0;u.range=PLANTS[abilityId].range;this.emit('enchant',{id:u.id,x:u.x,lane:u.lane,kind:abilityId});return {ok:true};}
+ hit(z,amount,options={}){
+  return this.settleHit(z,this.balance.prepareDamage(amount,options,this.criticalRandom));
+ }
+ settleHit(z,{amount,source=null,sourceTeam,front=true,shieldFace=front?'front':null,armorPiercing=0,guardAmounts,frontAmount,poison=null,slow=0,status,statuses,at=this.time,execute=false,critical=false,swallowed=false,vanished=false,frostShatter=false,cactusDrain=false,cactusAsh=false,feedback,damageStatus,deferredHits,repeaterFinisher=false,commitFinale=false}){
+  if(!z||z.hp<=0||z.jackRetreat&&!commitFinale||!Number.isFinite(amount)||amount<0)return false;
+  if(!commitFinale&&!vanished&&(z.invulnerable||(!frostShatter&&(isMireHidden(z,this.time)||(!swallowed&&z.mireSink?.full)))))return false;
+  const origin={source,sourceTeam:this.damageSources.get(source)??sourceTeam,
+   ...(critical&&{critical}),...(feedback&&{feedback}),damageStatus:damageStatus??(cactusDrain?'bleed':frostShatter?'freeze':undefined)};
+  if(!execute&&!deferredHits&&absorbAmberAttack(this,z,source,origin.sourceTeam,amount))return true;
+  if(!execute&&!deferredHits){
+   const protection=Math.min(shieldDamageFactor(z,at),shellDamageFactor(this,z,amount,at,sourceTeam??origin.sourceTeam),this.statuses.damageFactor(z,at));
+   amount*=protection;
+   if(typeof armorPiercing==='number')armorPiercing*=protection;
+  }
+  const piercing=armorPiercing===true?amount:Math.min(amount,armorPiercing);
+  if(execute||cactusDrain||repeaterFinisher||guardAmounts||frontAmount!==undefined||!amount||!this.statuses.defer(z,amount,shieldFace,at,origin,piercing)){
+   const requested=amount;
+   if(execute)amount=z.hp;
+   const armored=execute?0:amount-piercing;
+   const offers=execute?{}:guardAmounts??(frontAmount!==undefined?{front:frontAmount}:shieldFace&&armored>0?{[shieldFace]:armored}:{});
+   const defense=defenseFactor(z,this.time);
+   let absorbed=0,wardAbsorbed=0;
+   if(z.classicWard||CLASSIC_PLANTS[z.abilityId]?.behavior){
+    if(!execute&&!cactusDrain&&!swallowed&&!vanished&&!frostShatter&&armored>0){
+     const protection=classicDamage(this,z,armored,{source,defense,direct:Boolean(shieldFace||guardAmounts||frontAmount)});
+     amount=protection.amount+piercing;absorbed=wardAbsorbed=protection.shield;
+    }
+   }
+   for(const [face,offered] of Object.entries(offers)){
+    if(shieldIsThrown(z,at))continue;
+    const blocked=absorbShield(z,face,wardAbsorbed||piercing?Math.min(offered,Math.max(0,amount-piercing-absorbed)):offered);
+    if(!blocked)continue;
+    absorbed+=blocked*defense;
+    this.emit('shieldBlock',{id:z.id,x:z.x,lane:z.lane,source,face,amount:blocked*defense});
+    if(shieldValue(z,face)===0)this.emit('shieldBreak',{id:z.id,x:z.x,lane:z.lane,face,unitType:z.type,direction:z.direction});
+   }
+   if(!execute&&!cactusDrain&&!swallowed&&!vanished&&!frostShatter)
+    absorbed+=this.statuses.absorbBarrier(z,Math.max(0,amount-piercing-absorbed),defense,
+     (barrier,blocked)=>recordFortressBlock(this,z,barrier,source,origin.sourceTeam,blocked));
+   const keepsAlive=!commitFinale&&(repeaterFinisher||z.vineSwallow||z.frostPrison||z.pixelCollapse||z.repeaterExecution)&&!frostShatter&&!swallowed&&!vanished;
+   const held=z.finaleLock?.heldHealth;
+   const previousHp=held===undefined?z.hp:held+Math.max(0,z.hp-1);
+   let {health,damageAmount}=this.balance.healthAfterDamage(previousHp,amount,absorbed,keepsAlive);
+   if(!execute&&z.meleeCast?.kind==='normal'&&z.meleeCast.star===4&&health<1){
+    health=Math.min(1,previousHp);
+    damageAmount=Math.max(0,previousHp-health)+absorbed;
+   }
+   const delayed=z.finaleLock&&!commitFinale&&previousHp<=amount-absorbed;
+   if(delayed){
+    // Settle mitigation once. Retain the lethal hit's cause until the ritual commits or releases it.
+    const last=deferredHits?.at(-1);
+    z.finaleLock.lethal??={source:last?.source??source,sourceTeam:last?.sourceTeam??origin.sourceTeam,
+     swallowed,vanished,frostShatter,cactusAsh,feedback,damageStatus:origin.damageStatus};
+    health=1;damageAmount=Math.max(0,previousHp-1)+absorbed;
+   }
+   if(!commitFinale&&z.finaleLock?.minimumHealth){
+    if(!delayed&&health<1){z.finaleLock.heldHealth=health;health=1;}
+    else delete z.finaleLock.heldHealth;
+   }
+   z.hp=health;
+   if(feedback==='repeaterStorm'&&health>0&&(repeaterFinisher||health<1&&damageAmount>0)&&!z.repeaterExecution)
+    z.repeaterExecution={source,sourceTeam:origin.sourceTeam,until:this.time+1};
+   const display={id:z.id,x:z.x,lane:z.lane,...origin,damageAmount};
+   if(deferredHits?.length){
+    // Scale the incoming hits to the total settled after mitigation or overkill.
+    display.damageParts=deferredHits.map(({amount:part,...from})=>({...from,damageAmount:damageAmount*(part/requested)}));
+   }
+   if(amount&&!cactusDrain&&!swallowed&&!vanished&&!(execute&&z.frostPrison)){
+    this.emit('hit',{...display,amount:Math.round(amount),shield:absorbed});
+   }else if(damageAmount>0&&feedback!=='doomConsume'&&feedback!=='woodlandVerdict'){
+    this.emit('damageNumber',display);
+   }
+   if(z.puffInfections?.length&&!execute&&!cactusDrain&&!swallowed&&!vanished&&!frostShatter&&!damageStatus&&
+      !['puffShared','puffDeath','puffFinale'].includes(feedback)){
+    const direct=deferredHits?.length?deferredHits.filter(hit=>!hit.damageStatus).reduce((sum,hit)=>sum+hit.amount,0)/requested:1;
+    sharePuffDamage(this,z,(previousHp-Math.max(0,health))*direct,this.time,source,origin.sourceTeam);
+   }
+   if(delayed)return false;
+   if(z.hp>0&&amount&&shieldFace&&z.abilityId==='classic-garlic')repelWithGarlic(this,z,source);
+  }
+  if(z.hp<=0){
+   z.hp=0;this.kills++;
+   endMeleeCast(this,z,true);
+   cancelBloomSkill(this,z);
+   cancelWoodlandSkill(this,z);
+   cancelDancer(this,z);
+   cancelKing(this,z);
+   recordFallenGuard(this,z);
+   cancelSnorkel(this,z);
+   cancelJack(this,z);
+   cancelFlag(this,z);
+   cancelSeaSkill(this,z);
+   cancelStarSkill(this,z);
+   cancelChomperSkill(this,z);
+   cancelGloomSkill(this,z);
+   cancelFortress(this,z);
+   cancelMelon(this,z);
+   endCharge(this,z);
+   if(z.skill?.kind===UMBER_MUSHROOM)this.cancelSkill(z);
+   const meleeVerdict=['steelVerdict','undeadVerdict','earthVerdict','danceVerdict','kingVerdict','bloomVerdict'].includes(feedback);
+   const doomAsh=feedback==='doomCataclysm'&&z.team==='zombies';
+   this.emit(z.kind?'plantDeath':'death',{id:z.id,x:z.x,lane:z.lane,zombieType:z.type,kind:z.kind,
+    ...(doomAsh?{doomAsh:true,doomSource:source,vanished:true}:{}),
+    ...(swallowed||z.mireSink?.execute?{swallowed:true}:{}),...(cactusAsh?{cactusAsh:true,vanished:true}:vanished?{vanished:true}:{}),
+    ...(z.frostPrison&&!swallowed&&!vanished&&!meleeVerdict?{frostShattered:true}:{}),
+    ...(feedback==='seaVerdict'?{seaCrystallized:true}:feedback==='starVerdict'?{starCrystallized:true}:feedback==='chompVerdict'?{chompShattered:true}:feedback==='gloomVerdict'?{gloomCrystallized:true}:
+     ['amberVerdict','mountainVerdict'].includes(feedback)?{fortressVerdict:feedback}:
+     meleeVerdict?{meleeVerdict:feedback}:{})});
+   if(source!==null&&source!==z.id)collectAlmanacGold(this,z,sourceTeam??this.units.find(u=>u.id===source)?.team);
+  }else{
+   if(slow)z.slowUntil=Math.max(z.slowUntil,this.time+slow);
+   if(poison)this.poison(z,source,poison);
+   if(status)this.applyStatus(z,{...status,source});
+   for(const effect of statuses??[])this.applyStatus(z,{...effect,source});
+  }
+  return true;
+ }
+ poison(z,source,dps){return this.applyStatus(z,EFFECTS.poison(FIREWORK.poisonTime,{damagePerSecond:dps,source}));}
+ strike(u,target,damage,{echo=true,deferStun=false,...opts}={}){
+  const impact={source:u.id,sourceTeam:u.team,shieldFace:opts.front===false?null:opts.front===true?'front':incomingFace(target,target.x-u.x),...opts};
+  const offense=this.balance.prepareDamage(damage,impact,this.criticalRandom);
+  if(!this.settleHit(target,offense)||target.hp<=0)return;
+  const stun=this.applySkillStatus(u,target,false,deferStun);
+  if(echo)this.echoStrike(u,target,offense.amount,offense);
+  return stun;
+ }
+ echoStrike(u,target,damage,{front,shieldFace,armorPiercing,at=this.time,feedback,damageStatus}={}){
+  const image=u.hp>0&&statusOf(u,'afterimage',at);
+  const power=damage*.4;
+  if(!image||!power||target.hp<=0||image.damagePerSecond===0||at+1e-8<(image.readyAt??0))return;
+  if(image.damagePerSecond)image.readyAt=at+power/image.damagePerSecond;
+  this.emit('echoStrike',{id:u.id,targetId:target.id,x:u.x,lane:u.lane});
+  for(let i=0;i<2;i++)this.settleHit(target,{amount:power,source:u.id,sourceTeam:u.team,front,shieldFace,
+   armorPiercing,at,feedback,damageStatus});
+ }
+ area(u,filter,damage,opts={},attack=this.attackContext(u)){
+  const targets=this.targets(attack).filter(filter);
+  if(!targets.length)return;
+  const critDecision=opts.critDecision??(opts.critical===undefined&&damage>0&&this.rollCritical());
+  for(const z of targets)this.strike(u,z,damage,{...opts,critDecision});
+ }
+ launch(u,target,mode,attack=this.attackContext(u),options={}){
+  const normal=options.normal??['bolt','repeaterBolt','lob','almanacArc'].includes(mode);
+  if(normal&&blocksAction(u,'blocksBasicAttack',this.time))return;
+  const id=options.kind??u.abilityId,aim=attack.blindOrigin&&target?(Math.sign(target.x-u.x)||u.direction):u.direction;
+  const {lane=u.lane,direction=aim,damage=this.damage(u),altitude,maxDistance,piercing,announce=true,butter}=options;
+  const s={id:this.nextId++,source:u.id,team:u.team,direction,attack,lifted:attack.airborne,kind:id,star:u.star,mode,lane,startLane:u.lane,x:u.x,startX:u.x,targetId:target?.id,targetX:target?.x??u.x,t:0,duration:mode==='firework'?FIREWORK.launch:Math.max(.45,Math.min(1.1,Math.abs((target?.x??u.x)-u.x)/10)),damage,altitude,maxDistance};
+  if(mode==='bolt'||mode==='repeaterBolt'||mode==='firework')Object.assign(s,mouthTiming(id,this.time));
+  if(butter)s.butter=true;
+  if(piercing)s.hitIds=[];
+  if(normal){s.normalAttack=true;if(!this.rollBasicHit(u))s.missed=true;}
+  if(mode==='repeaterBolt')s.targetLane=target.lane;
+  if(mode==='firework')s.duration-=s.mouthUntil-s.mouthFrom;
+  if(s.mouthUntil!==undefined)u.mouthAttackAt=this.time;
+  this.projectiles.push(s);if(announce)this.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind:id,star:u.star});this.emit('fire',{...s});
+ }
+ zone(u,shot,cells,global=false){
+  const zone={id:this.nextId++,source:u.id,team:u.team,attack:shot.attack,cells,global,until:this.time+FIREWORK.zone,dps:shot.damage*FIREWORK.poisonRate};
+  this.zones.push(zone);this.emit(global?'toxicFirework':'toxicZone',{id:zone.id,x:u.x,lane:u.lane,cells});
+ }
+ impact(s,target){const u=this.units.find(u=>u.id===s.source)||{id:s.source,team:s.team,damage:s.damage,x:s.targetX,lane:s.lane},x=target?.x??s.targetX;
+  if(s.missed||captureShieldProjectile(this,target,s))return;
+ const ordinary=isOrdinaryProjectile(s);
+ const canHit=z=>!ordinary||!z.snorkelSubmerged;
+ if(interceptPlantLob(this,s,target))return;
+ if(s.mode==='almanacArc'){impactAlmanacShot(this,s,u,target,canHit);return;}
+ if(s.mode==='firework'){
+  const blind=s.attack.blindOrigin;
+  const cells=Array.from({length:RULES.lanes*RULES.cols},(_,i)=>({lane:Math.floor(i/RULES.cols),col:i%RULES.cols}));
+  this.zone({...u,x:s.startX,lane:s.lane},s,blind?cells.filter(c=>c.lane===blind.lane&&Math.abs(cellX(c.col)-blind.x)<=BLIND_RANGE+RULES.cell/2):cells,!blind);
+  return;
+ }
+ if(target){
+  const shieldFace=s.mode==='lob'?'top':incomingFace(target,s.direction);
+  this.strike(u,target,s.damage,{shieldFace,slow:s.kind==='frost'?2:CLASSIC_PLANTS[s.kind]?.behavior.slow??0,status:s.kind==='frost'?frostBoltStatus(this,s):undefined});
+  if(s.kind===REPEATER)plantRepeaterMine(this,s,target);
+ }
+ }
+ stepShots(elapsed){
+ const snorkels=this.units.filter(u=>u.hp>0&&u.snorkelCast?.star>=3);
+ const jacks=this.units.filter(u=>u.hp>0&&u.jackCast?.star===4);
+ for(const s of this.projectiles){
+  if(s.done)continue;
+  const dt=!snorkels.length||shotPreparing(s)?elapsed:snorkelProjectileStep(this,s,elapsed,snorkels);
+  if(s.done||jacks.length&&!shotPreparing(s)&&captureJackProjectile(this,s,dt,jacks))continue;
+  if(!shotPreparing(s)&&pullShellProjectile(this,s)){s.done=true;continue;}
+  if(s.mode==='threepeater'){stepThreepeaterShot(this,s,dt);continue;}
+  if(s.mode==='plantSkill'){
+   if(s.kind===SPLIT_PEA)stepSplitShot(this,s,dt);
+   else if(s.kind===SEA_SHROOM)stepSeaShot(this,s,dt);
+   else if(s.kind===STARFRUIT)stepStarShot(this,s,dt);
+   else stepPuffShot(this,s,dt);
+   continue;
+  }
+  if(s.kind===CACTUS&&s.launchedAt===this.time)continue;
+  if(shotPreparing(s)){
+   if(this.time+1e-8<s.mouthUntil)continue;
+   const caster=this.units.find(unit=>unit.id===s.source&&unit.hp>0&&unit.abilityId===s.kind);
+   if(caster&&statusOf(caster,'timeStop',this.time))continue;
+   if(!caster||!(s.normalAttack?this.canBasicAttack(caster):this.canAttack(caster))){s.done=true;continue;}
+   s.lane+=caster.lane-s.startLane;
+   s.startLane=caster.lane;
+   s.x=s.startX=caster.x;
+   if(s.mode==='radial')s.z=laneZ(caster.lane);
+   if(s.mode==='repeaterBolt'){
+    s.z=laneZ(caster.lane);
+    const target=this.projectileTarget(s.targetId,s.attack);
+    if(target){s.targetX=target.x;s.targetLane=target.lane;}
+    s.direction=Math.sign(s.targetX-caster.x)||caster.direction;
+   }
+   s.launchedAt=this.time;
+   if(s.mouthPrimary!==false){
+    caster.mouthReleasedAt=this.time;
+    caster.mouthReleasedDirection=s.direction;
+    this.emit('mouthRelease',{id:s.id,source:s.source,kind:s.kind,direction:s.direction,lane:s.startLane,shotLane:s.lane,startX:s.startX});
+   }
+   continue;
+  }
+  if(reflectSteelDomain(this,s)){s.done=true;continue;}
+  s.t+=dt;
+  const ordinaryGround=['bolt','repeaterBolt','radial'].includes(s.mode)&&!s.altitude&&!s.lifted&&!s.attack?.airborne;
+  const ordinaryWater=isOrdinaryProjectile(s);
+  const enemies=s.missed?[]:this.targets(s.attack).filter(unit=>(!ordinaryGround||!unit.dolphinSubmerged)&&
+   (!ordinaryWater||!unit.snorkelSubmerged));
+  if(s.kind===CACTUS){stepCactusShot(this,s,enemies,dt);continue;}
+  if(s.mode==='repeaterBolt'){stepRepeaterBolt(this,s,enemies,dt);continue;}
+  if(s.mode==='frostArc'){stepFrostArc(this,s,enemies);continue;}
+  if(s.mode==='radial'){
+   const ox=s.x,oz=s.z,dx=s.vx*dt,dz=s.vz*dt;
+   s.x+=dx;s.z+=dz;
+   const hits=[];
+   for(const unit of enemies){
+    if(s.hitIds?.includes(unit.id))continue;
+    const distance=radialContactDistance(unit,ox,oz,dx,dz);
+    if(Number.isFinite(distance))hits.push({unit,distance});
+   }
+   hits.sort((a,b)=>a.distance-b.distance||a.unit.id-b.unit.id);
+   if(hits.length){
+    const source=this.units.find(u=>u.id===s.source)??{id:s.source,team:s.team};
+    for(const {unit} of hits){
+     if(!captureShieldProjectile(this,unit,s))this.strike(source,unit,s.damage,{shieldFace:incomingFace(unit,s.vx),critDecision:s.critDecision});
+     if(!s.hitIds){s.done=true;break;}
+     s.hitIds.push(unit.id);
+    }
+   }
+   if(s.t>=2||Math.abs(s.x)>8||Math.abs(s.z)>6)s.done=true;
+  }else if(s.mode==='bolt'){
+   const old=s.x,remaining=(s.maxDistance??Infinity)-Math.abs(old-s.startX);
+   s.x+=s.direction*Math.min(9.5*dt,Math.max(0,remaining));
+   const hits=enemies.filter(z=>{
+    const width=footprintRadius(z)*RULES.cell+.25;
+    return !s.hitIds?.includes(z.id)&&laneDistance(z,s.lane)===0&&(!z.reserveSubmerged||!this.canMove(z))&&(!s.altitude||isAirborne(z,this.time))&&
+     z.x+width>=Math.min(old,s.x)&&z.x-width<=Math.max(old,s.x);
+   }).sort((a,b)=>xDistance(a,old)-xDistance(b,old)||a.id-b.id);
+   let cursor=old;
+   for(const target of hits){
+    const near=Math.max(0,(target.x-old)*s.direction-footprintRadius(target)*RULES.cell-.25);
+    const contact=old+Math.min(Math.abs(s.x-old),near)*s.direction;
+    amplifyPea(this,s,cursor,contact);
+    cursor=contact;
+    this.impact(s,target);
+    if(!s.hitIds){s.done=true;break;}
+    s.hitIds.push(target.id);
+   }
+   if(!s.done)amplifyPea(this,s,cursor,s.x);
+   if(Math.abs(s.x)>8||Math.abs(s.x-s.startX)>=(s.maxDistance??Infinity)-1e-8)s.done=true;
+  }else{
+   const z=enemies.find(z=>z.id===s.targetId);
+   if(z&&s.mode!=='firework'){s.targetX=z.x;if(s.mode==='almanacArc')s.lane=z.lane;}
+   s.x=s.startX+(s.targetX-s.startX)*Math.min(1,s.t/s.duration);
+   if(s.t>=s.duration){this.impact(s,z);s.done=true;}
+  }
+  const blind=s.attack.blindOrigin;
+  if(blind&&s.mode==='radial'&&Math.hypot(s.x-blind.x,s.z-laneZ(blind.lane))>BLIND_RANGE+.25)s.done=true;
+  if(blind&&s.mode==='bolt'&&Math.abs(s.x-blind.x)>BLIND_RANGE+.25)s.done=true;
  }this.projectiles=this.projectiles.filter(s=>!s.done);}
+ pauseUnitMotion(unit,dt){
+  const stop=unit.statuses?.find(effect=>effect.kind==='timeStop');
+  if(!stop)return;
+  const held=Math.max(0,Math.min(this.time,stop.until)-Math.max(this.time-dt,stop.started));
+  if(!held)return;
+  // Unit motions keep their current pose. Effects already released have their own clocks.
+  for(const motion of [unit.meleeCast,unit.knockFlight,unit.danceCast,unit.kingCast,unit.kingRise,unit.dolphinCast,unit.snorkelCast,unit.jackCast,unit.flagCast,unit.woodlandBasic,(['melee',THREEPEATER,BLOOM,...SKILL_PLANTS,...FORTRESS_PLANTS].includes(unit.skill?.kind)||[DOOM_SHROOM,...MELON_PLANTS].includes(unit.skill?.kind)&&unit.skill.star<5||unit.skill?.kind===WOODLAND_MUSHROOM&&unit.skill.star!==3)?unit.skill:null,unit.impAction,unit.pixelCast,unit.charge,unit.redFlash,
+   unit.redPunch,unit.redAscend,unit.zomboniCast,unit.newsTear,unit.reserveCast,unit.almanacCast,
+   unit.poleCast&&!unit.poleCast.launched?unit.poleCast:null]){
+    if(!motion)continue;
+    for(const key of ['start','started','startsAt','end','until','hitAt','nextBite','tossAt','launchAt','catchAt','rainAt','strikeAt','landAt']){
+      if(Number.isFinite(motion[key]))motion[key]+=held;
+    }
+  }
+  for(const key of ['bloomReadyAt','woodlandReadyAt','meleeReadyAt','danceReadyAt','dolphinReadyAt','snorkelReadyAt','flagReadyAt','kingReadyAt','kingSummonReadyAt','threepeaterReadyAt','splitReadyAt','puffReadyAt','seaReadyAt','starReadyAt','fortressReadyAt','melonReadyAt'])
+   if(unit[key]>stop.started)unit[key]+=held;
+  for(const shot of this.projectiles){
+   if(shot.source===unit.id&&shotPreparing(shot)){shot.mouthFrom+=held;shot.mouthUntil+=held;}
+  }
+ }
  finish(winner,reason){this.winner=winner;this.phase='finished';this.resultReason=reason;this.emit('matchEnd',{winner,reason});}
- aiStep(){if(!this.aiTeam||!this.canArrange())return;const t=this.aiTeam,index=Math.floor(this.rng()*4),c=this.shops[t][index];this.flip(t,index);const own=this.units.filter(u=>u.team===t),same=own.find(u=>(u.kind||u.type)===c.unit&&u.star===c.star&&u.star<5&&!u.skill&&u.rebirthLeft<=0);if(same&&this.legal(t,same.lane,same.col)&&this.place(t,index,same.lane,same.col).ok)return;const lanes=Array.from({length:9},(_,lane)=>lane).sort((a,b)=>own.filter(u=>u.lane===a).length-own.filter(u=>u.lane===b).length);for(const lane of lanes)for(const col of t==='plants'?[2,1,0]:[4,5,6])if(this.place(t,index,lane,col).ok)return;}
+ aiStep(){
+  if(!this.aiTeam||!this.canArrange())return;
+  const t=this.aiTeam,cost=nextLevelCost(this.levels[t]);
+  if(cost!==undefined&&this.economy[t]>=cost+MATCH.refreshCost+priceFor(5)&&this.upgradeLevel(t).ok)this.refresh(t);
+  const index=Math.floor(this.rng()*4),c=this.shops[t][index],own=this.units.filter(u=>u.team===t);
+  const same=own.find(u=>(u.kind||u.type)===c.unit&&u.star===c.star&&u.star<5&&!u.skill&&u.rebirthLeft<=0);
+  if(same&&this.legal(t,same.lane,same.col)&&this.place(t,index,same.lane,same.col).ok)return;
+  const lanes=Array.from({length:RULES.lanes},(_,lane)=>lane).sort((a,b)=>own.filter(u=>u.lane===a).length-own.filter(u=>u.lane===b).length);
+  for(const lane of lanes)for(const col of t==='plants'?[2,1,0]:[4,5,6])if(this.place(t,index,lane,col).ok)return;
+ }
  step(dt){if(dt<=0)return;if(this.phase==='prep'){for(const u of this.units)u.rebirthLeft=Math.max(0,u.rebirthLeft-dt);return;}if(this.phase!=='combat')return;if(!this.training)dt=Math.min(dt,Math.max(0,MATCH.duration-this.time));this.time+=dt;const was=this.rush;this.rush=this.time>=MATCH.rushAt;if(!was&&this.rush)this.emit('rush');this.incomeClock+=dt;while(this.incomeClock>=1){this.incomeClock--;if(!this.rush)for(const t of ['plants','zombies'])this.economy[t]+=MATCH.income;}
   this.aiClock+=dt;if(this.aiClock>=2.5){this.aiClock=0;this.aiStep();}
-  for(const u of this.units){u.rebirthLeft=Math.max(0,u.rebirthLeft-dt);if(u.hp<=0)continue;for(const p of u.poisons){while(p.next<=this.time&&p.next<=p.until&&u.hp>0){p.next+=.25;this.hit(u,p.dps*.25,{source:p.source,front:false});}}u.poisons=u.poisons.filter(p=>p.until>this.time);if(u.hp<=0)continue;
-   if(u.grabbedBy)continue;runAbility(this,u,dt);if(u.type&&u.nativeAbility==='bite'&&u.abilityId==='bite'&&!u.grab&&this.time>=u.frozenUntil&&u.rebirthLeft<=0){const target=this.enemies(u).filter(z=>z.lane===u.lane&&!z.grabbedBy).sort((a,b)=>Math.abs(a.x-u.x)-Math.abs(b.x-u.x))[0];if(target&&Math.abs(target.x-u.x)>.72){u.direction=Math.sign(target.x-u.x)||u.direction;u.x+=u.direction*Math.min(Math.abs(target.x-u.x)-.7,u.speed*dt*(this.time<u.slowUntil?.75:1));u.col=Math.max(0,Math.min(6,Math.round((u.x-RULES.firstX)/RULES.cell)));u.mode='walk';}}
+  this.statuses.stepFields();
+  stepFortressFields(this);
+  for(const u of this.units)this.pauseUnitMotion(u,dt);
+  tickMires(this);
+  tickNewspaperEffects(this);
+  stepFrostPrisons(this);
+  syncDoomCraters(this);
+  for(const u of this.units){
+   u.rebirthLeft=Math.max(0,u.rebirthLeft-dt);
+   if(u.kingRise?.end<=this.time)delete u.kingRise;
+   if(u.hp>0&&u.classicRetireAt)finishClassicWind(this,u);
+   if(u.reserveCharm?.until<=this.time){
+    endCharge(this,u);this.releaseGrabbed(u);restoreReserveCharm(this,u);
+   }
+   this.statuses.step(u);
+   stepCactusWound(this,u);
+   stepRepeaterExecution(this,u);
+   if(!u.finaleLock)tickKnockFlight(this,u,alternateChargeLanding);
   }
-  this.stepShots(dt);this.zones=this.zones.filter(z=>z.until>this.time);for(const z of this.zones)for(const u of this.units)if(u.hp>0&&u.team!==z.team&&(z.global||z.cells.some(c=>c.lane===u.lane&&Math.abs(u.x-cellX(c.col))<=RULES.cell/2)))this.poison(u,z.source,z.dps);
-  for(const u of this.units)if(u.grab&&u.hp<=0)endGrab(this,u,true);this.units=this.units.filter(u=>u.hp>0);if(this.training){const host=this.units.find(u=>u.invulnerable);if(host&&!host.grab&&!this.enemies(host).length)this.demoTargets();return;}
-  if(this.rush){const p=this.totalHp('plants'),z=this.totalHp('zombies');if(!p||!z){this.finish(p===z?'draw':p>0?'plants':'zombies','清场获胜');return;}}
-  if(this.time>=MATCH.duration){const p=this.totalHp('plants'),z=this.totalHp('zombies');this.finish(Math.abs(p-z)<1e-6?'draw':p>z?'plants':'zombies','十分钟剩余总生命判定');}
+  tickPoleEffects(this);
+  tickRedEffects(this);
+  tickImpActions(this,dt);
+  tickZomboniSnow(this,dt);
+  tickPixelEffects(this,dt);
+  stepGatlingFields(this,dt);
+  stepWoodlandMarks(this);
+  stepFrostFields(this);
+  stepJackRetreats(this,dt);
+  stepFlagCasts(this);
+  for(const u of this.units){
+   checkBloomCast(this,u);
+   checkWoodlandCast(this,u);
+   if(u.meleeCast&&(u.hp<=0||u.knockFlight||u.chargeHeldBy||u.grabbedBy||u.abilityId!=='bite'||u.team!==u.meleeCast.team||
+      (u.finaleLock&&!u.finaleLock.allowsAttack)))endMeleeCast(this,u,true);
+   if((u.danceCast?.rite||u.kingCast?.rite)&&!statusOf(u,'timeStop',this.time)&&
+      (!this.canAttack(u)||u.vineSwallow||u.grabbedBy||u.jackRetreat)){
+    cancelDancer(this,u);cancelKing(this,u);
+   }
+   if(u.hp<=0||u.jackRetreat||u.finaleLock&&!u.finaleLock.allowsAttack||u.vineSwallow||u.grabbedBy||u.chargeHeldBy||u.knockFlight||u.rebirthLeft>0||statusOf(u,'timeStop',this.time))continue;
+   const castingFlag=!!u.flagCast;
+   if(u.type===IMP_ZOMBIE||u.type===ZOMBONI_ZOMBIE||u.type===PIXEL_ZOMBIE||RESERVE_ZOMBIES[u.type])u.mode='idle';
+   if(u.abilityId==='bite'&&u.type==='shield'){if(tickShieldSkill(this,u,dt))continue;}
+   else if(u.abilityId==='bite'&&u.type==='shell'){if(tickShellZombie(this,u,dt))continue;}
+   else if(u.abilityId==='bite'&&u.type===CONE){if(tickCone(this,u,dt))continue;}
+   else if(u.abilityId==='bite'&&u.type===BUCKET){if(tickBucket(this,u,dt))continue;}
+   else if(u.abilityId==='bite'&&u.type===DUCKY){if(tickDucky(this,u,dt))continue;}
+   else if(u.abilityId==='bite'&&armoredDucky(u.type)){if(tickArmoredDucky(this,u,dt))continue;}
+   else if(u.abilityId==='bite'&&u.type==='normal'){
+    if(tickNormalZombie(this,u,dt))continue;
+   }else runAbility(this,u,dt);
+   if(u.type&&u.type!=='charger'&&(u.type!==PIXEL_ZOMBIE||u.star<=2)&&u.hp>0&&u.abilityId==='bite'&&!u.reserveCast&&!u.danceCast&&!u.dolphinCast&&!u.kingCast&&!u.snorkelCast&&!u.jackCast&&!castingFlag&&!u.flagCast&&!u.jackRetreat&&this.canMove(u)){
+    const target=this.targets(this.attackContext(u)).filter(z=>laneGap(z,u)===0&&!z.grabbedBy&&
+     (u.type!==DOLPHIN_RIDER||(z.x-u.x)*u.direction>=0)).sort((a,b)=>xGap(u,a)-xGap(u,b))[0];
+    if(target&&(u.type!==BACKUP_DANCER||xGap(u,target)>u.range))this.walkToward(u,target,dt);
+   }
+  }
+  stepDolphinWater(this,dt);
+  stepSnorkelWater(this);
+  stepJackPayloads(this,dt);
+  stepSplitTraps(this);
+  stepPuffFields(this);
+  stepSeaJellies(this,dt);
+  stepChomperPools(this);
+  this.plantFields=this.plantFields.filter(field=>!field.done&&field.end>this.time+1e-8);
+  this.stepShots(dt);
+  stepVines(this,dt);
+  stepDoom(this);
+  stepPotatoClones(this);
+  stepRepeaterVines(this);
+  syncDoomCraters(this);
+  stepFrostFields(this);
+  this.zones=this.zones.filter(z=>z.until>this.time);
+  for(const zone of this.zones){
+   const source=this.units.find(u=>u.id===zone.source);
+   for(const u of this.targets(zone.attack)){
+    if(!zone.global&&!zone.cells.some(c=>laneDistance(u,c.lane)===0&&xDistance(u,cellX(c.col))<=RULES.cell/2))continue;
+    this.poison(u,zone.source,zone.dps);
+    if(source)this.applySkillStatus(source,u,false);
+   }
+  }
+  stepSeaRites(this);
+  stepStarRites(this);
+  stepChomperRites(this);
+  stepGloomRites(this);
+  stepFortressRites(this);
+  stepMelonRites(this);
+  stepPuffInfections(this);
+  for(const u of this.units){
+   keepOnBoard(u);
+   if(u.hp<=0)recordFallenGuard(this,u);
+  }
+  this.units=this.units.filter(u=>u.hp>0);
+  if(this.training){
+   const host=this.demoHost;
+   if(host&&host.skill?.kind!==BLOOM&&!(host.skill?.kind===WOODLAND_MUSHROOM&&host.skill.star===5)&&!host.meleeCast&&!host.danceCast&&!host.charge&&!host.mireCast&&!host.redAscend&&!host.impAction&&!host.zomboniCast&&!host.pixelCast&&!host.dolphinCast&&!host.kingCast&&!host.snorkelCast&&!host.jackCast&&!host.flagCast&&!host.jackRetreat&&!this.newsBlackout){
+    if(this.lab.resetAt<=this.time){
+     this.units=[host];
+     this.projectiles=[];
+     this.zones=[];
+     this.frostFields=[];
+     this.vineFragments=[];
+     this.vineRollers=[];
+     this.doomCraters=[];this.doomCasts=[];this.doomNuke=null;
+     this.potatoClones=[];
+     this.repeaterVines=[];
+     this.gatlingFields=[];this.dolphinWater=[];this.snorkelWater=[];this.jackPayloads=[];this.plantFields=[];this.seaRites=[];this.starRites=[];this.chompRites=[];this.gloomRites=[];this.fortressRites=[];this.melonRites=[];
+     this.mires=[];
+     this.newsSheets=[];
+     this.poleShots=[];
+     this.statusFields=[];
+     this.zomboniSnow=[];
+     this.zomboniRingouts=[];
+     this.pixelFoils=[];
+     this.redRingouts=[];
+     this.demoTargets();
+    }else if(!(this.lab.respawnAt>this.time)&&!this.enemies(host).length)this.demoTargets();
+   }
+   return;
+  }
+  if(this.rush&&!this.units.some(u=>u.reserveCharm)&&!this.doomNuke&&!this.doomCasts.length&&!this.newsBlackout&&!this.redRingouts.length&&!this.gatlingFields.length&&!this.dolphinWater.length&&!this.snorkelWater.length&&!this.jackPayloads.length&&!this.units.some(u=>u.danceCast?.star===5||u.dolphinCast||u.kingCast||u.snorkelCast||u.jackCast||u.flagCast||u.jackRetreat)&&!this.zomboniSnow.length&&!this.zomboniRingouts.length&&!this.pixelFoils.length&&!(this.impTornUntil>this.time)&&!this.mires.some(zone=>zone.full)&&
+    !this.potatoClones.some(clone=>clone.waveId!==null)&&![...this.fortressRites,...this.melonRites].some(rite=>this.time<rite.end-1e-8)&&!this.units.some(unit=>unit.skill?.kind===POTATO_MINE||unit.poleCast?.mode===5||unit.redAscend||unit.zomboniCast||unit.pixelCast||unit.pixelCollapse||unit.meleeCast?.star===5||[BLOOM,WOODLAND_MUSHROOM].includes(unit.skill?.kind)&&unit.skill.star===5)&&!this.poleShots.some(shot=>shot.kind==='sky'||shot.kind==='sword'&&!shot.embedded)){const p=this.totalHp('plants'),z=this.totalHp('zombies');if(!p||!z){this.finish(p===z?'draw':p>0?'plants':'zombies','清场获胜');return;}}
+  if(this.time>=MATCH.duration){
+   for(const u of this.units){endMeleeCast(this,u,true);cancelBloomSkill(this,u);cancelWoodlandSkill(this,u);cancelDancer(this,u);cancelKing(this,u);}
+   this.units=this.units.filter(u=>u.hp>0);
+   const p=this.totalHp('plants'),z=this.totalHp('zombies');this.finish(Math.abs(p-z)<1e-6?'draw':p>z?'plants':'zombies','十分钟剩余总生命判定');}
  }
- demoTargets(){const host=this.units.find(u=>u.invulnerable);if(!host)return;
-  if(this.lab?.catalog==='zombies'){host.x=cellX(5);host.col=5;host.direction=-1;const p=normalProfile(host.star),lanes=host.type==='normal'&&host.star===5?[3,5,4]:[4];for(const lane of lanes){const distance=host.type==='normal'&&host.star>=3?(lane===4?p.grabHorizontalRangeCells-.2:1.8)*RULES.cell:.95;const z=this.addUnit('plants','pea',1,lane,3);z.x=host.x-distance;z.col=Math.max(0,Math.round((z.x-RULES.firstX)/RULES.cell));z.hp=z.maxHp=180;z.speed=z.damage=0;z.abilityId='bite';z.range=0;}return;}
+ demoTargets(){
+  const firstTarget=this.nextId;
+  this.spawnDemoTargets();
+  for(const unit of this.units)keepOnBoard(unit);
+  if(this.balance.config.healthBase===BASELINE_BALANCE.config.healthBase&&
+     this.balance.config.attackBase===BASELINE_BALANCE.config.attackBase)return;
+  for(const unit of this.units){
+   if(unit.id<firstTarget)continue;
+   const stats=rosterStats(unit.kind||unit.type,unit.star,this.balance);
+   const fixtureMaxHp=unit.maxHp!==stats.maxHp;
+   if(fixtureMaxHp)unit.maxHp=this.balance.healthValue(unit.maxHp);
+   if(fixtureMaxHp||unit.hp!==stats.maxHp)unit.hp=this.balance.healthValue(unit.hp);
+   if(unit.damage!==stats.damage)unit.damage=this.balance.attackValue(unit.damage);
+  }
+ }
+ spawnDemoTargets(){const host=this.demoHost;if(!host)return;
+  if(host.type===DOLPHIN_RIDER&&this.lab.catalog==='zombies'&&!this.lab.status){configureDolphinTargets(this,host);return;}
+  if(host.type===DANCE_KING&&this.lab.catalog==='zombies'&&!this.lab.status){configureKingTargets(this,host);return;}
+  if(host.type===SNORKEL&&this.lab.catalog==='zombies'&&!this.lab.status){configureSnorkelTargets(this,host);return;}
+  if(host.type===JACK&&this.lab.catalog==='zombies'&&!this.lab.status){configureJackTargets(this,host);return;}
+  if(host.type===FLAG&&this.lab.catalog==='zombies'&&!this.lab.status){configureFlagTargets(this,host);return;}
+  if(host.type===CONE&&this.lab.catalog==='zombies'&&!this.lab.status){configureConeTargets(this,host);return;}
+  if(host.type===BUCKET&&this.lab.catalog==='zombies'&&!this.lab.status){configureBucketTargets(this,host);return;}
+  if(host.type===DUCKY&&this.lab.catalog==='zombies'&&!this.lab.status){configureDuckyTargets(this,host);return;}
+  if(armoredDucky(host.type)&&this.lab.catalog==='zombies'&&!this.lab.status){configureArmoredDuckyTargets(this,host);return;}
+  if(host.type===BACKUP_DANCER&&this.lab.catalog==='zombies'&&!this.lab.status){configureDancerTargets(this,host);return;}
+  if(!this.lab.status&&MELON_PLANTS.includes(host.abilityId)){configureMelonTargets(this,host);return;}
+  if(!this.lab.status&&(ALMANAC_PLANTS[host.abilityId]||ALMANAC_ZOMBIES[host.type]&&this.lab.catalog==='zombies')){configureAlmanacTrial(this,host);return;}
+  if(!this.lab.status&&(RESERVE_PLANTS[host.abilityId]||RESERVE_ZOMBIES[host.type]&&this.lab.catalog==='zombies')){configureReserveTargets(this,host);return;}
+  if(host.abilityId===POTATO_MINE&&!this.lab.status){configurePotatoTargets(this,host);return;}
+  if(host.abilityId===REPEATER&&!this.lab.status){configureRepeaterTargets(this,host);return;}
+  if(host.abilityId===GATLING&&!this.lab.status){configureGatlingTargets(this,host);return;}
+  if(host.abilityId===THREEPEATER&&!this.lab.status){configureThreepeaterTargets(this,host);return;}
+  if(host.abilityId===SPLIT_PEA&&!this.lab.status){configureSplitTargets(this,host);return;}
+  if(host.abilityId===PUFF_SHROOM&&!this.lab.status){configurePuffTargets(this,host);return;}
+  if(host.abilityId===SEA_SHROOM&&!this.lab.status){configureSeaTargets(this,host);return;}
+  if(host.abilityId===STARFRUIT&&!this.lab.status){configureStarTargets(this,host);return;}
+  if(host.abilityId===CHOMPER&&!this.lab.status){configureChomperTargets(this,host);return;}
+  if(host.abilityId===GLOOM_SHROOM&&!this.lab.status){configureGloomTargets(this,host);return;}
+  if(FORTRESS_PLANTS.includes(host.abilityId)&&!this.lab.status){configureFortressTargets(this,host);return;}
+  if(host.abilityId===CACTUS&&!this.lab.status){configureCactusTargets(this,host);return;}
+  if(CLASSIC_PLANTS[host.abilityId]&&!this.lab.status){configureClassicTargets(this,host,CLASSIC_PLANTS[host.abilityId].behavior);return;}
+  if(host.abilityId===BLOOM&&host.star!==3&&!this.lab.status){configureBloomTargets(this,host);return;}
+  if(this.lab.status){configureStatusTrial(this,host,this.lab.status);return;}
+  if(this.lab.catalog==='zombies'&&host.type===POLE_ZOMBIE){configurePoleTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type===RED_ZOMBIE){configureRedTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type===IMP_ZOMBIE){configureImpTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type===ZOMBONI_ZOMBIE){configureZomboniTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type===PIXEL_ZOMBIE){configurePixelTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type===NEWSPAPER_ZOMBIE){configureNewspaperTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type===MIRE_ZOMBIE){configureMireTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type==='charger'){
+   configureChargerTargets(this,host);this.lab.resetAt=this.time+8;return;
+  }
+  if(this.lab.catalog==='zombies'&&host.type==='shield'){configureShieldTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type==='normal'){configureNormalTargets(this,host);return;}
+  if(this.lab.catalog==='zombies'&&host.type==='shell'){configureShellTargets(this,host);return;}
+  if(this.lab.kind==='frost'&&host.star>=4){
+   const positions=host.star===5?[[0,0],[2,1],[4,3],[6,5],[8,6]]:[[2,2],[3,3],[4,2],[5,4],[6,5]];
+   for(const [lane,col] of positions){
+    const target=this.addUnit(opposite(host.team),host.team==='plants'?'normal':'pea',1,lane,host.direction>0?col:RULES.cols-1-col);
+    target.hp=target.maxHp=3000;target.speed=target.damage=target.range=0;target.abilityId='bite';
+   }
+   return;
+  }
+  if(this.lab.kind===WOODLAND_MUSHROOM){configureWoodlandTargets(this,host);return;}
+  if(this.lab.kind===UMBER_MUSHROOM){
+   const team=opposite(host.team);
+   const col=Math.max(1,Math.min(RULES.cols-2,host.col+host.direction*(host.star>=3?2:1)));
+   const target=this.addUnit(team,team==='plants'?'nut':'normal',1,host.lane,col);
+   if(host.star<=2&&col===host.col)target.x=host.x+host.direction*.76;
+   target.hp=target.maxHp=3000;target.speed=target.damage=target.range=0;target.abilityId='bite';
+   return;
+  }
+  if(this.lab.kind===SNAPPING_VINE){
+   const positions=host.star<=2?[[0,1]]:host.star===3?[[-1,1],[0,1],[1,1],[-1,2],[0,2],[1,3]]:host.star===4?[[0,1],[0,3],[-1,2],[-1,4],[2,2]]:[[-3,2],[-2,3],[-1,1],[0,3],[1,2],[2,4],[3,3]];
+   for(const [row,col] of positions){
+    const enemy=this.addUnit(opposite(host.team),host.team==='plants'?'normal':'pea',1,host.lane+row,host.col+host.direction*col);
+    enemy.hp=enemy.maxHp=host.star===5?4200:3000;enemy.speed=enemy.damage=enemy.range=0;enemy.abilityId='bite';
+   }
+   return;
+  }
+  if(this.lab.kind===DOOM_SHROOM){
+   host.invulnerable=false;
+   const team=opposite(host.team);
+   const spots=[[4,2],[3,2],[5,2],[6,3],[1,4],[7,5],[0,6],[8,6]];
+   for(const [lane,column] of spots){
+    const unit=this.addUnit(team,team==='plants'?'pea':'normal',1,lane,host.direction>0?column:6-column);
+    unit.hp=unit.maxHp=6500;unit.speed=unit.damage=unit.range=0;unit.abilityId='bite';
+   }
+   const ally=this.addUnit(host.team,host.team==='plants'?'nut':'normal',1,3,host.col);
+   ally.speed=ally.damage=ally.range=0;ally.abilityId='bite';
+   return;
+  }
+  if(this.lab?.catalog==='zombies'){
+   setCell(host,4,5);host.direction=-1;
+   const target=this.addUnit('plants','pea',1,4,4);
+   Object.assign(target,{x:host.x-.95,hp:180,maxHp:180,speed:0,damage:0,abilityId:'bite',range:0});
+   return;
+  }
   for(let lane=0;lane<9;lane++){const z=this.addUnit(opposite(host.team),host.team==='plants'?'normal':'pea',1,lane,Math.max(0,Math.min(6,host.col+host.direction*(host.range<=1.7?1:host.range<=4.5?2:4))));z.hp=z.maxHp=3000;z.speed=0;z.damage=0;z.abilityId='bite';z.range=0;}}
- configureLab({kind='pea',star=5,host='native',catalog='plants'}={}){this.training=true;this.phase='combat';this.time=0;this.units=[];this.projectiles=[];this.zones=[];this.events=[];this.lab={kind,star,host,catalog};const key=catalog==='zombies'?kind:host==='native'?kind:host,team=ZOMBIES[key]?'zombies':'plants',u=this.addUnit(team,key,star,4,team==='plants'?1:5);this.playerTeam=team;u.invulnerable=true;if(catalog!=='zombies'){u.abilityId=kind;u.range=PLANTS[kind].range;u.speed=0;}this.demoTargets();this.events=[];}
- snapshot(team){return {duel:true,playerTeam:team,aiTeam:this.aiTeam,training:this.training,phase:this.phase,time:this.time,units:this.units,projectiles:this.projectiles,zones:this.zones,nextId:this.nextId,economy:this.economy,shops:{[team]:this.shops[team].map(c=>c.revealed?c:{star:c.star,revealed:false})},winner:this.winner,resultReason:this.resultReason,rush:this.rush,kills:this.kills};}
+ configureLab({kind='pea',star=5,host='native',catalog='plants',status=''}={}){this.training=true;this.phase='combat';this.time=0;this.units=[];this.projectiles=[];this.zones=[];this.frostFields=[];this.vineFragments=[];this.vineRollers=[];this.doomCraters=[];this.doomCasts=[];this.doomNuke=null;this.potatoClones=[];this.repeaterVines=[];this.gatlingFields=[];this.dolphinWater=[];this.snorkelWater=[];this.jackPayloads=[];this.plantFields=[];this.seaRites=[];this.starRites=[];this.chompRites=[];this.gloomRites=[];this.fortressRites=[];this.melonRites=[];this.mires=[];this.newsSheets=[];this.newsBlackout=null;this.poleShots=[];this.statusFields=[];this.zomboniSnow=[];this.zomboniRingouts=[];this.pixelFoils=[];this.redRingouts=[];this.impTornUntil=0;this.events=[];const key=catalog==='zombies'?kind:host==='native'?kind:host,team=ZOMBIES[key]?'zombies':'plants',u=this.addUnit(team,key,star,4,team==='plants'?1:5);this.lab={kind,star,host,catalog,hostId:u.id,status:Object.hasOwn(STATUS_TRIALS,status)?status:''};this.playerTeam=team;u.invulnerable=this.lab.status!=='lastStand';if(catalog!=='zombies'){u.abilityId=kind;u.range=PLANTS[kind].range;u.speed=0;}this.demoTargets();this.events=[];}
+ snapshot(team){return {duel:true,playerTeam:team,aiTeam:this.aiTeam,training:this.training,phase:this.phase,time:this.time,units:this.units,projectiles:this.projectiles,zones:this.zones,frostFields:this.frostFields,vineFragments:this.vineFragments,vineRollers:this.vineRollers,doomCraters:this.doomCraters,doomCasts:this.doomCasts,doomNuke:this.doomNuke,potatoClones:this.potatoClones,repeaterVines:this.repeaterVines,gatlingFields:this.gatlingFields,dolphinWater:this.dolphinWater,snorkelWater:this.snorkelWater,jackPayloads:this.jackPayloads,plantFields:this.plantFields,seaRites:this.seaRites,starRites:this.starRites,chompRites:this.chompRites,gloomRites:this.gloomRites,fortressRites:this.fortressRites,melonRites:this.melonRites,mires:this.mires,newsSheets:this.newsSheets,newsBlackout:this.newsBlackout,poleShots:this.poleShots,statusFields:this.statusFields,zomboniSnow:this.zomboniSnow,zomboniRingouts:this.zomboniRingouts,pixelFoils:this.pixelFoils,redRingouts:this.redRingouts,nextId:this.nextId,economy:this.economy,levels:{...this.levels},shops:{[team]:this.shops[team].slice()},winner:this.winner,resultReason:this.resultReason,rush:this.rush,kills:this.kills};}
 }
