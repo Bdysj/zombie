@@ -1,4 +1,5 @@
 import {captureShieldProjectile} from './shield-zombie-skill.js';
+import {popOriginalBalloon} from './balloon-skill.js';
 import {RULES,laneZ} from './config.js';
 import {footprintRadius,laneDistance,radialContactDistance} from './board-occupancy.js';
 import {EFFECTS} from './statuses.js';
@@ -117,6 +118,7 @@ export function cactusAttackFrame(u,time){
 }
 
 function pierce(b,s,unit){
+  popOriginalBalloon(b,unit);
   const caster=b.units.find(u=>u.id===s.source)??{id:s.source,x:s.startX};
   if(s.star===5){
     if(unit.cactusWound)return;

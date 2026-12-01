@@ -3,6 +3,7 @@ import {createBrushCrossTexture} from './brush-cross.js';
 import {PLANTS,laneZ,seededRandom} from './config.js';
 import {COMPLETED_PLANT_HEIGHTS,FLAME_PEA_COLOR} from './classic-plants.js';
 import {CACTUS} from './cactus-skill.js';
+import {MELON_PLANTS} from './melon-skill.js';
 import {makeGlow,ring,labelTexture} from './visuals.js';
 export class Effects{
  constructor(world){this.world=world;this.scene=world.scene;this.particles=[];this.active=[];this.shake=0;this.rng=seededRandom(183);this.dot=new T.IcosahedronGeometry(1,0);this.shared=new Set([this.dot]);this.colors=new Map();this.quality='full';this.reduced=false;this.sound=false;this.lastTone=0;}
@@ -29,12 +30,6 @@ export class Effects{
  number(x,lane,text,color='#eff8ca'){if(this.active.filter(e=>e.kind==='number').length>(this.quality==='full'?30:10))return;const map=labelTexture(text,color,34),sprite=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false}));sprite.scale.set(.9,.225,1);sprite.position.set(x,1.65,laneZ(lane)+.1);this.scene.add(sprite);this.active.push({kind:'number',group:sprite,age:0,life:.7,map});}
  flash(x,lane,color,size=2,position){const glow=makeGlow(this.world.glow,color,size,1);if(position)glow.position.copy(position);else glow.position.set(x,.75,laneZ(lane));this.scene.add(glow);this.active.push({kind:'flash',group:glow,age:0,life:this.reduced?.12:.27,size});}
  crystals(x,lane,five){if(this.reduced)return;const group=new T.Group();group.position.set(x,.1,laneZ(lane));const material=new T.MeshStandardMaterial({color:0xa4ecff,emissive:0x278bc3,emissiveIntensity:.7,transparent:true,opacity:.8,roughness:.2});const count=five?9:4;for(let i=0;i<count;i++){const angle=i/count*Math.PI*2,crystal=new T.Mesh(new T.ConeGeometry(.14,five?.9:.4,4),material);crystal.position.set(Math.cos(angle)*(five?.9:.4),.3,Math.sin(angle)*(five?.65:.3));crystal.rotation.z=Math.cos(angle)*.4;group.add(crystal);}this.scene.add(group);this.active.push({kind:'crystals',group,age:0,life:five?.85:.45});}
- ascend(e){
-  const group=new T.Group();group.position.set(e.x,.1,laneZ(e.lane));const color=e.star===5?0xffd67c:0xddfbb3;
-  const pillar=new T.Mesh(new T.CylinderGeometry(.25,.7,6,20,1,true),new T.MeshBasicMaterial({color,transparent:true,opacity:.15,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}));pillar.position.y=3;group.add(pillar);
-  const rings=[];for(let i=0;i<3;i++){const r=ring(color,.5+i*.2,.035);r.position.y=.1+i*.12;group.add(r);rings.push(r);}const star=new T.Sprite(new T.SpriteMaterial({map:labelTexture('★'.repeat(e.star),'#fff0b1',48),transparent:true,depthWrite:false,toneMapped:false}));star.position.y=2;star.scale.set(2,.5,1);group.add(star);this.scene.add(group);
-  this.active.push({kind:'ascend',group,pillar,rings,star,age:0,life:1.6,map:star.material.map});this.burst(e.fromX??e.x,e.fromLane??e.lane,color,30,1);this.pulse(e.x,e.lane,color,2.8,1.5);
- }
  meteor(e){
   const group=new T.Group();group.position.set(e.x,.14,laneZ(e.lane));const points=[];for(let i=0;i<14;i++){const a=i/14*Math.PI*2,len=1.2+this.rng()*1.3;let last=new T.Vector3(Math.cos(a)*.15,0,Math.sin(a)*.15);for(let j=1;j<=4;j++){const t=j/4,next=new T.Vector3(Math.cos(a)*len*t+Math.sin(j*2+i)*.09,.015,Math.sin(a)*len*t);points.push(last,next);last=next;}}
   const cracks=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color:0xffe9b1,transparent:true,opacity:.9,depthWrite:false,toneMapped:false}));group.add(cracks);const plume=new T.Mesh(new T.ConeGeometry(.65,3.3,12,1,true),new T.MeshBasicMaterial({color:0xffd497,transparent:true,opacity:.25,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));plume.position.y=1.4;group.add(plume);this.scene.add(group);this.active.push({kind:'meteor',group,cracks,plume,age:0,life:.85});
@@ -58,7 +53,12 @@ export class Effects{
   if(e.cactusAsh)this.cactusAsh(e);
   switch(e.type){
    case 'fire':
-    if(e.mode==='almanacArc'){this.flash(e.startX,e.startLane,PLANTS[e.kind]?.color??0xff9864,.38);this.tone('shot');break;}
+    if(e.mode==='almanacArc'){
+     const melon=MELON_PLANTS.includes(e.kind);
+     const socket=melon?this.world.actors.melonSocket(e.source,e.kind):null;
+     if(!melon||socket)this.flash(e.startX,e.startLane,PLANTS[e.kind]?.color??0xff9864,melon?.24:.38,socket);
+     this.tone('shot');break;
+    }
     if(e.mouthUntil!==undefined||e.kind===CACTUS)break;
    case 'mouthRelease':this.flash(e.startX,e.lane,PLANTS[e.kind].color,.22,this.world.actors.shotSocket(e.source,e.kind,e.direction,e.shotLane-e.lane));this.tone('shot');break;
    case 'almanacGold':this.number(e.x,e.lane,'+1 金币','#f6d878');this.burst(e.x,e.lane,0xf6d878,10,.45);break;
@@ -78,7 +78,7 @@ export class Effects{
     const color=PLANTS[e.kind]?.color??(e.kind==='classic-jack-in-the-box'?0xff9e60:0xe38c70);
     this.pulse(e.x,e.lane,color,e.kind==='classic-flag-zombie'?1.2:1.5,.48);
     this.burst(e.x,e.lane,color,15,.69);
-    if(['classic-jack-in-the-box','classic-cherry-bomb','classic-jalapeno','classic-cob-cannon','classic-dr-zomboss'].includes(e.kind))this.tone('boom');
+    if(['classic-jack-in-the-box','classic-cherry-bomb','classic-jalapeno','classic-dr-zomboss'].includes(e.kind))this.tone('boom');
     break;
    }
    case 'hit':{
@@ -255,6 +255,50 @@ export class Effects{
     break;
    case 'melonVerdict':
     this.shake=Math.max(this.shake,.16);this.seaTone(true);this.tone(e.kind==='classic-winter-melon'?'ice':'boom');break;
+   case 'cobLaunch':
+    this.shake=Math.max(this.shake,e.star>=4?.085:.04);this.metalTone(.52);this.tone('boom');break;
+   case 'cobBlast':
+    if(['heavy','drill','final','orbital','secondary'].includes(e.style)){
+     this.shake=Math.max(this.shake,e.star>=4?.13:.071);this.tone('boom');
+    }else if(e.index%4===0)this.tone(e.style==='split'?'break':'boom');
+    break;
+   case 'pogoStart':this.springAudio('load',e.star);break;
+   case 'pogoStage':
+    if(e.star>=4)this.springAudio(e.star===5&&e.index===4?'strain':e.star===5&&e.index===5?'release':e.index===6?'settle':'ricochet',e.star);
+    else if(e.index===1)this.springAudio('ricochet',e.star);
+    break;
+   case 'pogoDisarmed':this.springAudio('ricochet',1);break;
+   case 'pogoImpact':
+    this.springAudio(e.final&&e.star===4?'slam':'impact',e.star);
+    this.shake=Math.max(this.shake,e.final?(e.star===4?.13:.046):.024);
+    break;
+   case 'pogoVerdict':
+    this.springAudio('slam',5);this.shake=Math.max(this.shake,.17);break;
+   case 'bungeeStart':this.springAudio('load',e.star);break;
+   case 'bungeeStage':if(e.star>=4)this.springAudio(e.index===4?'strain':'ricochet',e.star);break;
+   case 'bungeeImpact':this.springAudio(e.final?'slam':'impact',e.star);this.shake=Math.max(this.shake,e.final?.10:.025);break;
+   case 'bungeeVerdict':this.springAudio('release',5);this.shake=Math.max(this.shake,.15);break;
+   case 'balloonStart':this.balloonAudio('inflate',e.star);break;
+   case 'balloonStage':
+    if(e.star>=4)this.balloonAudio(e.star===5&&e.index===4?'stretch':e.star===5&&e.index===5?'tear':e.index===6?'return':'wind',e.star);
+    break;
+   case 'balloonPop':this.balloonAudio('pop',1);break;
+   case 'balloonImpact':
+    this.balloonAudio(e.star===4?(e.index===2?'boom':'wind'):'pop',e.star);
+    this.shake=Math.max(this.shake,e.star===4&&e.index===2?.112:e.star>=3?.048:.017);
+    break;
+   case 'balloonVerdict':
+    this.balloonAudio('boom',5);this.shake=Math.max(this.shake,.15);break;
+   case 'garlicStart':this.garlicBreath('grow');break;
+   case 'garlicBeat':
+    if(e.style==='pressure'){this.shake=Math.max(this.shake,.068);this.garlicBreath('sneeze');}
+    else if(e.index%2===0)this.garlicBreath('puff');
+    break;
+   case 'garlicInhale':this.garlicBreath('inhale');break;
+   case 'garlicSpent':this.garlicBreath('puff');break;
+   case 'garlicVerdict':this.shake=Math.max(this.shake,.15);this.garlicBreath('sneeze');this.marineRumble(false);break;
+   case 'cobVerdict':
+    this.shake=Math.max(this.shake,.22);this.seaTone(true);this.metalTone(.96);break;
    case 'skillStart':if(e.kind==='pea')this.pulse(e.x,e.lane,0xcaff69,1.5,.3);if(e.kind==='nut'&&!e.fortress)this.burst(e.x,e.lane,0xffd48c,25,1);break;
    case 'radialPulse':if(e.tick%3===1)this.burst(e.x,e.lane,0xd3ff8d,5,.35);break;
    case 'frostImpact':this.burst(e.x,e.lane,0xb2eeff,e.hit?12:5,.55);if(e.hit)this.tone('ice');break;
@@ -321,7 +365,6 @@ export class Effects{
    case 'kingDisco':case 'kingLaser':this.tone('shot');break;
    case 'kingSpectrum':this.tone('break');break;
    case 'kingBlast':this.shake=Math.max(this.shake,.10);this.tone('boom');break;
-   case 'merge':this.ascend(e);this.burst(e.x,e.lane,0xffe6a5,e.star===5?80:35,1.3);this.pulse(e.x,e.lane,0xe0ffa0,2.6,.9);this.number(e.x,e.lane,e.star+' ★','#fff0b4');this.flash(e.x,e.lane,0xffedb7,3);this.tone('merge');break;
    case 'plant':this.pulse(e.x,e.lane,PLANTS[e.kind]?.color||0xd5f784,1,.5);this.burst(e.x,e.lane,0xc9f591,14,.5);break;
    case 'spawn':this.pulse(e.x,e.lane,0xcfa0ff,1,.4);break;
    case 'shellOpen':this.pulse(e.x+.6,e.lane,0xffd096,2.5,.6);this.number(e.x,e.lane,'开壳','#ffdda7');break;
@@ -340,10 +383,8 @@ export class Effects{
   for(const p of this.particles){p.age+=dt;p.v.y-=dt*(p.gravity??5);p.mesh.position.addScaledVector(p.v,dt);p.mesh.rotation.x+=dt*3;p.mesh.rotation.z+=dt*2;p.mesh.scale.setScalar(p.size*Math.max(0,1-p.age/p.life));if(p.age>=p.life)this.scene.remove(p.mesh);}this.particles=this.particles.filter(p=>p.age<p.life);
   for(const e of this.active){e.age+=dt;const t=e.age/e.life;
    if(e.kind==='meteor'){e.cracks.material.opacity=(1-t)*.9;e.plume.scale.set(1+t*2,Math.max(.01,1-t*1.4),1+t*2);e.plume.material.opacity=(1-t)*.22;}
-   if(e.kind==='ascend'){const reveal=Math.max(0,(e.age-.9)/.5);e.pillar.material.opacity=this.reduced?.12:e.age<.65?.08+e.age*.4:Math.max(0,(1-t)*.55);e.pillar.scale.x=e.pillar.scale.z=this.reduced?1:.7+Math.sin(t*Math.PI)*.7;e.rings.forEach((r,i)=>{r.rotation.z=this.reduced?0:e.age*(i+1)*2;r.scale.setScalar(this.reduced?1:e.age<.9?1-e.age*.7:.4+reveal*1.5);r.material.opacity=1-t;});e.star.visible=e.age>.9;e.star.material.opacity=Math.min(1,reveal*3)*(1-Math.max(0,t-.85)/.15);e.star.position.y=this.reduced?2:1.4+reveal*.8;}
    if(e.kind==='pulse'){e.wave.scale.setScalar(this.reduced?e.size:.4+t*e.size);e.wave.material.opacity=(1-t)*.8;e.glow.scale.setScalar(this.reduced?e.size:.3+e.size*t);e.glow.material.opacity=(1-t)*.45;}
    if(e.kind==='number'){e.group.material.side=T.DoubleSide;e.group.position.y+=this.reduced?0:dt*.65;e.group.material.opacity=Math.min(1,(1-t)*2);}
-   if(e.kind==='ascend')e.star.material.side=T.DoubleSide;
    if(e.kind==='flash'){e.group.material.opacity=(1-t)*.8;e.group.scale.setScalar(e.size*(this.reduced?1:1+t*.5));}
    if(e.kind==='woodlandCross'){
     const actor=this.world.actors.entries.get(e.unitId);
@@ -371,6 +412,37 @@ export class Effects{
   this.quietLevel=gain;
   if(this.audioBus)this.audioBus.gain.setTargetAtTime(gain,this.audio.currentTime,enabled?.009:.016);
  }
+ garlicBreath(style){
+  if(!this.sound||!this.audio)return;
+  const audio=this.audio,t=audio.currentTime,inhale=style==='inhale',sneeze=style==='sneeze';
+  const life=sneeze?.53:inhale?.29:style==='grow'?.26:.15;
+  const count=Math.ceil(audio.sampleRate*life),buffer=audio.createBuffer(1,count,audio.sampleRate);
+  const data=buffer.getChannelData(0),rng=seededRandom(8754);
+  for(let i=0;i<count;i++){
+   const q=i/count,accent=sneeze?(.66+.34*Math.sin(q*23)**2):1;
+   data[i]=(rng()*2-1)*accent;
+  }
+  const sound=audio.createBufferSource(),filter=audio.createBiquadFilter(),volume=audio.createGain();
+  filter.type='bandpass';
+  filter.Q.value=sneeze?1.55:.75;
+  filter.frequency.setValueAtTime(inhale?440:sneeze?1380:630,t);
+  filter.frequency.exponentialRampToValueAtTime(inhale?980:sneeze?490:980,t+life*.8);
+  volume.gain.setValueAtTime(.001,t);
+  volume.gain.linearRampToValueAtTime(sneeze?.31:inhale?.19:.10,t+life*(inhale?.76:sneeze?.10:.28));
+  volume.gain.exponentialRampToValueAtTime(.001,t+life);
+  sound.buffer=buffer;
+  sound.connect(filter).connect(volume).connect(inhale||sneeze?audio.destination:this.audioBus);
+  sound.start(t);
+  if(sneeze){
+   const osc=audio.createOscillator(),voice=audio.createGain();
+   osc.type='triangle';osc.frequency.setValueAtTime(210,t);
+   osc.frequency.linearRampToValueAtTime(370,t+.082);
+   osc.frequency.exponentialRampToValueAtTime(119,t+.31);
+   voice.gain.setValueAtTime(.001,t);voice.gain.linearRampToValueAtTime(.092,t+.065);
+   voice.gain.exponentialRampToValueAtTime(.001,t+.37);
+   osc.connect(voice).connect(audio.destination);osc.start(t);osc.stop(t+.38);
+  }
+ }
  marineRumble(steel){
   if(!this.sound||!this.audio)return;
   const audio=this.audio,start=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain();
@@ -392,6 +464,168 @@ export class Effects{
   volume.gain.exponentialRampToValueAtTime(.001,t+life);
   osc.connect(filter).connect(volume).connect(stretch?audio.destination:this.audioBus);
   osc.start(t);osc.stop(t+life);
+ }
+ pumpkinAudio(beat){
+  if(!this.sound||!this.audio)return;
+  const specs={start:[152,.32,.034],beat:[121,.41,.038],hit:[274,.14,.025],block:[438,.20,.020],
+   hold:[64,.68,.033],fire:[133,.54,.050],verdict:[55,1.03,.074]};
+  const [pitch,span,level]=specs[beat],audio=this.audio,t=audio.currentTime;
+  const choir=beat==='hold'||beat==='verdict';
+  const output=beat==='hold'?audio.destination:this.audioBus;
+  for(const [i,ratio] of (choir?[1,1.49,2.01,2.75]:[1,2.02]).entries()){
+   const osc=audio.createOscillator(),gain=audio.createGain(),delay=i*(choir?.035:.012),at=t+delay;
+   osc.type=i===0?'triangle':i===1&&choir?'sine':'sawtooth';
+   osc.frequency.setValueAtTime(pitch*ratio,at);
+   osc.frequency.exponentialRampToValueAtTime(pitch*ratio*(choir?.96:.64),at+span*.79);
+   gain.gain.setValueAtTime(.0001,at);
+   gain.gain.exponentialRampToValueAtTime(level/(i*.88+1.4),at+.012+i*.006);
+   gain.gain.exponentialRampToValueAtTime(.0001,at+span);
+   osc.connect(gain).connect(output);osc.start(at);osc.stop(at+span+.01);
+  }
+  if(beat==='fire'||beat==='verdict')this.duckNoise(false);
+ }
+ kernelAudio(beat){
+  if(!this.sound||!this.audio)return;
+  const map={start:[172,.25,.026],beat:[246,.16,.028],hit:[420,.12,.023],verdict:[58,.93,.067]};
+  const [frequency,length,volume]=map[beat]??map.hit,a=this.audio,t=a.currentTime;
+  const osc=a.createOscillator(),gain=a.createGain();
+  osc.type=beat==='verdict'?'triangle':'sine';osc.frequency.setValueAtTime(frequency,t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(32,frequency*.42),t+length*.83);
+  gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(volume,t+.014);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+length);
+  osc.connect(gain).connect(beat==='verdict'?a.destination:this.audioBus);osc.start(t);osc.stop(t+length+.01);
+  if(beat==='verdict')this.duckNoise(false);
+ }
+ spikeAudio(rock,beat){
+  if(!this.sound||!this.audio)return;
+  const audio=this.audio,t=audio.currentTime,hold=beat==='hold';
+  const heavy=beat==='verdict'||beat==='clash',hit=beat==='hit';
+  const duration=hold?.31:heavy?(rock?.85:.51):hit?.14:.27;
+  const base=rock?(hold?65:hit?109:67):(hold?109:hit?520:187);
+  const pitch=rock?base*.49:base*(hold?2.05:hit?.34:2.9);
+  const volume=hold?.018:heavy?.083:hit?.027:.038;
+  const osc=audio.createOscillator(),gain=audio.createGain(),filter=audio.createBiquadFilter();
+  osc.type=rock?'triangle':'sawtooth';
+  osc.frequency.setValueAtTime(base,t);
+  osc.frequency.exponentialRampToValueAtTime(pitch,t+duration*.87);
+  filter.type=rock?'lowpass':'bandpass';
+  filter.frequency.setValueAtTime(rock?320:hold?485:1500,t);
+  filter.frequency.exponentialRampToValueAtTime(rock?84:hold?1800:410,t+duration*.91);
+  filter.Q.value=rock?1.7:3;
+  gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(volume,t+.027);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  osc.connect(filter).connect(gain).connect(hold?audio.destination:this.audioBus);
+  osc.start(t);osc.stop(t+duration+.01);
+  if(heavy){
+   this.marineRumble(rock);
+   this.duckNoise(false);
+  }
+ }
+ springAudio(kind,star){
+  if(!this.sound||!this.audio)return;
+  const audio=this.audio,start=audio.currentTime;
+  const [from,to,duration,power]={
+   load:[157,82,.26,.032],ricochet:[244,570,.20,.044],impact:[164,43,.26,.058],
+   strain:[393,2130,.91,.047],release:[268,74,.63,.116],slam:[100,27,.83,.184],settle:[372,102,.40,.042]
+  }[kind];
+  const output=['strain','release','slam'].includes(kind)?audio.destination:this.audioBus;
+  for(const [i,ratio] of [1,1.75,2.83].entries()){
+   const osc=audio.createOscillator(),gain=audio.createGain(),life=duration*(1-.18*i);
+   osc.type=i===0?(kind==='strain'?'sawtooth':'triangle'):'sine';
+   osc.frequency.setValueAtTime(from*ratio,start);
+   osc.frequency.exponentialRampToValueAtTime(to*ratio,start+life*.90);
+   osc.detune.setValueAtTime(i*-12,start);
+   gain.gain.setValueAtTime(.0001,start);
+   gain.gain.linearRampToValueAtTime(power*(.65+.07*star)/(1+i*.95),start+(kind==='strain'?.29:.017));
+   gain.gain.exponentialRampToValueAtTime(.0001,start+life);
+   osc.connect(gain).connect(output);osc.start(start);osc.stop(start+life+.01);
+  }
+  if(kind==='slam'||kind==='release')this.metalTone(kind==='slam'?.94:.53);
+ }
+ balloonAudio(kind,star){
+  if(!this.sound||!this.audio)return;
+  const audio=this.audio,at=audio.currentTime;
+  const [start,end,life,volume,cutoff,noiseLevel]={
+   inflate:[92,341,.44,.033,610,.024],wind:[160,57,.37,.048,720,.11],
+   pop:[331,79,.18,.055,1900,.055],stretch:[260,1820,.75,.041,2300,.014],
+   tear:[144,51,.54,.072,1510,.22],boom:[91,24,.79,.19,440,.29],return:[480,225,.48,.025,1550,.036]
+  }[kind];
+  const pitch=audio.createOscillator(),amp=audio.createGain();
+  const output=['stretch','tear','boom'].includes(kind)?audio.destination:this.audioBus;
+  pitch.type=kind==='stretch'?'sawtooth':'triangle';
+  pitch.frequency.setValueAtTime(start,at);
+  pitch.frequency.exponentialRampToValueAtTime(end,at+life*.94);
+  amp.gain.setValueAtTime(.0001,at);
+  amp.gain.linearRampToValueAtTime(volume*(.65+star*.07),at+(kind==='stretch'?.43:.025));
+  amp.gain.exponentialRampToValueAtTime(.0001,at+life);
+  pitch.connect(amp).connect(output);
+  pitch.start(at);pitch.stop(at+life+.01);
+  if(!this.balloonNoise){
+   this.balloonNoise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
+   const data=this.balloonNoise.getChannelData(0);
+   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+  }
+  const noise=audio.createBufferSource(),filter=audio.createBiquadFilter(),air=audio.createGain();
+  noise.buffer=this.balloonNoise;filter.type=kind==='boom'?'lowpass':'bandpass';
+  filter.frequency.setValueAtTime(cutoff,at);
+  filter.frequency.exponentialRampToValueAtTime(cutoff*(kind==='stretch'?1.8:.32),at+life);
+  air.gain.setValueAtTime(.002,at);air.gain.linearRampToValueAtTime(noiseLevel,at+.024);
+  air.gain.exponentialRampToValueAtTime(.0001,at+life);
+  noise.connect(filter).connect(air).connect(output);
+  noise.start(at);noise.stop(at+life);
+ }
+ yetiTone(kind){
+  if(!this.sound||!this.audio)return;
+  const spec={start:[188,82,.43,.045],hit:[420,105,.25,.055],roar:[46,29,.92,.09],hold:[41,37,.24,.025]}[kind],audio=this.audio,t=audio.currentTime;
+  const osc=audio.createOscillator(),gain=audio.createGain();osc.type='triangle';osc.frequency.setValueAtTime(spec[0],t);osc.frequency.exponentialRampToValueAtTime(spec[1],t+spec[2]*.82);gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(spec[3],t+.04);gain.gain.exponentialRampToValueAtTime(.0001,t+spec[2]);osc.connect(gain).connect(kind==='roar'?audio.destination:this.audioBus);osc.start(t);osc.stop(t+spec[2]+.01);
+ }
+ mineTone(kind){
+  if(!this.sound||!this.audio)return;
+  const specs={
+   lift:[165,285,.22,.034],strike:[464,110,.26,.064],ore:[598,235,.18,.034],
+   launch:[70,121,.45,.054],hammer:[106,45,.39,.061],engine:[48,79,.82,.074],
+   hold:[42,35,.26,.037],collapse:[64,28,1.02,.088]
+  };
+  const [from,to,duration,loudness]=specs[kind],audio=this.audio,t=audio.currentTime;
+  const tone=audio.createOscillator(),low=audio.createOscillator(),volume=audio.createGain();
+  tone.type=kind==='ore'?'sine':'triangle';low.type='sine';
+  tone.frequency.setValueAtTime(from,t);
+  tone.frequency.exponentialRampToValueAtTime(to,t+duration*.83);
+  low.frequency.setValueAtTime(Math.max(32,from*.48),t);
+  low.frequency.exponentialRampToValueAtTime(Math.max(23,to*.56),t+duration*.86);
+  volume.gain.setValueAtTime(.001,t);
+  volume.gain.linearRampToValueAtTime(loudness,t+(kind==='engine'?.17:.035));
+  volume.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  tone.connect(volume);low.connect(volume);volume.connect(kind==='hold'||kind==='collapse'?audio.destination:this.audioBus);
+  for(const oscillator of [tone,low]){oscillator.start(t);oscillator.stop(t+duration+.015);}
+ }
+ sledAudio(kind,heavy=false){
+  if(!this.sound||!this.audio)return;
+  const audio=this.audio,t=audio.currentTime;
+  const spec={
+   start:[91,155,.33,.024],hit:[heavy?76:174,heavy?39:81,.27,.046],
+   sonic:[52,165,heavy?.63:.36,.052],hold:[49,95,.35,.013],avalanche:[heavy?62:46,28,heavy?1.04:.69,.071],win:[392,659,.47,.028]
+  }[kind];
+  const [low,high,life,level]=spec,osc=audio.createOscillator(),amp=audio.createGain();
+  osc.type=kind==='win'?'sine':'triangle';
+  osc.frequency.setValueAtTime(low,t);osc.frequency.exponentialRampToValueAtTime(high,t+life*.81);
+  amp.gain.setValueAtTime(.001,t);amp.gain.linearRampToValueAtTime(level,t+(kind==='sonic'?.25:.05));
+  amp.gain.exponentialRampToValueAtTime(.0001,t+life);
+  osc.connect(amp).connect(audio.destination);osc.start(t);osc.stop(t+life+.01);
+  if(!['sonic','hold','avalanche','hit'].includes(kind))return;
+  const noise=this.sledNoise??=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
+  if(!this.sledNoiseReady){
+   const samples=noise.getChannelData(0);
+   let f=0;for(let i=0;i<samples.length;i++){f=(f+.08*(this.rng()*2-1))*.98; samples[i]=Math.min(1,Math.max(-1,f));}
+   this.sledNoiseReady=true;
+  }
+  const wind=audio.createBufferSource(),filter=audio.createBiquadFilter(),volume=audio.createGain();
+  wind.buffer=noise;wind.loop=true;filter.type='lowpass';
+  filter.frequency.setValueAtTime(kind==='sonic'||kind==='hold'?320:430,t);
+  filter.frequency.exponentialRampToValueAtTime(kind==='sonic'||kind==='hold'?1400:73,t+life*.86);
+  volume.gain.setValueAtTime(.0001,t);volume.gain.linearRampToValueAtTime(level*1.65,t+.08);
+  volume.gain.exponentialRampToValueAtTime(.0001,t+life);
+  wind.connect(filter).connect(volume).connect(audio.destination);wind.start(t);wind.stop(t+life+.01);
  }
  engineRev(){
   if(!this.sound||!this.audio)return;

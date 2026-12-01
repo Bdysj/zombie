@@ -175,18 +175,6 @@ export function classicDamage(b,u,amount,{source,direct,defense=1}){
   return {amount,shield:shield*defense};
 }
 
-export function repelWithGarlic(b,u,source){
-  if(u.abilityId!=='classic-garlic'||!b.canAttack(u)||u.cooldown>EPSILON)return;
-  const attacker=b.units.find(z=>z.id===source&&z.type&&z.hp>0&&z.team!==u.team);
-  if(!attacker||!b.canMove(attacker)||attacker.grabbedBy||attacker.charge||
-    laneGap(attacker,u)!==0||xGap(attacker,u)>.95||isAirborne(attacker,b.time))return;
-  const col=columnAt(attacker.x),lane=Math.round(attacker.lane);
-  const landing=[lane-1,lane+1].map(row=>({lane:row,col})).find(cell=>freeBoardCell(b,attacker,cell));
-  if(!landing)return;
-  startKnock(b,u,attacker,landing,{kind:'classicGarlic',duration:.35,airborne:false,stun:.3});
-  activate(b,u);
-}
-
 export function finishClassicWind(b,u){
   if(u.classicRetireAt>b.time+EPSILON||u.frostPrison||u.vineSwallow)return;
   if(b.hit(u,u.hp,{source:u.id,execute:true})&&u.hp<=0)delete u.classicRetireAt;

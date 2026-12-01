@@ -49,7 +49,7 @@ export function endMeleeCast(b,u,cancelled=false){
 export function strikeMelee(b,u,target,cast,ratio,cue,statuses,amount=b.damage(u)*ratio){
   const cap=cast.power*ratio;
   b.strike(u,target,Math.min(cap,amount),
-    {damageCap:cap,echo:false,feedback:cast.kind+'Skill',statuses});
+    {damageCap:cap,regularCritical:true,echo:false,feedback:cast.kind+'Skill',statuses});
   emitMelee(b,cast,'contact',{x:target.x,lane:target.lane,targetId:target.id,impact:cue});
 }
 

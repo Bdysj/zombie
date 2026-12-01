@@ -102,12 +102,49 @@
 }
 .damage-number[data-team="plants"]{--damage-color:#96ffab}
 .damage-number[data-team="zombies"]{--damage-color:#ff747b}
-.damage-number[data-kind="critical"]{z-index:1;font-size:30px;font-weight:900;-webkit-text-stroke-width:3px}
-.damage-number[data-kind="status"]{font-size:15px}
+.damage-number[data-critical]{
+  z-index:1;
+  display:inline-flex;
+  align-items:center;
+  gap:.1em;
+  color:var(--critical-color,#ffe99d);
+  font-size:30px;
+  font-weight:900;
+  -webkit-text-stroke:2px var(--critical-outline,#39180c);
+  text-shadow:0 2px 3px #070b09,0 0 7px var(--critical-glow,#ffcf6b66);
+}
+.damage-number[data-critical][data-team="plants"]{
+  --critical-color:#e6ff76;
+  --critical-outline:#233618;
+  --critical-glow:#a4f55566;
+}
+.damage-number[data-critical][data-team="zombies"]{
+  --critical-color:#f6a8ff;
+  --critical-outline:#3c174a;
+  --critical-glow:#dc75ef66;
+}
+.damage-number[data-critical]::before{
+  content:"💥";
+  width:1em;
+  font:400 .92em/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+  -webkit-text-stroke:0;
+  text-shadow:none;
+}
+.damage-number[data-kind="status"]:not([data-critical]){font-size:15px}
+@media(prefers-reduced-motion:no-preference){
+  .damage-numbers:not(.damage-numbers--still) .damage-number[data-critical]::before{
+    animation:critical-impact .28s ease-out both;
+  }
+}
+@keyframes critical-impact{
+  0%{transform:scale(.6) rotate(-18deg)}
+  45%{transform:scale(1.23) rotate(9deg)}
+  100%{transform:scale(1) rotate(0)}
+}
 @media(max-width:760px){
   .damage-number{font-size:16px}
-  .damage-number[data-kind="critical"]{font-size:25px}
-  .damage-number[data-kind="status"]{font-size:13px}
+  .damage-number[data-critical]{font-size:25px}
+  .damage-number[data-kind="status"]:not([data-critical]){font-size:13px}
 }
 
 .jack-countdown {
@@ -147,3 +184,5 @@
  .duel-app .command-deck{grid-template-columns:minmax(0,1fr)}
  .duel-app .wave-command{border-left:0;padding-left:0}
 }
+
+#arena.cob-aiming{cursor:crosshair}

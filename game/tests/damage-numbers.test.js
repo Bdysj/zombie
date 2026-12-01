@@ -1,10 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
+import {createSkillTrial} from '../balance-preview.js';
+import {MELON,MELON_STARS} from '../melon-skill.js';
 import {EFFECTS} from '../statuses.js';
 
 const display = battle => battle.drain().filter(event =>
   ['hit', 'damageNumber'].includes(event.type) && event.damageAmount > 0);
+
+function play(battle, seconds) {
+  const hits = [];
+  for (let frame = 0; frame < seconds * 60; frame++) {
+    battle.step(1 / 60);
+    hits.push(...display(battle));
+  }
+  return hits;
+}
 
 function fixture() {
   const battle = new Duel({training: true, starter: false, ai: false});
@@ -12,6 +23,34 @@ function fixture() {
   const zombie = battle.addUnit('zombies', 'charger', 1, 4, 4);
   return {battle, plant, zombie};
 }
+
+test('a default match produces critical damage and ordinary damage for both factions', () => {
+  const battle = new Duel({ai: false});
+  battle.start();
+  const hits = play(battle, 30);
+  for (const sourceTeam of ['plants', 'zombies']) {
+    const attacks = hits.filter(hit => hit.sourceTeam === sourceTeam && !hit.feedback && !hit.damageStatus);
+    assert.ok(attacks.some(hit => hit.critical), sourceTeam);
+    assert.ok(attacks.some(hit => !hit.critical), sourceTeam);
+  }
+});
+
+test('the melon and normal zombie previews produce critical hits within their skill damage limits', () => {
+  const melon = createSkillTrial({kind: MELON, star: 3});
+  const melonPower = melon.demoHost.damage;
+  const spec = MELON_STARS[MELON][2];
+  const melonHits = play(melon, 3).filter(hit => hit.feedback?.startsWith('melonBounce'));
+  const totals = new Map();
+  for (const hit of melonHits) totals.set(hit.id, (totals.get(hit.id) ?? 0) + hit.damageAmount);
+  assert.ok(melonHits.some(hit => hit.critical && hit.damageAmount > melonPower * spec.bouncePower));
+  assert.ok([...totals.values()].every(total => total <= melonPower * spec.limit + 1e-8));
+
+  const zombie = createSkillTrial({kind: 'normal', star: 1, catalog: 'zombies'});
+  const bitePower = zombie.demoHost.damage * 1.5;
+  const bites = play(zombie, 9).filter(hit => hit.feedback === 'normalSkill');
+  assert.ok(bites.some(hit => hit.sourceTeam === 'zombies' && hit.critical));
+  assert.ok(bites.every(hit => hit.damageAmount <= bitePower));
+});
 
 test('a launched projectile keeps its plant attribution even after the source is gone', () => {
   const {battle, plant, zombie} = fixture();

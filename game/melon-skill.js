@@ -7,6 +7,11 @@ import {EFFECTS} from './statuses.js';
 
 export const MELON='classic-melon-pult',WINTER_MELON='classic-winter-melon';
 export const MELON_PLANTS=[MELON,WINTER_MELON];
+export const MELON_THROW_TIME=.62;
+export const MELON_RECOVERY=.54;
+export const MELON_RELEASE_FRAME=16;
+// Centers of the fruit in the last loaded frame, in the 240×136 atlas tile.
+export const MELON_RELEASE_PIXEL={[MELON]:[148,26],[WINTER_MELON]:[149,25]};
 export const MELON_STARS={
   [MELON]:[
     {name:'重瓜轰击',limit:2,duration:1.2,cooldown:5,release:.35,impact:.97,radius:1.5,stun:.5},
@@ -89,16 +94,16 @@ export function melonInfo(kind,star){
 }
 
 const point=(x,lane,y=.19)=>({x,lane,y});
-const casterSocket=cast=>point(cast.x-cast.direction*.24,cast.lane-.07,.74);
+const casterSocket=cast=>point(cast.x+cast.direction*.33,cast.lane+.29,.94);
 const arc=(flights,from,to,start,end,height,style='fruit',size=1,options={})=>{
   flights.push({from,to,start,end,height,style,size,index:flights.length,...options});
 };
 
-export function melonArc(flight,age){
+export function melonArc(flight,age,origin=flight.from){
   const q=clamp((age-flight.start)/(flight.end-flight.start));
-  const x=flight.from.x+(flight.to.x-flight.from.x)*q;
-  const lane=flight.from.lane+(flight.to.lane-flight.from.lane)*q;
-  const height=flight.from.y+(flight.to.y-flight.from.y)*q+4*q*(1-q)*flight.height;
+  const x=origin.x+(flight.to.x-origin.x)*q;
+  const lane=origin.lane+(flight.to.lane-origin.lane)*q;
+  const height=origin.y+(flight.to.y-origin.y)*q+4*q*(1-q)*flight.height;
   const squash=flight.roll?0:Math.max(0,1-Math.min(q,1-q)*16)*(flight.bounce?.34:0);
   return {x,z:laneZ(lane),y:height,spin:q*(flight.roll?12:6+flight.index%5)*(flight.index%2?-1:1),
     stretch:1-squash,progress:q};
@@ -109,10 +114,10 @@ function planFlight(cast,s,target){
   const winter=cast.kind===WINTER_MELON,flights=cast.flights,focus=point(target.x,target.lane);
   const home=casterSocket(cast);
   if(cast.star===1){
-    arc(flights,home,focus,s.release,s.impact,1.87,'fruit',Math.cbrt(2),{impact:'heavy'});
+    arc(flights,home,focus,s.release,s.impact,1.87,'fruit',Math.cbrt(2),{impact:'heavy',fromCaster:true});
   }else if(cast.star===2){
     const apex=point(cast.x+(target.x-cast.x)*.52,(cast.lane+target.lane)*.5,2.42);
-    arc(flights,home,apex,s.release,s.split,.72,'fruit',1.65,{impact:'split'});
+    arc(flights,home,apex,s.release,s.split,.72,'fruit',1.65,{impact:'split',fromCaster:true});
     for(let i=0;i<s.fragments;i++){
       const row=cast.rows[i%3],spread=(Math.floor(i/3)-1)*1.14+(i%2?.22:-.16);
       const distance=Math.max(.64,Math.min(s.reach,(target.x-cast.x)*cast.direction/RULES.cell+spread));
@@ -120,14 +125,14 @@ function planFlight(cast,s,target){
       arc(flights,apex,point(landing.x,landing.lane),s.split,1.28+i*.052,.38+(i%4)*.15,'piece',.76,{impact:'fragment'});
     }
   }else if(cast.star===3&&winter){
-    arc(flights,home,focus,s.release,s.impact,2.06,'fruit',1.36,{impact:'infect'});
+    arc(flights,home,focus,s.release,s.impact,2.06,'fruit',1.36,{impact:'infect',fromCaster:true});
   }else if(cast.star===3){
     for(let i=0;i<s.releases.length;i++){
       const row=cast.rows[i],distance=Math.max(.65,Math.min(s.reach,(target.x-cast.x)*cast.direction/RULES.cell));
       const a=burstPoint(cast.x+distance*cast.direction*RULES.cell,row);
       const b=burstPoint(a.x+cast.direction*.78*RULES.cell,row+(i===0?.48:i===2?-.48:.07));
       const c=burstPoint(a.x-cast.direction*.37*RULES.cell,row);
-      arc(flights,home,point(a.x,a.lane,.26),s.releases[i],s.lands[i],1.28+i*.22,'fruit',1.15,{impact:'bounce',bounce:true});
+      arc(flights,home,point(a.x,a.lane,.26),s.releases[i],s.lands[i],1.28+i*.22,'fruit',1.15,{impact:'bounce',bounce:true,fromCaster:true});
       arc(flights,point(a.x,a.lane,.26),point(b.x,b.lane,.26),s.lands[i],s.lands[i]+s.bounceGap,1.05,'fruit',1.15,
         {impact:'bounce',bounce:true});
       arc(flights,point(b.x,b.lane,.26),point(c.x,c.lane,.26),s.lands[i]+s.bounceGap,s.lands[i]+2*s.bounceGap,.78,'fruit',1.15,
@@ -140,10 +145,14 @@ function planFlight(cast,s,target){
 
 function hit(b,cast,target,ratio,feedback,statuses=[]){
   const cap=cast.power*MELON_STARS[cast.kind][cast.star-1].limit;
-  const prev=cast.hits[target.id]??0,amount=Math.min(cap-prev,cast.power*ratio*cast.scale);
-  if(amount<=EPS)return;
+  const prev=cast.hits[target.id]??0;
+  const remaining=cap-prev,base=Math.min(remaining,cast.power*ratio*cast.scale);
+  if(base<=EPS)return;
+  const multiplier=b.balance.config.criticalMultiplier;
+  const critical=cast.kind===MELON&&cast.star===3&&remaining>base+EPS&&multiplier>1&&b.rollCritical(true);
+  const amount=critical?Math.min(remaining,base*multiplier):base;
   cast.hits[target.id]=prev+amount;
-  skillStrike(b,cast,target,amount,{feedback,statuses,shieldFace:'top',echo:false,damageMode:'fixed'});
+  skillStrike(b,cast,target,amount,{feedback,statuses,critical,shieldFace:'top',echo:false,damageMode:'fixed'});
 }
 
 const enemies=(b,cast)=>b.targets(cast.attack).filter(target=>!target.invulnerable);
@@ -325,21 +334,29 @@ export function tickMelon(b,u){
   return true;
 }
 
+export function melonThrowFrame(age,release,windup,recovery){
+  if(age<release-windup-EPS||age>=release+recovery)return null;
+  if(due(age,release))return MELON_RELEASE_FRAME+24*clamp((age-release)/recovery);
+  const speed=clamp((age-release+windup)/windup);
+  return 3+(MELON_RELEASE_FRAME-3)*speed;
+}
+
 export function melonActorPose(cast,age){
   const s=MELON_STARS[cast.kind][cast.star-1];
-  const releases=cast.star===5?[s.birth,s.release]:s.releases??(cast.star===4?[.82,1.33,1.92]:[s.release]);
+  const releases=cast.star===5?(cast.kind===WINTER_MELON?[s.birth,s.release]:[]):cast.star===4?[]:
+    s.releases??[s.release];
   const lingering=cast.star===5?melonEase(age/.85)*(1-melonEase((age-s.rest)/(s.duration-s.rest))):0;
   for(const [i,at] of releases.entries()){
-    const before=Math.min(.46,at-(releases[i-1]??-1)-.05);
+    const before=Math.min(.46,at,at-(releases[i-1]??-1)-.05);
     const after=Math.min(.29,(releases[i+1]??Infinity)-at-.055);
-    if(age<at-before||age>at+after)continue;
+    const frame=melonThrowFrame(age,at,before,after);
+    if(frame===null)continue;
     const wind=clamp((age-at+before)/before),follow=clamp((age-at)/after);
     const charge=melonEase(wind)*(1-melonEase(follow/.38));
     const snap=melonEase((age-at+.025)/.085)*(1-melonEase((follow-.23)/.77));
-    return {frame:age<at?.57*wind:.57+.43*follow,
-      roll:charge*.17-snap*.21,stretch:1-charge*.08+snap*.11+lingering*.07,glow:Math.max(lingering,charge)};
+    return {frame,stretch:1,glow:Math.max(lingering,charge,snap*.32)};
   }
-  return {frame:null,roll:0,stretch:1+.10*lingering,glow:lingering};
+  return {frame:null,stretch:1+.10*lingering,glow:lingering};
 }
 
 export function configureMelonTargets(b,host){

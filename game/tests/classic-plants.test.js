@@ -5,6 +5,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {PLANTS,ZOMBONI_ZOMBIE,cellX,priceFor} from '../config.js';
 import {CLASSIC_PLANTS,COMPLETED_PLANT_HEIGHTS} from '../classic-plants.js';
 import {Duel,MATCH} from '../duel.js';
+import {GARLIC_BASE} from '../garlic-skill.js';
 import {statusOf} from '../statuses.js';
 
 const fund=30;
@@ -65,7 +66,10 @@ for(const [name,count] of Object.entries(bolters)){
     const shots=b.events.filter(e=>e.type==='fire'&&e.source===p.id);
     assert.equal(shots.length,count);
     const frontShots=['repeater','gatling-pea'].includes(name)?count:1;
-    assert.equal(target.hp,target.maxHp-frontShots*p.damage);
+    const hits=b.events.filter(e=>e.type==='hit'&&e.source===p.id&&e.id===target.id);
+    assert.equal(hits.length,frontShots);
+    const damage=hits.reduce((total,hit)=>total+p.damage*(hit.critical?b.balance.config.criticalMultiplier:1),0);
+    assert.equal(target.hp,target.maxHp-damage);
     assert.equal(top.hp,top.maxHp);
     assert.equal(bottom.hp,bottom.maxHp);
     assert.equal(back.hp,back.maxHp);
@@ -164,17 +168,21 @@ for(const name of ['chomper','gloom-shroom','spikeweed','spikerock']){
   });
 }
 
-test('Garlic draws, deploys and routes an attacker into a free adjacent lane',()=>{
+test('Garlic draws, triggers on deployment and routes a zombie into a free adjacent lane',()=>{
   const {b,p}=draft('classic-garlic');
   const attacker=enemy(b,4,2);
   attacker.x=p.x+.68;
   enemy(b,3,1);
+  assert.equal(b.garlicCasts[0].source,p.id);
   b.hit(p,20,{source:attacker.id});
+  assert.equal(attacker.knockFlight,undefined);
+  step(b,.32);
   assert.equal(attacker.knockFlight.toLane,5);
-  assert.ok(actionOf(b,p));
-  step(b,.5);
+  assert.equal(attacker.hp,attacker.maxHp-2*GARLIC_BASE);
+  step(b,.68);
   assert.equal(attacker.lane,5);
-  finish(b,p);
+  assert.equal(b.units.includes(p),false);
+  assert.equal(b.events.filter(e=>e.type==='plantDeath'&&e.id===p.id).length,1);
 });
 
 test('Tall-nut draws and deploys as a defensive wall with direct damage reduction',()=>{
@@ -203,7 +211,7 @@ test('Blover draws and deploys, pushes eligible enemies, then leaves exactly onc
   finish(b,p);
 });
 
-for(const [name,value] of [['pumpkin',90],['flower-pot',48],['lily-pad',45],['plantern',0]]){
+for(const [name,value] of [['flower-pot',48],['lily-pad',45],['plantern',0]]){
   test(name+' draws, deploys and applies its own support effect to adjacent allies',()=>{
     const {b,p}=draft('classic-'+name);
     const ally=b.addUnit('plants','pea',1,3,1),outside=b.addUnit('plants','pea',1,2,1);

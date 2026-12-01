@@ -91,7 +91,7 @@ def affine_layer(frame):
     return layer, left, top
 
 
-def render_clip(path, marker):
+def render_clip(path, marker, *, omit_tracks=()):
     fps, tracks = timeline(path)
     if marker:
         marker_frames = next(frames for name, frames in tracks if name.casefold() == marker.casefold())
@@ -105,8 +105,8 @@ def render_clip(path, marker):
     bounds = []
     for index in indices:
         layers = []
-        for _, track in tracks:
-            if index >= len(track):
+        for name, track in tracks:
+            if name in omit_tracks or index >= len(track):
                 continue
             frame = track[index]
             if not frame.get('i') or frame['f'] < 0 or frame['a'] <= 0:

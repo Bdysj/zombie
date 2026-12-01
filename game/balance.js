@@ -1,7 +1,7 @@
 export const DEFAULT_BALANCE = Object.freeze({
   attackBase: 20, healthBase: 300, shieldBase: 100,
   directScale: 1, statusScale: 1, bleedScale: 1, burnScale: 1, poisonScale: 1,
-  criticalRate: 0, criticalMultiplier: 2
+  regularCriticalRate: 12, criticalRate: 0, criticalMultiplier: 2
 });
 
 export const BALANCE_FIELDS = Object.freeze([
@@ -10,7 +10,8 @@ export const BALANCE_FIELDS = Object.freeze([
   {key:'shieldBase', label:'护盾基准', min:0, max:100000, step:'any'},
   {key:'directScale', label:'直接伤害倍率', min:0, max:10, step:'any'},
   {key:'statusScale', label:'异常伤害倍率', min:0, max:10, step:'any'},
-  {key:'criticalRate', label:'随机暴击率 %', min:0, max:100, step:'any'},
+  {key:'regularCriticalRate', label:'常规暴击率 %', min:0, max:100, step:'any'},
+  {key:'criticalRate', label:'全局暴击率下限 %', min:0, max:100, step:'any'},
   {key:'criticalMultiplier', label:'暴击伤害倍率', min:1, max:10, step:'any'},
   {key:'bleedScale', label:'出血倍率', min:0, max:10, step:'any'},
   {key:'burnScale', label:'灼烧倍率', min:0, max:10, step:'any'},
@@ -73,8 +74,9 @@ export class BalanceRules {
     return dps * this.config.statusScale * (this.config[STATUS_SCALE[kind]] ?? 1);
   }
 
-  rollCritical(random) {
-    return this.config.criticalRate > 0 && random() * 100 < this.config.criticalRate;
+  rollCritical(random, regular = false) {
+    const rate = regular ? Math.max(this.config.regularCriticalRate, this.config.criticalRate) : this.config.criticalRate;
+    return rate > 0 && random() * 100 < rate;
   }
 
   prepareDamage(amount, options, random) {
@@ -83,7 +85,7 @@ export class BalanceRules {
         options.damageMode === 'fixed') {
       return {...options, amount};
     }
-    const critical = options.critical ?? options.critDecision ?? (amount > 0 && options.source != null && this.rollCritical(random));
+    const critical = options.critical ?? options.critDecision ?? (amount > 0 && options.source != null && this.rollCritical(random, options.regularCritical));
     // Existing callers may already include the critical bonus in the amount they pass.
     const multiplier = this.config.directScale * (critical && options.critical!==true ? this.config.criticalMultiplier : 1);
     const scaled = Math.min(amount * multiplier, options.damageCap ?? Infinity);

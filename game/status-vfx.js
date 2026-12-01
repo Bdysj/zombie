@@ -1,3 +1,4 @@
+import {PUMPKIN_ARMOR} from './pumpkin-skill.js';
 import * as T from './three.js';
 import {canMove, statusOf} from './statuses.js';
 import {spriteSilhouetteBounds,syncIceSurface} from './freeze-vfx.js';
@@ -34,7 +35,7 @@ function smokeTexture() {
   return new T.CanvasTexture(canvas);
 }
 
-function bindings(group,height,steel=false) {
+function bindings(group,height,steel=false,thorn=false) {
   for (let strand = 0; strand < 3; strand++) {
     const radius=(steel?.35:.43)+height*.14;
     const points = Array.from({length: 45}, (_, i) => {
@@ -44,11 +45,11 @@ function bindings(group,height,steel=false) {
     const curve = new T.CatmullRomCurve3(points);
     const loop=new T.Group();
     const glow=new T.Mesh(new T.TubeGeometry(curve,44,steel?.048:.077,6),
-      new T.MeshBasicMaterial({color:0x2285ff,transparent:true,opacity:steel?.23:.40,depthWrite:false,depthTest:steel,
+      new T.MeshBasicMaterial({color:thorn?0x4d7e28:0x2285ff,transparent:true,opacity:thorn?.22:steel?.23:.40,depthWrite:false,depthTest:steel||thorn,
         toneMapped:false,blending:T.AdditiveBlending}));
     const tube=new T.Mesh(new T.TubeGeometry(curve,44,steel?.023:.038,7),
-      new T.MeshBasicMaterial({color:strand===1?0xa5f2ff:0x69cfff,transparent:true,
-        opacity:steel?.69:.98,depthWrite:false,depthTest:steel,toneMapped:false}));
+      new T.MeshBasicMaterial({color:thorn?(strand===1?0x8bd042:0x5f9a38):strand===1?0xa5f2ff:0x69cfff,transparent:true,
+        opacity:steel?.69:.98,depthWrite:false,depthTest:steel||thorn,toneMapped:false}));
     glow.renderOrder=8;tube.renderOrder=9;
     loop.add(glow,tube);group.add(loop);
   }
@@ -190,9 +191,13 @@ export class StatusVFX {
         for(let i=0;i<3;i++)group.add(shapeMesh([[-.13,.07],[-.04,.11],[.006,.02],[.13,.08],[.074,-.07],
           [.003,-.04],[-.072,-.10],[-.062,-.004]],i===0?0xffbb6d:0xaf70ed));
         break;
+      case 'yetiLock':
+        for(let i=0;i<5;i++)group.add(shapeMesh([[-.13,.07],[-.02,.15],[.13,.07],[.08,-.12],[-.08,-.12]],i%2?0x92eaff:0xc1b8ff));
+        break;
+      case 'balloonLock':
       case 'warMark':
-        group.add(shapeMesh([[-.18,.09],[0,-.12],[.18,.09],[.125,.09],[0,-.041],[-.125,.09]],0xff5347));
-        group.add(shapeMesh([[-.12,.15],[0,.022],[.12,.15],[.077,.15],[0,.069],[-.077,.15]],0xffa058));
+        group.add(shapeMesh([[-.18,.09],[0,-.12],[.18,.09],[.125,.09],[0,-.041],[-.125,.09]],kind==='balloonLock'?0x87dcff:0xff5347));
+        group.add(shapeMesh([[-.12,.15],[0,.022],[.12,.15],[.077,.15],[0,.069],[-.077,.15]],kind==='balloonLock'?0xc6a3ff:0xffa058));
         break;
       case 'moveHaste':
         for(let i=0;i<5;i++)group.add(shapeMesh([[-.18,-.05],[.18,0],[-.18,.05],[-.07,0]],0x8effeb));
@@ -206,7 +211,8 @@ export class StatusVFX {
       }
       case 'damageReduction':
       case 'barrier':{
-        const steel=kind==='damageReduction'||entry.data?.type==='shield'&&entry.data.star===5;
+        const steel=kind==='damageReduction'||entry.data?.type==='shield'&&entry.data.star===5||
+          entry.data?.statuses?.some(status=>status.kind==='barrier'&&status.feedback==='spikeArmor');
         const ward=new T.Mesh(new T.SphereGeometry(1,20,12),new T.MeshBasicMaterial({color:steel?0xffc971:0xa05eff,
           transparent:true,opacity:.19,depthWrite:false,toneMapped:false,side:T.DoubleSide}));
         const edge=new T.Mesh(new T.TorusGeometry(.52,.014,5,36),new T.MeshBasicMaterial({color:steel?0xffe6a5:0xd99eff,
@@ -235,7 +241,8 @@ export class StatusVFX {
         break;
       }
       case 'steelBind':
-      case 'bind': bindings(group,entry.height,kind==='steelBind'); break;
+      case 'bind': bindings(group,entry.height,kind==='steelBind',
+        entry.data?.statuses?.some(status=>status.kind==='bind'&&status.feedback==='thornBind')); break;
       case 'stun':
         for (let i = 0; i < 3; i++) group.add(star());
         break;
@@ -278,8 +285,13 @@ export class StatusVFX {
 
   update(entry, unit, battleTime, visualTime, reduced, fieldKinds=[]) {
     const time = reduced ? 0 : visualTime;
-    const kinds = new Set([...fieldKinds,...(unit.statuses ?? []).filter(status => status.until > battleTime + 1e-8).map(status => status.kind)]);
+    const kinds = new Set([...fieldKinds,...(unit.statuses ?? []).filter(status => status.until > battleTime + 1e-8&&status.feedback!==PUMPKIN_ARMOR).map(status => status.kind)]);
     if(unit.frozenUntil>battleTime)kinds.add('freeze');
+    if(unit.finaleLock?.mark==='sledVerdict'){
+      kinds.add('freeze');
+      kinds.add('warMark');
+    }
+    if(unit.finaleLock?.mark==='balloonVerdict')kinds.delete('balloonLock');
     const wound=unit.cactusWound;
     const draining=wound&&battleTime>=wound.drainAt&&battleTime<wound.restoreAt;
     if(draining)kinds.add('bleed');
@@ -313,7 +325,7 @@ export class StatusVFX {
       entry.shadow.position.y = .035;
       entry.shadow.material.opacity = .3;
     }
-    entry.frenzyTint.value = kinds.has('frenzy') ? .74 : 0;
+    entry.frenzyTint.value = kinds.has('frenzy')&&statusOf(unit,'frenzy',battleTime)?.feedback!=='thornHaste' ? .74 : 0;
     const style=unit.statuses?.find(effect=>effect.kind==='frenzy'&&effect.frenzyStyle&&effect.until>battleTime)?.frenzyStyle;
     const vanguard=unit.statuses?.some(effect=>effect.kind==='moveHaste'&&effect.frenzyStyle==='war'&&effect.until>battleTime);
     entry.stageRim.value=vanguard?4:style==='command'||style==='war'?1:style==='encore'?2:style==='concert'?3:0;
@@ -337,8 +349,8 @@ export class StatusVFX {
       const angle = orbit + time * (kind === 'blind' ? 3.5 : 4.8);
       const flow = (i * .173 + time * (kind === 'burn' ? .9 : .58)) % 1;
       if (kind === 'suffocation'||kind==='buoyancy') {
-        node.visible=kind!=='buoyancy'||unit.finaleLock?.waterAt===undefined;
         const status=statusOf(unit,kind,battleTime);
+        node.visible=kind!=='buoyancy'||unit.finaleLock?.waterAt===undefined&&status.feedback!=='balloonBuoyancy';
         const grow=.30+.70*T.MathUtils.smoothstep(battleTime-status.started,0,.21);
         const sprite=entry.sprite,bounds=spriteSilhouetteBounds(sprite);
         const width=bounds?Math.abs(sprite.scale.x)*(bounds.right-bounds.left)*.65:entry.height*.43;
@@ -391,10 +403,16 @@ export class StatusVFX {
         node.position.set(-unit.direction*(.27+flow*.58),.13+(i%3)*.105,Math.sin(angle)*.14);
         node.quaternion.copy(camera.quaternion);node.scale.x=unit.direction;
         node.material.opacity=Math.sin(flow*Math.PI)*.87;
-      } else if (kind === 'warMark') {
+      } else if (kind === 'warMark'||kind==='balloonLock'||kind==='yetiLock') {
         node.position.set(0,entry.height+.10+i*.095,0);
         node.quaternion.copy(camera.quaternion);
         node.scale.setScalar(.91);
+        if(kind==='warMark'){
+          node.userData.warColor??=node.material.color.getHex();
+          const mark=unit.finaleLock?.mark;
+          node.material.color.setHex(mark==='sledVerdict'?(i?0xff4661:0x91e4ff):
+            mark==='diggerVerdict'?(i?0xff9043:0xffdb84):mark==='yetiVerdict'?(i?0x7ecbff:0xc7b7ff):node.userData.warColor);
+        }
         node.material.opacity=.57+.24*Math.sin(time*4-i);
         node.renderOrder=10;
       } else if (kind === 'fear') {

@@ -4,6 +4,7 @@ import {ALMANAC_PLANTS,ALMANAC_ZOMBIES} from '../almanac-cards.js';
 import {Duel,ZOMBIES} from '../duel.js';
 import {PLANTS,cellX,priceFor} from '../config.js';
 import {isAirborne,statusOf} from '../statuses.js';
+import {COB_SKILL_POWER} from '../cob-skill.js';
 
 function advance(battle,seconds){
  for(let frame=0;frame<Math.round(seconds*60);frame++)battle.step(1/60);
@@ -63,11 +64,12 @@ const plantCases={
   const lonely=idle(b,'zombies','normal',4,2),anchor=idle(b,'zombies','normal',4,5);
   const clustered=idle(b,'zombies','normal',5,5);
   advance(b,.95);
-  assert.ok(u.almanacCast);
+  assert.equal(u.skill,undefined);
+  assert.equal(b.castCob('plants',{id:u.id,lane:4,col:5}).ok,true);
   assert.equal(b.move('plants',u.id,4,0).ok,false);
-  advance(b,1.3);
-  assert.equal(anchor.hp,anchor.maxHp-u.damage);
-  assert.equal(clustered.hp,clustered.maxHp-u.damage);
+  advance(b,1.5);
+  assert.equal(anchor.hp,anchor.maxHp-2*COB_SKILL_POWER);
+  assert.equal(clustered.hp,clustered.maxHp-2*COB_SKILL_POWER);
   assert.equal(lonely.hp,lonely.maxHp);
  },
  cattail(b,u){
@@ -159,9 +161,10 @@ for(const kind of Object.keys(ALMANAC_PLANTS)){
 
 const zombieCases={
  'bobsled-team'(b,u,target){
-  advance(b,.12);
-  assert.equal(b.events.filter(e=>e.type==='hit'&&e.source===u.id).length,2);
-  assert.ok(Math.abs(target.hp-(target.maxHp-u.damage*1.1))<1e-7);
+  target.abilityId='bite';
+  advance(b,.63);
+  assert.equal(b.events.filter(e=>e.type==='hit'&&e.source===u.id).length,1);
+  assert.ok(Math.abs(target.hp-(target.maxHp-u.damage*2))<1e-7);
  },
  'balloon-zombie'(b,u,target){
   target.x=cellX(1);
@@ -170,8 +173,15 @@ const zombieCases={
   advance(b,.08);
   assert.ok(isAirborne(u,b.time));
   assert.equal(u.hp,u.maxHp);
+  const cast=u.balloonCast;
+  assert.ok(cast);
+  advance(b,cast.end-b.time-2/60);
   target.x=u.x-.74;
-  advance(b,.08);
+  advance(b,1/60);
+  assert.equal(u.balloonCast,cast);
+  assert.ok(isAirborne(u,b.time));
+  advance(b,1/60);
+  assert.equal(u.balloonCast,undefined);
   assert.ok(!isAirborne(u,b.time));
  },
  'digger-zombie':checkRoute('almanacTunnel',0,false),
@@ -187,8 +197,10 @@ const zombieCases={
  'bungee-zombie'(b,u,target){
   target.fortressReadyAt=Infinity;
   advance(b,.95);
-  assert.equal(target.hp,target.maxHp-u.damage);
-  assert.equal(target.col,4);
+  assert.equal(target.hp,target.maxHp-u.damage*2);
+  assert.equal(target.col,3);
+  assert.ok(u.hp>0);
+  advance(b,.4);
   assert.equal(u.hp,0);
  },
  'catapult-zombie'(b,u,target){

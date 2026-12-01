@@ -3,12 +3,13 @@ import {laneZ} from './config.js';
 import {STATUS_TYPES} from './statuses.js';
 
 const LIFETIME = .88;
+const CRITICAL_LIFETIME = 1.4;
 const STATUS_MERGE_WINDOW = .18;
-const RAPID_HITS={gatlingVolley:.82,dancerBeat:.96,threepeater:.77,repeaterStorm:.32,kingDisco:.60,dolphinVortex:.76,
+const RAPID_HITS={diggerPulse:.65,gatlingVolley:.82,dancerBeat:.96,threepeater:.77,repeaterStorm:.32,kingDisco:.60,dolphinVortex:.76,
   splitSweep:.77,splitShot:.67,puffShot:.66,puffRain:.77,puffShared:.77,puffDeath:.63,puffPoison:.77,puffFog:.76,
   snorkelBubble:.72,snorkelJet:1.25,jackLaser:1.45,jackBomb:.56,seaZap:.67,seaPressure:.67,flagBlood:1.12,flagArmy:.91,
-  starBlade:.62,starMeteor:.66,starSweep:.70,chompChain:.62,gloomStorm:.68,gloomBomb:.80,gloomFog:.62,gloomWave:.56,gloomPoison:.58,
-  'classic-ducky-tubeSkill':.45,'classic-cone-duckySkill':1.18,'classic-bucket-duckySkill':1.18};
+  starBlade:.62,starMeteor:.66,starSweep:.70,chompChain:.62,gloomStorm:.68,gloomBomb:.80,gloomFog:.62,gloomWave:.56,gloomPoison:.58,cobImpact:.84,garlicScent:.68,
+  pumpkinSkill:.82,pumpkinReflect:.50,spikeSkill:.82,spikeCounter:.54,'classic-ducky-tubeSkill':.45,'classic-cone-duckySkill':1.18,'classic-bucket-duckySkill':1.18};
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 function formatAmount(amount) {
@@ -49,7 +50,7 @@ export class DamageNumbers {
     if (!['hit', 'plantHit', 'damageNumber'].includes(event.type)) return;
     if(['seaVerdict','flagVerdict','starVerdict','chompVerdict','gloomVerdict','amberVerdict','mountainVerdict','melonVerdict','glacierVerdict','steelVerdict',
       'undeadVerdict','earthVerdict','danceVerdict','kingVerdict','bloomVerdict','coneVerdict','bucketVerdict','duckVerdict',
-      'damVerdict','shipVerdict'].includes(event.feedback))return;
+      'damVerdict','shipVerdict','sledVerdict','diggerVerdict','yetiVerdict','balloonVerdict','pogoVerdict','bungeeVerdict','cobVerdict','garlicVerdict','garlicSpent','thornVerdict','bedrockVerdict','pumpkinVerdict','kernelVerdict'].includes(event.feedback))return;
     if (event.seq !== undefined) {
       if (event.seq <= this.lastSequence) return;
       this.lastSequence = event.seq;
@@ -66,7 +67,8 @@ export class DamageNumbers {
     if (!Number.isFinite(amount) || amount <= 0) return;
     const statusColor = STATUS_TYPES[event.damageStatus]?.damageColor;
     const team = event.sourceTeam ?? (event.type === 'plantHit' ? 'zombies' : 'neutral');
-    const kind = statusColor ? 'status' : event.critical ? 'critical' : 'normal';
+    const critical = Boolean(event.critical);
+    const kind = statusColor ? 'status' : critical ? 'critical' : 'normal';
     let labels = this.targets.get(event.id);
     if (!labels) {
       labels = [];
@@ -84,6 +86,13 @@ export class DamageNumbers {
     if (combined) {
       combined.amount += amount;
       combined.element.textContent = formatAmount(combined.amount);
+      if (critical) {
+        combined.element.setAttribute('data-critical', '');
+        if (combined.element.dataset.kind === 'normal') {
+          combined.element.dataset.kind = 'critical';
+          combined.life = CRITICAL_LIFETIME;
+        }
+      }
       return;
     }
 
@@ -91,6 +100,7 @@ export class DamageNumbers {
     element.className = 'damage-number';
     element.dataset.kind = kind;
     element.dataset.team = team;
+    element.toggleAttribute('data-critical', critical);
     if (statusColor) {
       element.dataset.status = event.damageStatus;
       element.style.setProperty('--damage-color', statusColor);
@@ -105,15 +115,17 @@ export class DamageNumbers {
     while (labels.some(label => label.slot === slot)) slot++;
     labels.push({
       element, x: event.x, z: laneZ(event.lane), height, slot, age: 0,
-      amount, at: event.at, source: event.source, group, vertical:/^(puff|gloom|classic-(?:cone|bucket)-ducky)/.test(event.feedback??''),
-      life: kind === 'critical' ? 1.08 : event.feedback==='threepeater' ? .77 : LIFETIME
+      amount, at: event.at, source: event.source, group, vertical:/^(puff|gloom|spike|pumpkin|classic-(?:cone|bucket)-ducky)/.test(event.feedback??''),
+      life: kind === 'critical' ? CRITICAL_LIFETIME : event.feedback==='threepeater' ? .77 : LIFETIME
     });
   }
 
   update(dt, reduced, keepClear=[]) {
     if (!this.targets.size) return;
+    this.layer.classList.toggle('damage-numbers--still', reduced);
     const {clientWidth: width, clientHeight: height} = this.layer;
     for (const [id, labels] of this.targets) {
+      const hasCritical = labels.some(label => label.element.hasAttribute('data-critical'));
       for (let i = labels.length - 1; i >= 0; i--) {
         const label = labels[i];
         label.age += dt;
@@ -126,14 +138,18 @@ export class DamageNumbers {
           .applyMatrix4(this.world.scene.matrixWorld).project(this.world.camera);
         const step = Math.floor((label.slot + 1) / 2);
         const spread = label.slot % 2 ? -1 : 1;
-        const x = clamp((point.x + 1) * width / 2 + spread * (step % 3) * (label.vertical?13:28), 34, Math.max(34, width - 34));
+        const critical = label.element.hasAttribute('data-critical');
+        const font = critical ? 30 : label.element.dataset.kind === 'status' ? 15 : 18;
+        const halfWidth = 7 + label.element.textContent.length * font * .36 + (critical ? font * .8 : 0);
+        const labelHeight = font + (critical ? 14 : 6);
+        const edge = Math.min(width / 2, Math.max(34, halfWidth));
+        const spacing = label.vertical ? 13 : hasCritical ? 60 : 28;
+        const x = clamp((point.x + 1) * width / 2 + spread * (step % 3) * spacing, edge, width - edge);
         const rise = reduced ? 0 : label.age * 36;
+        const top = Math.max(28, labelHeight);
         const y = clamp((1 - point.y) * height / 2 - rise - (label.vertical?label.slot:Math.floor(step / 3)) * 15,
-          28, Math.max(28, height - 5));
-        const critical=label.element.dataset.kind==='critical';
-        const font=critical?30:label.element.dataset.kind==='status'?15:18;
-        const halfWidth=7+label.element.textContent.length*font*.36;
-        const position=keepClear.length?clearPosition(x,y,halfWidth,font+6,width,height,keepClear):{x,y};
+          top, Math.max(top, height - 5));
+        const position=keepClear.length?clearPosition(x,y,halfWidth,labelHeight,width,height,keepClear):{x,y};
         label.element.style.visibility=position?'':'hidden';
         if(!position)continue;
         label.element.style.transform = `translate(${position.x}px, ${position.y}px) translate(-50%, -100%)`;

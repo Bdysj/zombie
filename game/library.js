@@ -1,3 +1,6 @@
+import {KERNEL,kernelPhase} from './kernel-skill.js';
+import {PUMPKIN,pumpkinPhase,pumpkinCompanion} from './pumpkin-skill.js';
+import {SPIKE_PLANTS,spikePhase} from './spike-skills.js';
 import {DOOM_SKILL_BASE,doomPhase} from './doom-skill.js';
 import {woodlandPhase} from './woodland-mushroom-skill.js';
 import {BLOOM,BLOOM_STARS,bloomPhase} from './bloom-skill.js';
@@ -12,6 +15,12 @@ import {newspaperSkillInfo} from './newspaper-zombie-skill.js';
 import {poleSkillInfo} from './pole-zombie-skill.js';
 import {redSkillInfo} from './red-zombie-skill.js';
 import {impSkillInfo} from './imp-zombie-skill.js';
+import {BALLOON,balloonInfo,balloonPhase} from './balloon-skill.js';
+import {POGO,pogoInfo,pogoPhase} from './pogo-skill.js';
+import {BUNGEE,bungeeInfo,bungeePhase} from './bungee-skill.js';
+import {YETI,yetiInfo,yetiPhase} from './yeti-skill.js';
+import {DIGGER,diggerInfo,diggerPhase} from './digger-skill.js';
+import {BOBSLED,bobsledInfo,sledPhase} from './bobsled-skill.js';
 import {CRUSH_RECOIL,zomboniSkillInfo} from './zomboni-zombie-skill.js';
 import {pixelSkillInfo} from './pixel-zombie-skill.js';
 import {CLASSIC_PLANTS} from './classic-plants.js';
@@ -30,6 +39,8 @@ import {CHOMP_STARS,chompPhase} from './chomper-skill.js';
 import {GLOOM_STARS,gloomPhase} from './gloom-shroom-skill.js';
 import {FORTRESS_PLANTS,FORTRESS_STARS,fortressPhase} from './nut-fortress-skill.js';
 import {MELON_PLANTS,MELON_STARS,melonPhase} from './melon-skill.js';
+import {GARLIC,GARLIC_BASE,garlicPhase} from './garlic-skill.js';
+import {COB,COB_SKILL_POWER,cobPhase,cobReadiness} from './cob-skill.js';
 import {GATLING} from './gatling-skill.js';
 import {BACKUP_DANCER,DANCE,backupDancerInfo} from './backup-dancer-skill.js';
 import {DOLPHIN_RIDER,DOLPHIN,dolphinInfo,dolphinMounted} from './dolphin-skill.js';
@@ -90,7 +101,7 @@ export class Library{
   $('skill-status').append(group);
  }
  $('skill-status').onchange=e=>{this.status=e.target.value;if(this.api.battle.training)this.demo();else this.renderStatusDetail();};
- $('preview-upgrade').onclick=()=>{if(this.catalog!=='plants'||!this.demo())return;const b=this.api.battle,u=b.demoHost;u.star=Math.max(1,this.star-1);const {damage,maxHp,interval}=rosterStats(u.kind||u.type,u.star,b.balance);Object.assign(u,{damage,maxHp,interval,hp:maxHp});b.merge(u,null);this.api.frame();};this.render();
+ $('preview-upgrade').onclick=()=>{if(this.star<2||!this.demo())return;const b=this.api.battle,u=b.demoHost;u.star=this.star-1;const {damage,maxHp,interval}=rosterStats(u.kind||u.type,u.star,b.balance);Object.assign(u,{damage,maxHp,interval,hp:maxHp});b.merge(u,null);this.api.frame();};this.render();
  loadPreviewCharacters().then(characters=>{this.previewCharacters=characters;this.render();},()=>{$('character-catalog-status').hidden=false;});
  }
  show(catalog=this.catalog){this.catalog=selectedCatalog(catalog,this.api.team);this.open=true;document.querySelector('.app').classList.remove('sidebar-closed');this.render();$('library').scrollTop=0;if(matchMedia('(max-width:760px)').matches)$('library').scrollIntoView({block:'start'});}
@@ -158,7 +169,7 @@ export class Library{
   if(this.characterPreview.character&&this.characterPreview.character.category!==category)this.characterPreview.clear();
   $('library').setAttribute('aria-label',zombie?'僵尸技能':'植物技能');$('library-title').textContent=zombie?'僵尸技能':'植物技能';$('library-eyebrow').textContent=zombie?'ZOMBIE SKILL ATLAS':'ENCHANTMENT ATLAS';$('library-intro').textContent=zombie?'选择僵尸与星级，查看技能并进入演示。':'技能可以附魔给任意植物或僵尸。';$('close-library').setAttribute('aria-label',zombie?'收起僵尸技能':'收起植物技能');
   for(const button of $('library-categories').querySelectorAll('[data-catalog]')){button.hidden=!availableCatalogs(this.api.team).includes(button.dataset.catalog);button.setAttribute('aria-pressed',String(button.dataset.catalog===this.catalog));}
-  $('skill-host').closest('.field').hidden=zombie;$('replay-skill').closest('.lab-actions').hidden=false;$('preview-upgrade').hidden=zombie;
+  $('skill-host').closest('.field').hidden=zombie;$('replay-skill').closest('.lab-actions').hidden=false;
   this.renderStatusDetail();
   $('star-picker').innerHTML=[1,2,3,4,5].map(n=>`<button data-star="${n}" aria-pressed="${n===this.star}">${n}星</button>`).join('');
   let skill,stats;
@@ -170,6 +181,12 @@ export class Library{
     this.zombieKind===POLE_ZOMBIE?poleSkillInfo(this.star):
     this.zombieKind===RED_ZOMBIE?redSkillInfo(this.star):
     this.zombieKind===IMP_ZOMBIE?impSkillInfo(this.star):
+    this.zombieKind===BALLOON?balloonInfo(this.star):
+    this.zombieKind===BUNGEE?bungeeInfo(this.star):
+    this.zombieKind===POGO?pogoInfo(this.star):
+    this.zombieKind===YETI?yetiInfo(this.star):
+    this.zombieKind===DIGGER?diggerInfo(this.star):
+    this.zombieKind===BOBSLED?bobsledInfo(this.star):
     this.zombieKind===ZOMBONI_ZOMBIE?zomboniSkillInfo(this.star):
     this.zombieKind===PIXEL_ZOMBIE?pixelSkillInfo(this.star):
     this.zombieKind===BACKUP_DANCER?backupDancerInfo(this.star):
@@ -198,6 +215,8 @@ export class Library{
    stats=`${this.balanceMode==='draft'?'草稿':'基线'} · 生命 ${value(host.maxHp)} · 攻击 ${value(host.damage)} · 护盾 ${value(shield)}`;
   }
   if(!zombie&&this.kind===DOOM_SHROOM&&this.star<5)stats+=` · 技能基础攻击 ${Number((battle.balance??BASELINE_BALANCE).attackValue(DOOM_SKILL_BASE).toFixed(2))}`;
+  if(!zombie&&this.kind===GARLIC)stats+=` · 技能基础攻击 ${battle.balance.attackValue(GARLIC_BASE)}`;
+  if(!zombie&&this.kind===COB)stats+=` · 技能基础攻击 ${COB_SKILL_POWER}`;
   $('skill-name').textContent=skill.name;$('skill-stats').textContent=stats;$('skill-timing').textContent=skill.timing;$('skill-timing').hidden=!skill.timing;$('skill-steps').replaceChildren(...skill.steps.map((text,i)=>{const row=document.createElement('li'),number=document.createElement('b'),description=document.createElement('span');number.textContent=`0${i+1}`;description.textContent=text;row.append(number,description);return row;}));$('skill-note').textContent=skill.note;
   $('preview-upgrade').disabled=this.star===1;$('return-match').hidden=!this.api.battle.training;$('replay-skill').textContent=this.api.battle.training?'重播技能':'进入技能演示';$('skill-phase').textContent=zombie?`${ZOMBIES[this.zombieKind].name} · ${this.star}星技能说明`:'选择技能后可进入独立演示';
  }
@@ -207,6 +226,11 @@ export class Library{
   $('return-match').hidden=!b.training;
   if(!b.training)return;
   const u=b.demoHost;
+  if(b.lab?.kind===GARLIC&&(!b.lab.status||!u)){
+   const cast=b.garlicCasts?.find(c=>c.source===b.lab.hostId);
+   $('skill-phase').textContent=cast?garlicPhase(cast,b.garlicTime-cast.start):u?'出场准备':'已消耗 · 可重播技能';
+   return;
+  }
   if(b.lab?.kind===DOOM_SHROOM){
    const cast=b.doomCasts?.find(item=>item.source===b.lab.hostId);
    if(cast){$('skill-phase').textContent=doomPhase(cast,b.time);return;}
@@ -332,6 +356,29 @@ export class Library{
     `普通三线射击 · 技能冷却 ${(u.threepeaterReadyAt-b.time).toFixed(1)} 秒`:'等待目标';
    return;
   }
+  if(u.abilityId===COB){
+   const cast=u.skill?.kind===COB?u.skill:null;
+   $('skill-phase').textContent=cast?cobPhase(cast,b.time):cobReadiness(b,u)||'点击玉米加农炮进入瞄准';
+   return;
+  }
+  if(u.abilityId===KERNEL){
+   const c=u.skill?.kind===KERNEL?u.skill:null;
+   $('skill-phase').textContent=c?`${kernelPhase(c,b.time-c.start)} · ${Math.max(0,c.end-b.time).toFixed(1)} 秒`:
+    u.kernelReadyAt>b.time?`技能冷却 ${(u.kernelReadyAt-b.time).toFixed(1)} 秒`:'等待目标';
+   return;
+  }
+  if(u.abilityId===PUMPKIN){
+   const c=u.skill?.kind===PUMPKIN?u.skill:null;
+   $('skill-phase').textContent=c?`${pumpkinPhase(c,b.time-c.start)} · ${Math.max(0,c.end-b.time).toFixed(1)} 秒`:
+    u.pumpkinReadyAt>b.time?`护甲冷却 ${(u.pumpkinReadyAt-b.time).toFixed(1)} 秒`:pumpkinCompanion(b,u)?'守护同格植物':'等待敌人进入范围';
+   return;
+  }
+  if(SPIKE_PLANTS.includes(u.abilityId)){
+   const cast=u.skill?.kind===u.abilityId?u.skill:null;
+   $('skill-phase').textContent=cast?`${spikePhase(cast,b.time-cast.start)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    u.spikeReadyAt>b.time?`贴地普攻 · 技能冷却 ${(u.spikeReadyAt-b.time).toFixed(1)} 秒`:'等待目标';
+   return;
+  }
   if(MELON_PLANTS.includes(u.abilityId)){
    const cast=u.skill?.kind===u.abilityId?u.skill:null,s=MELON_STARS[u.abilityId][u.star-1];
    $('skill-phase').textContent=cast?`${u.star===5?melonPhase(u.abilityId,b.time-cast.start):s.name} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
@@ -386,6 +433,43 @@ export class Library{
    return;
   }
   const classic=CLASSIC_PLANTS[u.abilityId];
+  if(u.type===BALLOON&&b.lab?.catalog==='zombies'){
+   const cast=u.balloonCast,remaining=(u.balloonReadyAt??0)-b.time;
+   $('skill-phase').textContent=cast?`${balloonPhase(cast,b.time)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    remaining>0?`技能冷却 · ${remaining.toFixed(1)} 秒`:u.almanacFlying?'高空接近':u.balloonPopped?'气球已破 · 地面接近':'地面接近';
+   return;
+  }
+  if(u.type===BUNGEE&&b.lab?.catalog==='zombies'){
+   const c=u.bungeeCast,remaining=(u.bungeeReadyAt??0)-b.time;
+   $('skill-phase').textContent=c?'状态 · '+bungeePhase(c,b.time)+' · '+Math.max(0,c.end-b.time).toFixed(1)+' 秒':remaining>0?'技能冷却 · '+remaining.toFixed(1)+' 秒':'高空悬吊接近';
+   return;
+  }
+  if(u.type===POGO&&b.lab?.catalog==='zombies'){
+   const c=u.pogoCast,remaining=(u.pogoReadyAt??0)-b.time;
+   $('skill-phase').textContent=c?`${pogoPhase(c,b.time)} · ${Math.max(0,c.end-b.time).toFixed(1)} 秒`:
+    remaining>0?`技能冷却 · ${remaining.toFixed(1)} 秒`:u.pogoDisarmed?'弹簧被夺 · 徒步接近':'弹跳接近';
+   return;
+  }
+  if(u.type===YETI&&b.lab?.catalog==='zombies'){
+   const cast=u.yetiCast,remaining=(u.yetiReadyAt??0)-b.time;
+   $('skill-phase').textContent=cast?`${yetiPhase(cast,b.time)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    remaining>0?`技能冷却 · ${remaining.toFixed(1)} 秒`:
+    statusOf(u,'barrier',b.time)?'冰雪护甲 · 等待目标':'雪域潜伏 · 等待目标';
+   return;
+  }
+  if(u.type===DIGGER&&b.lab?.catalog==='zombies'){
+   const cast=u.diggerCast,remaining=(u.diggerReadyAt??0)-b.time;
+   $('skill-phase').textContent=cast?`${diggerPhase(cast,b.time)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    u.knockFlight?.kind==='almanacTunnel'?'地下潜行':remaining>0?`技能冷却 · ${remaining.toFixed(1)} 秒`:
+    u.diggerPickLost?'矿镐已被夺走 · 临时能量矿镐可用':'等待开采目标';
+   return;
+  }
+  if(u.type===BOBSLED&&b.lab?.catalog==='zombies'){
+   const cast=u.sledCast,remaining=(u.sledReadyAt??0)-b.time;
+   $('skill-phase').textContent=cast?`${sledPhase(cast,b.time)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    u.sledDisbanded?'小队解体 · 步行啃咬':remaining>0?`技能冷却 · ${remaining.toFixed(1)} 秒`:u.sledOnIce?'冰道滑行':'推橇接近';
+   return;
+  }
   const reserve=RESERVE_PLANTS[u.abilityId]??RESERVE_ZOMBIES[u.type]??ALMANAC_PLANTS[u.abilityId]??ALMANAC_ZOMBIES[u.type];
   if(reserve){
    $('skill-phase').textContent=u.reserveCast||u.almanacCast?reserve.trait:u.almanacFlying?'飞行接近':

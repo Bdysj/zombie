@@ -1,3 +1,5 @@
+import {PUMPKIN,PUMPKIN_VERDICT,isPumpkin,pumpkinCompanion,pumpkinSpec} from './pumpkin-skill.js';
+import {SPIKE_PLANTS,SPIKEROCK,SPIKE_VERDICTS,spikeSpec} from './spike-skills.js';
 import {BLOOM,BLOOM_STARS,bloomEase,bloomProgress} from './bloom-skill.js';
 import {SHELL_STARS} from './shell-zombie-skill.js';
 import {FireworkPose} from './firework-pose.js';
@@ -12,7 +14,14 @@ import {STAR_STARS,starEase} from './starfruit-skill.js';
 import {chompActorPose} from './chomper-skill.js';
 import {gloomActorPose} from './gloom-shroom-skill.js';
 import {AMBER_NUT,FORTRESS_PLANTS,fortressActorPose} from './nut-fortress-skill.js';
-import {MELON_PLANTS,WINTER_MELON,melonActorPose} from './melon-skill.js';
+import {MELON_PLANTS,WINTER_MELON,MELON_RECOVERY,MELON_RELEASE_PIXEL,MELON_THROW_TIME,melonActorPose,melonThrowFrame} from './melon-skill.js';
+import {YETI,YETI_STARS} from './yeti-skill.js';
+import {DIGGER} from './digger-skill.js';
+import {DIGGER_ACTIONS,diggerClip,diggerPose} from './digger-pose.js';
+import {BALLOON} from './balloon-skill.js';
+import {prepareBalloonAtlas} from './balloon-models.js';
+import {GARLIC,garlicActorPose} from './garlic-skill.js';
+import {COB,COB_STARS} from './cob-skill.js';
 import {REPEATER} from './repeater-skill.js';
 import {GATLING} from './gatling-skill.js';
 import {CACTUS,CACTUS_FRAMES,cactusAttackFrame,cactusWoundTint} from './cactus-skill.js';
@@ -67,6 +76,7 @@ const POLE_WALK=POLE_ZOMBIE+'-walk',POLE_ATTACK=POLE_ZOMBIE+'-attack',POLE_DEATH
 const RED_CLIPS=['idle','walk','attack'].map(action=>RED_ZOMBIE+'-'+action);
 const BATTLE_CARDS={...RESERVE_PLANTS,...RESERVE_ZOMBIES,...ALMANAC_PLANTS,...ALMANAC_ZOMBIES};
 const supplementalClips={
+ [DIGGER]:{keys:[...Object.values(ALMANAC_ZOMBIES[DIGGER].clips),...DIGGER_ACTIONS.map(diggerClip)]},
  [WOODLAND_MUSHROOM]:{keys:[WOODLAND_IDLE,WOODLAND_ATTACK,`${WOODLAND_MUSHROOM}-death`]},
  [UMBER_MUSHROOM]:{keys:[UMBER_IDLE,UMBER_ATTACK,`${UMBER_MUSHROOM}-death`],pixelArt:true},
  [SNAPPING_VINE]:{keys:[VINE_IDLE,VINE_ATTACK,`${SNAPPING_VINE}-death`],pixelArt:true},
@@ -90,6 +100,11 @@ const BATTLE_PREVIEWS={
  shell:{height:1.1,idle:'shell-idle',walk:'shell-walk',attack:'shell-attack',death:'shell-death'},
 };
 const almanacScale=height=>height/86;
+function atlasFrameProgress(meta,frame){
+ const index=Math.floor(frame);
+ const start=meta.durations.slice(0,index).reduce((sum,ms)=>sum+ms,0);
+ return (start+meta.durations[index]*(frame-index))/meta.totalMs;
+}
 const plantKey=(kind,action)=>`completed-${kind}-${action}`;
 const CACTUS_ATTACK=plantKey(CACTUS,'battle-attack');
 const plantScale=kind=>CLASSIC_PLANTS[kind]?1/80:(kind==='nut'?.8:1)/COMPLETED_PLANT_HEIGHTS[kind];
@@ -195,6 +210,7 @@ export class Actors{
   const aura=makeGlow(this.world.glow,plant?PLANTS[entity.kind].color:0xc4d1a0,1.5,.3);aura.position.y=.3;root.add(aura);const level=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false}));level.position.y=plant?1.34:1.5;level.material.toneMapped=false;level.scale.set(1,.25,1);root.add(level);
   const e={root,sprite,shadow,height,hp,shield,bars,aura,level,plant,clip,phase:entity.id*31,flash:0,attackAt:-100,dead:false};
   this.statusVfx.prepare(e);
+  if(entity.type===BALLOON)e.balloonMask=prepareBalloonAtlas(e.sprite.material);
   if(entity.type===JACK)e.jackProp=prepareJackBody(e.sprite.material);
   if(!plant&&entity.type==='shell'){
    const dome=new T.Mesh(new T.SphereGeometry(1.3,18,10,0,Math.PI*2,0,Math.PI/2),new T.MeshBasicMaterial({color:0xe6c17d,transparent:true,opacity:.12,depthWrite:false,side:T.DoubleSide}));dome.position.set(.75,.08,0);root.add(dome);e.dome=dome;
@@ -217,6 +233,11 @@ export class Actors{
   const sprite=e?.ghostKind===CACTUS?e.ghost:e?.data?.kind===CACTUS?e.sprite:null;
   return sprite?this.scene.worldToLocal(sprite.localToWorld(cactusMuzzle(sprite,release))):null;
  }
+ atlasSocket(id,kind,x,y){
+  const e=this.entries.get(id),sprite=e?.ghostKind===kind?e.ghost:e?.data?.kind===kind?e.sprite:null;
+  return sprite?.visible?this.scene.worldToLocal(sprite.localToWorld(new T.Vector3(x/240-.5,1-y/136,0))):null;
+ }
+ melonSocket(id,kind){return this.atlasSocket(id,kind,...MELON_RELEASE_PIXEL[kind]);}
  socket(id,name='mouth'){const e=this.entries.get(id);if(!e)return null;const sprite=e.ghost||e.sprite;e.root.updateWorldMatrix(true,true);const aimed=this.vinePose.socket(e)??this.fireworkPose.socket(sprite);if(aimed)return this.scene.worldToLocal(aimed);const kind=e.ghostKind||e.data?.kind,muzzle=this.mouthSocket(id,kind);if(muzzle)return muzzle;
   if(name==='mouth'&&kind===CACTUS)return this.cactusSocket(id);
   const mouth=kind==='bloom'?[.45,.57]:[.365,.775];
@@ -247,6 +268,8 @@ export class Actors{
    if(!e)e=this.create(entity,plant);
    delete e.stasisVisualTime;
    e.data=entity;e.root.position.set(entity.x,.08,laneZ(entity.lane));e.flash=Math.max(0,e.flash-dt);this.mouthPose.hide(e);
+   const pumpkinLocked=entity.finaleLock?.mark===PUMPKIN_VERDICT;
+   const skillLocked=pumpkinLocked||SPIKE_VERDICTS.includes(entity.finaleLock?.mark);
    const movable=canMove(entity,b.time)&&!(entity.frozenUntil>b.time);
    if(!reduced&&canAttack(entity,b.time)&&!(entity.frozenUntil>b.time)&&(plant||entity.mode!=='walk'||movable))e.phase+=dt*1000;
    const windup=entity.mode==='chargeWindup'&&entity.charge;
@@ -276,12 +299,26 @@ export class Actors{
    const reserveAge=b.time-(entity.reserveActionAt??-Infinity);
    const melonCast=MELON_PLANTS.includes(entity.skill?.kind)?entity.skill:null;
    const melonPose=melonCast?melonActorPose(melonCast,b.time-melonCast.start):null;
+   const melonKind=melonCast?.kind??(MELON_PLANTS.includes(entity.abilityId)?entity.abilityId:null);
+   const plantAtlas=ALMANAC_PLANTS[entity.abilityId]?.clips.attack;
+   const actionAtlas=this.meta[plantAtlas];
+   const melonFrame=melonPose?melonPose.frame:melonKind?melonThrowFrame(reserveAge,MELON_THROW_TIME,MELON_THROW_TIME,MELON_RECOVERY):null;
+   const garlicCast=entity.garlicCastId===undefined?null:b.garlicCasts?.find(c=>c.id===entity.garlicCastId);
+   const garlicPose=garlicCast?garlicActorPose(garlicCast,b.time-garlicCast.start):null;
+   const garlicClip=plantKey(GARLIC,'attack');
+   const cobCast=entity.skill?.kind===COB?entity.skill:null;
+   const cobRelease=cobCast?COB_STARS[cobCast.star-1].release:0;
+   const cobAge=cobCast?b.time-cobCast.start:-1;
+   const cobUp=cobRelease-.62;
+   const cobFrame=cobAge>=cobUp&&cobAge<cobRelease+.46?
+    cobAge<cobRelease?3+25*(cobAge-cobUp)/.62:28+16*(cobAge-cobRelease)/.46:null;
+   const plantFrame=melonFrame??cobFrame;
    if(reserve&&(!plant||entity.abilityId===entity.kind)){
-    const cast=entity.reserveCast??entity.almanacCast;
+    const cast=entity.bungeeCast??entity.reserveCast??entity.almanacCast;
     const specialCast=cast?.kind==='classic-imitater'||cast?.kind==='classic-bungee-zombie';
     const duration=cast&&(!almanac||specialCast)?cast.until-cast.started:
      Math.min(entity.interval,(this.meta[reserve.clips.attack]?.totalMs??0)/1000);
-    if(reserveAge>=0&&reserveAge<duration){
+    if(!melonKind&&entity.abilityId!==COB&&reserveAge>=0&&reserveAge<duration){
      clip=reserve.clips.attack;
      oneShotFrame=reserveAge/duration;
      if(cast?.kind==='classic-squash')e.root.position.x=T.MathUtils.lerp(entity.x,cast.x,oneShotFrame);
@@ -297,9 +334,19 @@ export class Actors{
      oneShotFrame=T.MathUtils.clamp((b.time-entity.knockFlight.started)/(entity.knockFlight.until-entity.knockFlight.started),0,1);
     }
    }
-   if(melonPose&&melonPose.frame!==null&&plant&&entity.kind===melonCast.kind&&reserve?.clips.attack){
-    clip=reserve.clips.attack;
-    oneShotFrame=melonPose.frame;
+   if(plantFrame!==null&&plant&&entity.kind===entity.abilityId&&actionAtlas){
+    clip=plantAtlas;
+    oneShotFrame=atlasFrameProgress(actionAtlas,plantFrame);
+   }
+   const yetiCast=entity.type===YETI?entity.yetiCast:null;
+   const yetiAge=yetiCast?b.time-yetiCast.start:null;
+   const yetiAction=yetiCast&&this.meta[ALMANAC_ZOMBIES[YETI].clips.attack];
+   if(yetiAction){clip=ALMANAC_ZOMBIES[YETI].clips.attack;oneShotFrame=T.MathUtils.clamp((yetiAge??0)/YETI_STARS[yetiCast.star-1].duration,0,1);}
+   const excavating=entity.type===DIGGER?diggerPose(entity,b.time):null;
+   const digClip=excavating&&diggerClip(excavating.clip);
+   if(this.meta[digClip]){
+    clip=digClip;
+    oneShotFrame=excavating.frame??null;
    }
    const action=choreography?.action&&reserveZombie?.clips[choreography.action];
    if(action&&this.meta[action]){clip=action;oneShotFrame=choreography.frame??null;}
@@ -343,6 +390,13 @@ export class Actors{
      clip=attackClip;
      oneShotFrame=age/duration;
     }
+   }
+   if(entity.kind===GARLIC&&garlicPose&&this.meta[garlicClip]){
+    clip=garlicClip;oneShotFrame=garlicPose.frame;
+   }
+   if(!plant&&entity.knockFlight?.kind==='garlicFlee'){
+    const walk=reserveZombie?.clips.walk??'normal-walk';
+    if(this.meta[walk]){clip=walk;oneShotFrame=(b.time-entity.knockFlight.started)*2.6%1;}
    }
    if(entity.kind===CACTUS&&cactusFrame!==null){clip=CACTUS_ATTACK;oneShotFrame=cactusFrame/CACTUS_FRAMES;}
    if(entity.kind===entity.abilityId&&faceClip&&this.meta[faceClip]){clip=faceClip;oneShotFrame=0;}
@@ -450,6 +504,17 @@ export class Actors{
    const attackingWithAtlas=attackPhase!==null&&entity.kind===atlasSkill.kind&&!!this.meta[attackClip];
    if(attackingWithAtlas)clip=attackClip;
    if(zombieMelee){clip=zombieMelee.clip;oneShotFrame=zombieMelee.frame;}
+   if(entity.pogoCast&&almanac&&this.meta[almanac.clips.walk]){
+    clip=almanac.clips.walk;oneShotFrame=null;
+    e.sprite.position.z=0;
+   }
+   if(e.balloonMask){
+    e.balloonMask.value=entity.balloonCast||!entity.almanacFlying?1:0;
+    e.sprite.position.z=0;
+    if(entity.balloonCast&&almanac&&this.meta[almanac.clips.idle]){
+     clip=almanac.clips.idle;oneShotFrame=null;
+    }
+   }
    const stage=completed&&clip.startsWith('completed-')&&this.meta[clip];
    e.sprite.visible=!!this.meta[clip];
    if(!this.meta[clip])clip='bloom';
@@ -461,18 +526,18 @@ export class Actors{
     Math.min(2.6,h*this.meta[clip].height/this.meta[reservePlant.clips.idle].height):h;
    e.bars.position.y=giant||battlePreview||completed||reserve?h+.18:plant?1.15:1.32;e.level.position.y=giant||battlePreview||completed||reserve?h+.36:plant?1.34:1.5;
    e.shadow.scale.set(giant?2.8:entity.type===ZOMBONI_ZOMBIE?1.55:1,giant?2.1:.55,1);
-   const recoil=!holding&&!reduced&&!stage&&b.time-e.attackAt<.15?Math.sin((b.time-e.attackAt)/.15*Math.PI)*.08:0;e.sprite.scale.set(spriteHeight*this.meta[clip].width/this.meta[clip].height*(1-recoil),spriteHeight*(1+recoil),1);e.sprite.quaternion.copy(this.world.camera.quaternion);
+   const recoil=!melonKind&&!holding&&!reduced&&!stage&&b.time-e.attackAt<.15?Math.sin((b.time-e.attackAt)/.15*Math.PI)*.08:0;e.sprite.scale.set(spriteHeight*this.meta[clip].width/this.meta[clip].height*(1-recoil),spriteHeight*(1+recoil),1);e.sprite.quaternion.copy(this.world.camera.quaternion);
    if(alignedScale)e.sprite.position.y=-info.battleBottom*alignedScale;
    else if(stage)e.sprite.position.y=-30*plantScale(entity.kind);
    else if(almanac){
-    const depth=entity.knockFlight?.kind==='almanacTunnel'?Math.sin(Math.PI*(oneShotFrame??0))*.42:0;
+    const depth=excavating?.depth??0;
     e.sprite.position.y=-30*almanacScale(h)-depth;
    }
    else if(reserveZombie&&entity.reserveSubmerged&&movable){e.sprite.position.y=-.15;e.sprite.scale.y*=.82;}
    else if(!reduced&&!plant&&entity.type!==ZOMBONI_ZOMBIE&&entity.mode==='walk'&&movable&&!pole)e.sprite.position.y=Math.sin(e.phase*.015)*.035;else e.sprite.position.y=0;
    e.sprite.scale.x*=plant?(attackingWithAtlas?atlasSkill.direction:entity.direction??1):-(entity.direction??-1);
    const animationPhase=!plant&&entity.mode==='bite'?e.phase*this.meta[clip].totalMs/(1000*(entity.interval||1)):entity.mode==='charge'?e.phase*2.5:e.phase;
-   const clipTime=oneShotFrame!==null?(reduced&&!melonPose&&!zombieMelee&&!armorSwim&&![CONE,BUCKET,DUCKY].includes(entity.type)&&clip!==CACTUS_ATTACK&&clip!==faceClip&&bloomPose===null?.32:oneShotFrame)*this.meta[clip].totalMs:
+   const clipTime=oneShotFrame!==null?(reduced&&!melonKind&&!garlicPose&&!cobCast&&!excavating&&!zombieMelee&&!armorSwim&&![CONE,BUCKET,DUCKY].includes(entity.type)&&clip!==CACTUS_ATTACK&&clip!==faceClip&&bloomPose===null?.32:oneShotFrame)*this.meta[clip].totalMs:
     attackingWithAtlas?(reduced?.53:attackPhase)*this.meta[clip].totalMs:windup?this.meta[clip].totalMs*.5:holding||reduced?0:animationPhase;
    this.frame(e.sprite,clip,clipTime,attackingWithAtlas||oneShotFrame!==null);
    if(windup){
@@ -485,6 +550,11 @@ export class Actors{
    }else{
     e.sprite.position.x=0;
     if(entity.mode==='charge')e.sprite.rotateZ((this.world.mirrored?entity.direction:-entity.direction)*.23);
+   }
+   if(excavating?.lean){
+    const turn=this.world.mirrored?-entity.direction:entity.direction;
+    e.sprite.rotateZ(turn*excavating.lean*(reduced?.60:1));
+    e.sprite.scale.y*=1-excavating.crouch;
    }
    if(zombieMelee)applyMeleePose(e,entity,zombieMelee,b.time,this.world.mirrored,reduced);
    const contact=e.meleeContact;
@@ -580,12 +650,15 @@ export class Actors{
     const s=barrier>0?Math.min(1,barrier/entity.maxHp):guardHp>0?guardHp/entity.initialShield:ward/entity.classicWardMax;
     e.shield.scale.x=s;e.shield.position.x=-(1-s)*.36;
    }
-   e.aura.visible=plant&&entity.star>=2;e.aura.scale.setScalar(.8+entity.star*.15);e.aura.material.opacity=reduced?.25:.23+Math.sin(visualTime*3+entity.id)*.08;
+   const crowned=entity.star===5;
+   e.aura.visible=plant&&entity.star>=2||crowned&&!reduced;
+   e.aura.scale.setScalar(crowned?1.31:.8+entity.star*.15);
+   e.aura.material.color.setHex(crowned?0xffcc7a:PLANTS[entity.kind]?.color??0xc4d1a0);
+   e.aura.material.opacity=crowned?(reduced?.12:.12+Math.sin(visualTime*2.4+entity.id)*.038):reduced?.25:.23+Math.sin(visualTime*3+entity.id)*.08;
     this.setLabel(e,'★'.repeat(entity.star||1)+(entity.level>1?' Lv.'+entity.level:''),plant?'#f5dc93':'#b3e3e4');e.bars.scale.x=this.world.mirrored?-1:1;e.level.material.side=T.DoubleSide;
    if(plant){
+    e.sprite.material.opacity=1;e.bars.visible=e.level.visible=true;
     if(e.sparks){e.sparks.visible=entity.star>=2&&!reduced;const n=entity.star*8;e.sparks.geometry.setDrawRange(0,n);const pos=e.sparks.geometry.attributes.position;for(let i=0;i<n;i++){const a=i/n*Math.PI*2+visualTime*(.5+entity.star*.15);pos.setXYZ(i,Math.cos(a)*(.4+entity.star*.025),.12+(i%7)/7*.75+Math.sin(a*2)*.07,Math.sin(a)*.32);}pos.needsUpdate=true;}
-    const rebirth=entity.rebirthLeft||0;
-    if(rebirth>0){const scale=rebirth>1?Math.max(.02,(rebirth-1)/.45):rebirth>.45?.02:Math.min(1.15,(.45-rebirth)/.32);e.sprite.scale.multiplyScalar(reduced?1:scale);e.sprite.material.opacity=reduced?1:rebirth>.45?.3:Math.min(1,(.45-rebirth)/.2);e.bars.visible=e.level.visible=rebirth<.2;}else{e.sprite.material.opacity=1;e.bars.visible=e.level.visible=true;}
    }
     const skill=entity.skill,jumping=skill?.kind==='nut'&&skill.cells&&showsMeteorJump(entity,b.time);
     if(jumping&&!e.nutBody){e.nutBody=new T.Mesh(new T.SphereGeometry(.55,16,12),new T.MeshStandardMaterial({color:0xb98b50,roughness:.65}));e.nutBody.position.y=.8;e.nutBody.scale.set(1.5,1.8,1.1);e.root.add(e.nutBody);}
@@ -692,7 +765,7 @@ export class Actors{
     e.dome.visible=e.boundary.visible=Boolean(entity.shellUsed&&b.time<entity.shellUntil&&entity.shellCapacity>0);
     e.dome.material.opacity=.1+Math.sin(visualTime*5)*.04;
    }
-   const depth=mireDepth(entity,b.time);
+   const depth=skillLocked||['sledVerdict','diggerVerdict'].includes(entity.finaleLock?.mark)?0:mireDepth(entity,b.time);
    const fullMire=entity.mireCast||entity.mireSink?.full;
    e.mireCut.value=depth;
    e.mireWaterline.value=fullMire&&depth>0?MIRE_WATERLINE:0;
@@ -794,15 +867,69 @@ export class Actors{
     const nod=Math.sin((b.time-danceBeat.started)*Math.PI*6)*.085;
     e.sprite.rotateZ(nod);e.sprite.position.y-=Math.abs(nod)*.24;
    }
-   const plantCast=entity.skill,plantPose=e.ghostKind===plantCast?.kind?e.ghost:e.sprite;
+   const plantCast=entity.skill;
+   if(skillLocked){
+    const rock=entity.finaleLock.mark===SPIKE_VERDICTS[1],hit=Math.max(0,1-(b.time-(e.finaleHitAt??-Infinity))/.20);
+    e.stageRim.value=Math.max(e.stageRim.value,(rock?.34:.24)+hit*.62);
+    e.sprite.material.color.lerp(new T.Color(pumpkinLocked?0xba8ae7:rock?0xdba077:0xb1ed72),.16+hit*.19);
+    if(!reduced)e.sprite.rotateZ(Math.sin(b.time*56+entity.id)*hit*.092);
+   }
+   const plantPose=e.ghostKind===plantCast?.kind?e.ghost:e.sprite;
+   const actionPose=e.ghostKind===entity.abilityId?e.ghost:plant?e.sprite:null;
+   if(plantFrame!==null&&actionPose&&actionPose===e.ghost&&actionAtlas){
+    this.frame(actionPose,plantAtlas,atlasFrameProgress(actionAtlas,plantFrame)*actionAtlas.totalMs,true);
+   }
+   if(cobCast&&actionPose===e.sprite){
+    if(cobFrame!==null){
+     // The packaged firing clip uses a taller canvas than the loaded idle pose.
+     const scale=2.57;
+     actionPose.scale.multiplyScalar(scale);
+     actionPose.position.y-=30*almanacScale(h)*(scale-1);
+    }
+    const kick=Math.max(0,1-Math.abs(cobAge-cobRelease-.055)/.16);
+    actionPose.position.x-=entity.direction*kick*.23;
+    actionPose.rotateZ(kick*entity.direction*.11);
+   }
    if(melonPose&&plantPose){
     const motion=reduced?.62:1;
-    const attack=ALMANAC_PLANTS[melonCast.kind].clips.attack;
-    if(plantPose===e.ghost&&melonPose.frame!==null&&this.meta[attack])this.frame(plantPose,attack,
-     melonPose.frame*(this.meta[attack].totalMs-1),true);
-    plantPose.rotateZ(melonPose.roll*motion*entity.direction);
     plantPose.scale.y*=1+(melonPose.stretch-1)*motion;
     plantPose.material.color.lerp(new T.Color(melonCast.kind===WINTER_MELON?0xb4def8:0xc4f884),melonPose.glow*.57);
+   }
+   if(plantCast?.kind===PUMPKIN&&plantPose){
+    const spec=pumpkinSpec(plantCast),age=b.time-plantCast.start;
+    const t=Math.max(0,Math.min(1,age/spec.duration)),charge=Math.sin(Math.PI*t);
+    const atlas=plantKey(PUMPKIN,'attack'),meta=this.meta[atlas];
+    if(meta){
+     if(plantPose===e.ghost){
+      const scale=.83/COMPLETED_PLANT_HEIGHTS[PUMPKIN];
+      plantPose.scale.set(entity.direction*meta.width*scale,meta.height*scale,1);
+      plantPose.position.y=.62-30*scale;
+     }
+     this.frame(plantPose,atlas,t*meta.totalMs,true);
+    }
+    plantPose.scale.x*=1+.22*charge;
+    plantPose.scale.y*=1+.12*charge;
+    plantPose.material.color.lerp(new T.Color(plantCast.star>=3?0xffbe83:0xffaa4c),charge*.54);
+   }
+   if(SPIKE_PLANTS.includes(plantCast?.kind)&&plantPose){
+    const spec=spikeSpec(plantCast),age=b.time-plantCast.start,rock=plantCast.kind===SPIKEROCK;
+    const fraction=age/spec.duration;
+    const wind=Math.sin(Math.PI*Math.min(1,fraction))**.61;
+    const thrust=spec.hits?.reduce((n,t)=>Math.max(n,Math.max(0,1-Math.abs(age-t)/(rock?.24:.11))),0)??0;
+    const action=plantKey(plantCast.kind,'attack'),meta=this.meta[action];
+    if(meta){
+     if(plantPose===e.ghost){
+      const scale=.83/COMPLETED_PLANT_HEIGHTS[plantCast.kind];
+      plantPose.scale.set(entity.direction*meta.width*scale,meta.height*scale,1);
+      plantPose.position.y=.62-30*scale;
+     }
+     this.frame(plantPose,action,(spec.hits?.length?Math.max(.045,thrust*.75):Math.min(.97,fraction))*meta.totalMs,true);
+    }
+    const compress=rock?.24:.32;
+    plantPose.scale.x*=1+wind*.20-thrust*.05;
+    plantPose.scale.y*=1-wind*compress+thrust*(rock?.31:.23);
+    plantPose.position.y-=rock&&plantCast.star===5?wind*.05:0;
+    plantPose.material.color.lerp(new T.Color(rock?0xffba78:0xb1ed63),wind*.48);
    }
    if(FORTRESS_PLANTS.includes(plantCast?.kind)&&plantCast.start!==undefined&&plantPose?.userData.staged){
     const pose=fortressActorPose(plantCast,b.time-plantCast.start),amount=reduced?.54:1;
@@ -990,10 +1117,40 @@ export class Actors{
     if(pulse>.13)e.stageRim.value=1;
    }
    if(statusOf(entity,'daze',b.time)&&!reduced)e.sprite.rotateZ(.20*Math.sin(b.time*9+entity.id));
+   if(isPumpkin(entity)){
+    const attached=pumpkinCompanion(b,entity);
+    e.sprite.position.z=attached?.34:0;
+    e.bars.position.x=attached?-.29:0;
+    e.level.position.x=attached?-.29:0;
+    if(attached){e.bars.position.y*=.69;e.level.position.y*=.68;}
+   }
+   if(skillLocked){
+    e.root.position.set(entity.x,.08,laneZ(entity.lane));
+    e.root.visible=e.sprite.visible=e.bars.visible=e.level.visible=true;
+    e.sprite.material.opacity=1;
+   }
+   if(garlicPose){
+    const body=e.ghostKind===GARLIC?e.ghost:e.sprite;
+    if(body===e.ghost&&this.meta[garlicClip]){
+     const meta=this.meta[garlicClip],scale=.83/meta.height;
+     this.frame(body,garlicClip,garlicPose.frame*meta.totalMs,true);
+     body.scale.set(entity.direction*meta.width*scale*garlicPose.width,.83*garlicPose.height,1);
+    }else{
+     body.scale.x*=garlicPose.width;
+     body.scale.y*=garlicPose.height;
+    }
+    body.material.color.lerp(new T.Color(0xfff6c8),garlicPose.glow*.47);
+    body.material.opacity*=garlicPose.opacity;
+    if(!reduced)body.rotateZ(garlicPose.lean);
+   }
    if(b.duel){
     const radius=footprintRadius(entity);
     e.root.position.x=clampBoardX(e.root.position.x,radius);
     e.root.position.z=clampBoardZ(e.root.position.z,radius);
+   }
+   if((excavating?.depth??0)>.52){
+    e.sprite.material.opacity*=1-T.MathUtils.smoothstep(excavating.depth,.52,.80);
+    if(excavating.depth>.67)e.bars.visible=e.level.visible=false;
    }
    this.statusVfx.fitFreeze(e,entity);
    if(entity.kind===POTATO_MINE&&!reduced){
@@ -1028,6 +1185,7 @@ export class Actors{
     this.remove(e);this.entries.delete(id);continue;
    }
    if(e.dead&&!b.newsBlackout?.cleared){
+    if(e.balloonMask)e.balloonMask.value=e.data?.balloonPopped?1:0;
     e.deathAge+=dt;
     const plantDeath=plantKey(e.data?.kind,'death');
     const almanac=ALMANAC_PLANTS[e.data?.kind]??ALMANAC_ZOMBIES[e.data?.type];
@@ -1035,7 +1193,8 @@ export class Actors{
     const reserve=BATTLE_CARDS[kind];
     const reserveDeath=reserve&&this.meta[reserve.clips.death]&&(almanac||!e.plant||e.reserveImpact||e.data?.reserveFinished);
     const recovered=this.meta[`${kind}-death`]?.battleBodyHeight?`${kind}-death`:null;
-    const battleDeath=recovered??(reserveDeath?reserve.clips.death:this.meta[plantDeath]?plantDeath:BATTLE_PREVIEWS[e.data?.type]?.death);
+    const bareDeath=e.data?.type===DIGGER&&e.data.diggerPickLost&&this.meta[diggerClip('bare-death')]?diggerClip('bare-death'):null;
+    const battleDeath=bareDeath??recovered??(reserveDeath?reserve.clips.death:this.meta[plantDeath]?plantDeath:BATTLE_PREVIEWS[e.data?.type]?.death);
     const duration=battleDeath?Math.min(reserveDeath?(e.plant?1.35:3.4):Infinity,this.meta[battleDeath].totalMs/1000):.8;
     const progress=e.deathAge/duration;
     e.root.position.y=battleDeath ? .08 : .08-progress*.08;
@@ -1117,7 +1276,7 @@ export class Actors{
     (s.mouthUntil===undefined||s.mouthPrimary===false&&!shotPreparing(s))&&radialCount<900){this.dummy.position.set(s.x,s.attack?.airborne?1.53:.65,s.z);this.dummy.rotation.y=-Math.atan2(s.vz,s.vx);this.dummy.scale.set(.17,.07,.07);this.dummy.updateMatrix();this.radials.setMatrixAt(radialCount++,this.dummy.matrix);}this.radials.count=radialCount;this.radials.instanceMatrix.needsUpdate=true;
   const shots=new Set();for(const s of b.projectiles){
    if(s.mode==='plantSkill')continue;
-   if(s.mode==='threepeater')continue;
+   if(s.mode==='threepeater'||s.mode==='almanacArc'&&MELON_PLANTS.includes(s.kind))continue;
    const star=s.kind===STARFRUIT;
    const needle=s.kind===CACTUS;
    const thorn=needle&&s.star>=3;
@@ -1134,7 +1293,7 @@ export class Actors{
     const core=new T.Mesh(geometry,new T.MeshBasicMaterial({color:thorn?0xffffff:color,
      side:star||thorn?T.DoubleSide:T.FrontSide,vertexColors:thorn,toneMapped:!thorn}));
     if(!star)core.scale.setScalar(crystal?.19:s.star===5||s.mode==='firework'?.13:.085);
-    if(s.mode==='almanacArc')core.scale.multiplyScalar(s.kind==='classic-cob-cannon'?2.7:1.45);
+    if(s.mode==='almanacArc')core.scale.multiplyScalar(1.45);
     root.add(core);
     const glow=makeGlow(this.world.glow,color,crystal?.72:s.star===5||s.mode==='firework'?.85:.5,.85);root.add(glow);
     const tails=[];
@@ -1226,6 +1385,10 @@ export class Actors{
   if(this.meta[WOODLAND_ATTACK]){this.woodlandVfx??=new WoodlandMushroomVFX(this);this.woodlandVfx.update(b,reduced);}
  }
  event(event){
+  if(event.type==='spikeLockHit'||event.type==='pumpkinHaunt')for(const mark of event.targets){
+   const locked=this.entries.get(mark.id);
+   if(locked)locked.finaleHitAt=event.at;
+  }
   const e=this.entries.get(event.id);
   if(!e)return;
   if((event.type==='hit'||event.type==='plantHit')&&event.feedback!=='bleed')e.flash=.13;

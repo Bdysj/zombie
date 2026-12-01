@@ -4,22 +4,25 @@ import {columnAt,freeBoardCell,laneGap,xDistance,xGap} from './board-occupancy.j
 import {EFFECTS,isAirborne} from './statuses.js';
 import {absorbShield,shieldValue} from './shield-zombie-skill.js';
 import {startKnock} from './knock-motion.js';
+import {MELON_PLANTS,MELON_THROW_TIME} from './melon-skill.js';
+import {hasDiggerPick,stripDiggerPick} from './digger-skill.js';
+import {POGO,hasPogoSpring,stripPogoSpring,tickPogo} from './pogo-skill.js';
+import {COB} from './cob-skill.js';
+import {KERNEL as KERNEL_SKILL,kernelAmmo} from './kernel-skill.js';
 
 const EPS=1e-8;
 const card=slug=>'classic-'+slug;
 const CABBAGE=card('cabbage-pult'),KERNEL=card('kernel-pult'),MELON=card('melon-pult');
-const WINTER=card('winter-melon'),COB=card('cob-cannon'),CATTAIL=card('cattail');
+const WINTER=card('winter-melon'),CATTAIL=card('cattail');
 const MAGNET=card('magnet-shroom'),UMBRELLA=card('umbrella-leaf'),MARIGOLD=card('marigold');
 const GOLD=card('gold-magnet'),IMITATER=card('imitater');
-const SLED=card('bobsled-team'),BALLOON=card('balloon-zombie'),DIGGER=card('digger-zombie');
-const POGO=card('pogo-zombie'),YETI=card('zombie-yeti'),BUNGEE=card('bungee-zombie');
+const TALL_NUT=card('tallnut'),YETI=card('zombie-yeti'),BUNGEE=card('bungee-zombie');
 const LADDER=card('ladder-zombie'),CATAPULT=card('catapult-zombie'),GIANT=card('gargantuar'),BOSS=card('dr-zomboss');
 const faces=['front','rear','top'];
 const metalGuards=new Set(['shield',card('buckethead'),card('bucket-ducky'),LADDER]);
-const projectiles=new Set([CABBAGE,KERNEL,MELON,WINTER,COB,CATTAIL,CATAPULT,BOSS]);
-const splash=new Map([[MELON,.70],[WINTER,.70],[COB,1],[BOSS,.70]]);
+const projectiles=new Set([CABBAGE,KERNEL,MELON,WINTER,CATTAIL,CATAPULT,BOSS]);
+const splash=new Map([[MELON,.70],[WINTER,.70],[BOSS,.70]]);
 const plantHelp=new Set([UMBRELLA,GOLD]);
-const groundTraps=new Set([card('potato-mine'),card('spikeweed'),card('spikerock')]);
 const distance=(a,b)=>Math.hypot(xGap(a,b),laneGap(a,b)*RULES.laneGap);
 const inArea=(unit,center)=>laneGap(unit,center)<=1&&xDistance(unit,center.x)<=RULES.cell+.12;
 const ahead=(u,z,attack)=>attack.blindOrigin||(z.x-u.x)*u.direction>=-.22;
@@ -56,10 +59,6 @@ function aimPlant(b,u,kind,attack){
  }
  const line=targets.filter(z=>laneGap(u,z)===0&&xGap(u,z)<=u.range&&ahead(u,z,attack));
  if(kind===CABBAGE)return line.sort((a,c)=>xGap(u,c)-xGap(u,a)||a.id-c.id)[0];
- if(kind===COB){
-  const counts=new Map(line.map(z=>[z,targets.filter(other=>inArea(other,z)).length]));
-  return line.sort((a,c)=>counts.get(c)-counts.get(a)||xGap(u,a)-xGap(u,c)||a.id-c.id)[0];
- }
  return nearest(u,line);
 }
 
@@ -67,17 +66,21 @@ function shoot(b,u,kind,attack){
  const pending=readyToRelease(b,u);
  if(!pending)return;
  const target=b.targets(attack).find(z=>z.id===pending.id);
- if(!target)return;
- const butter=kind===KERNEL&&((u.almanacShots=(u.almanacShots??0)+1)%3===0);
- b.launch(u,target,'almanacArc',attack,{kind,lane:target.lane,announce:false,butter,normal:kind!==COB,
+ if(!target||(MELON_PLANTS.includes(kind)&&!b.canBasicAttack(u))){
+  if(MELON_PLANTS.includes(kind))delete u.reserveActionAt;
+  return;
+ }
+ const butter=kind===KERNEL_SKILL?kernelAmmo(b,u).butter:((u.almanacShots=(u.almanacShots??0)+1)%3===0);
+ b.launch(u,target,'almanacArc',attack,{kind,lane:target.lane,announce:false,butter,
   damage:b.damage(u)*(butter?.7:1)});
 }
 
 function stripArmor(b,u,attack){
- const enemies=b.targets(attack).filter(z=>metalGuards.has(z.type)&&distance(u,z)<=u.range&&
-  faces.some(face=>shieldValue(z,face)>0));
+ const enemies=b.targets(attack).filter(z=>distance(u,z)<=u.range&&(hasDiggerPick(z)||hasPogoSpring(z)||
+  metalGuards.has(z.type)&&faces.some(face=>shieldValue(z,face)>0)));
  const target=nearest(u,enemies);
  if(!target)return;
+ if(stripDiggerPick(b,target,u.id)||stripPogoSpring(b,target,u)){begin(b,u,MAGNET);impact(b,u,MAGNET,target.x,target.lane);return;}
  const face=faces.slice().sort((a,c)=>shieldValue(target,c)-shieldValue(target,a))[0];
  const amount=absorbShield(target,face,shieldValue(target,face));
  begin(b,u,MAGNET);
@@ -104,7 +107,7 @@ function transform(b,u){
 
 export function tickAlmanacPlant(b,u){
  const kind=u.abilityId;
- if(plantHelp.has(kind))return;
+ if(kind===COB||plantHelp.has(kind))return;
  const attack=b.attackContext(u);
  if(u.almanacCast){
   if(kind===IMITATER)transform(b,u);
@@ -127,7 +130,7 @@ export function tickAlmanacPlant(b,u){
   return;
  }
  const target=aimPlant(b,u,kind,attack);
- if(target)cast(b,u,kind,target,kind===COB?1.1:.55);
+ if(target)cast(b,u,kind,target,MELON_PLANTS.includes(kind)?MELON_THROW_TIME:.55);
 }
 
 export function interceptPlantLob(b,shot,target){
@@ -158,28 +161,28 @@ export function impactAlmanacShot(b,shot,u,target,canHit=()=>true){
  for(const z of hit){
   const damage=shot.damage*(z===target?1:ratio);
   const status=shot.butter?EFFECTS.stun(1.4):shot.kind===BOSS?EFFECTS.burn(2,{damagePerSecond:damage*.14}):undefined;
-  b.strike(u,z,damage,{shieldFace:'top',status,slow:shot.kind===WINTER?2.5:0,sourceTeam:shot.team});
+  b.strike(u,z,damage,{regularCritical:shot.normalAttack,shieldFace:'top',status,slow:shot.kind===WINTER?2.5:0,sourceTeam:shot.team});
  }
  if(ratio)b.emit('reserveImpact',{id:shot.source,kind:shot.kind,...center});
 }
 
-function landingPast(b,u,target,far=false){
+function landingPast(b,u,target){
  const targetCol=columnAt(target.x);
  const candidates=Array.from({length:RULES.cols},(_,col)=>({lane:Math.round(u.lane),col}))
-  .filter(c=>far?(c.col-targetCol)*u.direction>0:c.col===targetCol+u.direction)
-  .sort((a,c)=>(a.col-c.col)*u.direction*(far?-1:1));
+  .filter(c=>c.col===targetCol+u.direction);
  return candidates.find(c=>freeBoardCell(b,u,c));
 }
 
 function cross(b,u,target,kind){
- if(!b.canMove(u)||b.blocksMobility(u)||u.almanacRouteAt>b.time||(kind===LADDER&&!u.shield))return false;
- const landing=landingPast(b,u,target,kind===DIGGER);
+ if(!b.canMove(u)||b.blocksMobility(u)||u.almanacRouteAt>b.time||(kind===LADDER&&!u.shield)||
+    (kind===POGO&&(!hasPogoSpring(u)||target.kind===TALL_NUT)))return false;
+ const landing=landingPast(b,u,target);
  if(!landing)return false;
  begin(b,u,kind);
  if(kind===POGO)u.almanacRouteAt=b.time+4;
  else u.almanacUsedRoute=true;
- const motion=kind===DIGGER?'almanacTunnel':kind===LADDER?'almanacLadder':'almanacPogo';
- startKnock(b,u,u,landing,{kind:motion,duration:kind===DIGGER?.64:.55,airborne:kind!==DIGGER});
+ const motion=kind===LADDER?'almanacLadder':'almanacPogo';
+ startKnock(b,u,u,landing,{kind:motion,duration:.55});
  if(kind===LADDER){u.shield=0;impact(b,u,kind,target.x,target.lane);}
  return true;
 }
@@ -215,7 +218,7 @@ export function tickAlmanacZombie(b,u,dt){
  u.mode='idle';
  const attack=b.attackContext(u);
  const enemies=b.targets(attack).filter(z=>!z.grabbedBy);
- const path=enemies.filter(z=>laneGap(u,z)===0&&(!u.almanacFlying||!groundTraps.has(z.kind)));
+ const path=enemies.filter(z=>laneGap(u,z)===0);
  if(u.almanacCast){
   if(kind===BUNGEE)grab(b,u,attack);
   else shoot(b,u,kind,attack);
@@ -223,7 +226,12 @@ export function tickAlmanacZombie(b,u,dt){
  }
  if(kind===YETI&&path.length&&retreat(b,u))return;
  const approaching=nearest(u,path);
- if(kind===BALLOON&&u.almanacFlying&&approaching&&xGap(u,approaching)<=.9)u.almanacFlying=false;
+ if(u.pogoCast)return;
+ if(kind===POGO){
+  if(u.cooldown<=EPS&&approaching&&xGap(u,approaching)<=u.range&&!attack.blindOrigin&&
+     ahead(u,approaching,attack)&&isAirborne(u,b.time)===isAirborne(approaching,b.time)&&cross(b,u,approaching,kind))return;
+  if(tickPogo(b,u))return;
+ }
  if(u.cooldown<=EPS){
   if(projectiles.has(kind)||kind===BUNGEE){
    const targets=path.filter(z=>ahead(u,z,attack));
@@ -232,7 +240,7 @@ export function tickAlmanacZombie(b,u,dt){
   }
   const melee=b.attackContext(u,true);
   const target=nearest(u,b.targets(melee).filter(z=>laneGap(u,z)===0&&xGap(u,z)<=u.range&&!z.grabbedBy));
-  if(target&&[DIGGER,POGO,LADDER].includes(kind)&&!u.almanacUsedRoute&&!melee.blindOrigin&&
+  if(target&&kind===LADDER&&!u.almanacUsedRoute&&!melee.blindOrigin&&
      ahead(u,target,melee)&&cross(b,u,target,kind))return;
   if(target&&kind!==BUNGEE&&!projectiles.has(kind)){
    begin(b,u,kind);
@@ -240,9 +248,7 @@ export function tickAlmanacZombie(b,u,dt){
    if(kind===GIANT){
     b.area(u,z=>inArea(z,target),b.damage(u),{status:EFFECTS.stun(.72)},melee);
     impact(b,u,kind,target.x,target.lane);
-   }else if(kind===SLED){
-    for(let i=0;i<2&&target.hp>0;i++)b.strike(u,target,b.damage(u)*.55);
-   }else b.strike(u,target,b.damage(u));
+   }else b.strike(u,target,b.damage(u),{regularCritical:true});
    return;
   }
  }
@@ -268,7 +274,6 @@ export function configureAlmanacTrial(b,u){
  if(ALMANAC_ZOMBIES[kind]){
   delete u.almanacUsedRoute;
   delete u.almanacRouteAt;
-  if(kind===BALLOON){u.almanacFlying=true;target.x=u.x+u.direction*1.7;}
   b.lab.resetAt=b.time+14;
  }
 }

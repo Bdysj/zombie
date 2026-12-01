@@ -27,6 +27,12 @@ function iceTexture(seed){
     edge.addColorStop(offset,`rgba(255,255,255,${opacity})`);
   }
   ctx.fillStyle=edge;ctx.fillRect(0,0,128,128);
+  ctx.save();
+  ctx.translate(64,64);ctx.scale(1,.84);
+  const fade=ctx.createRadialGradient(0,0,22,0,0,75);
+  for(const [stop,opacity] of [[0,1],[.51,.90],[.78,.32],[1,0]])fade.addColorStop(stop,`rgba(255,255,255,${opacity})`);
+  ctx.fillStyle=fade;ctx.fillRect(-64,-77,128,154);
+  ctx.restore();
   const texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;
   return texture;

@@ -20,6 +20,7 @@ test('every preview status is triggered by a plant and by a zombie skill, then e
       battle.configureLab({catalog, kind: ability, star: 1, status: kind});
       const targetId = spec.positive ? battle.demoHost.id : battle.lab.targetId;
       const target = battle.units.find(unit => unit.id === targetId);
+      assert.ok(target, `${catalog}: ${kind} needs a preview target`);
       for(let frame=0;frame<120&&!statusOf(target,kind,battle.time);frame++)battle.step(1/60);
       assert.ok(statusOf(target, kind, battle.time), `${catalog}: ${kind}`);
       assert.ok(battle.events.some(event => event.type === 'statusStart' && event.id === targetId &&

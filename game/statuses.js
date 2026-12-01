@@ -13,6 +13,7 @@ export const STATUS_TYPES = Object.freeze({
   barrier: {name: '能量护盾',positive:true},
   damageReduction: {name: '堡垒护卫',positive:true},
   bind: {name: '束缚', blocksMove: true},
+  butter: {name: '黄油黏附', blocksMove: true, damageColor: '#ffe1a0'},
   slow: {name: '减速', speedFactor: .10},
   corrosion: {name: '腐蚀'},
   weakness: {name: '虚弱'},
@@ -20,6 +21,10 @@ export const STATUS_TYPES = Object.freeze({
   wet: {name: '浸湿'},
   magnetized: {name: '磁化'},
   steelBind: {name: '钢铁禁锢',blocksMove:true,blocksAttack:true},
+  bungeeLock: {name: '绝对悬吊·待处决',blocksMove:true,blocksAttack:true},
+  pogoLock: {name: '重力禁锢·待处决',blocksMove:true,blocksAttack:true},
+  yetiLock: {name: '极寒禁锢·待处决',blocksMove:true,blocksAttack:true},
+  balloonLock: {name: '气压锁定·待处决',blocksMove:true,blocksAttack:true},
   buoyancy: {name: '浮力禁锢',blocksMove:true,blocksAttack:true},
   deepLock: {name: '深海禁锢',blocksMove:true,blocksAttack:true},
   warMark: {name: '待处决',blocksMove:true,blocksAttack:true},
@@ -102,7 +107,8 @@ export class StatusManager {
     const time=this.battle.time;
     if(isAirborne(unit,time))return [];
     return (this.battle.statusFields??[]).flatMap(field=>field.source!==unit.id&&
-      field.until>time+EPSILON&&coversCell(unit,field)?[field.kind]:[]);
+      field.until>time+EPSILON&&coversCell(unit,field)&&
+      !(field.kind==='slow'&&unit.sledOnIce&&!unit.sledDisbanded)?[field.kind]:[]);
   }
 
   movementFactor(unit){
@@ -142,7 +148,7 @@ export class StatusManager {
   }
 
   apply(unit, {kind, duration, source = null, damagePerSecond, attackBonus = 0, attackRate=0, speedFactor, defenseReduction, attackReduction,
-    moveRate=0, capacity=0, reduction, missChance, frenzyStyle, then, danceBeat=false, extend = false, stack = false, feedback,echo=true}) {
+    moveRate=0, capacity=0, reduction, missChance, frenzyStyle, then, danceBeat=false, extend = false, stack = false, feedback,echo=true,fixedDps=false}) {
     const spec = Object.hasOwn(STATUS_TYPES, kind) && STATUS_TYPES[kind];
     if (!spec || !unit || unit.hp <= 0 || !Number.isFinite(duration) || duration <= 0 ||
         !finiteNonnegative(attackBonus) || !finiteNonnegative(attackRate) || (kind==='attackSlow'&&attackRate>1) ||
@@ -154,11 +160,11 @@ export class StatusManager {
         (missChance!==undefined&&(kind!=='blind'||!finiteNonnegative(missChance)||missChance>1)) ||
         ((spec.dot || damagePerSecond !== undefined) && !finiteNonnegative(damagePerSecond))) return false;
 
-    if(spec.dot)damagePerSecond=this.battle.balance.statusDps(kind,damagePerSecond);
+    if(spec.dot&&!fixedDps)damagePerSecond=this.battle.balance.statusDps(kind,damagePerSecond);
     const now = this.battle.time;
     const statuses = unit.statuses ??= [];
     const stacked = spec.dot && stack;
-    const distinct=spec.dot||['frenzy','attackSlow','moveHaste','corrosion','weakness','damageReduction','foundation','wet','buoyancy','magnetized','steelBind'].includes(kind)||speedFactor!==undefined;
+    const distinct=spec.dot||['frenzy','attackSlow','moveHaste','corrosion','weakness','damageReduction','foundation','wet','buoyancy','magnetized','steelBind','warMark'].includes(kind)||speedFactor!==undefined;
     const sameBarrier=status=>kind!=='barrier'||(!feedback&&!status.feedback)||
       feedback===status.feedback&&status.source===source;
     const previous = !stacked && statuses.find(status => status.kind === kind &&

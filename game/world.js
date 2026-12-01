@@ -1,3 +1,6 @@
+import {PumpkinVFX} from './pumpkin-vfx.js';
+import {KernelVFX} from './kernel-vfx.js';
+import {SpikeVFX} from './spike-vfx.js';
 import {BLOOM,BLOOM_STARS} from './bloom-skill.js';
 import {BloomBioVFX} from './bloom-bio-vfx.js';
 import {SHELL_STARS} from './shell-zombie-skill.js';
@@ -27,6 +30,10 @@ import {GloomVFX} from './gloom-shroom-vfx.js';
 import {GLOOM_STARS} from './gloom-shroom-skill.js';
 import {FortressVFX} from './nut-fortress-vfx.js';
 import {FORTRESS_STARS} from './nut-fortress-skill.js';
+import {GARLIC_STARS} from './garlic-skill.js';
+import {GarlicVFX} from './garlic-vfx.js';
+import {COB,cobCell} from './cob-skill.js';
+import {CobVFX} from './cob-vfx.js';
 import {MELON_STARS} from './melon-skill.js';
 import {MelonVFX} from './melon-vfx.js';
 import {BackupDancerVFX} from './backup-dancer-vfx.js';
@@ -45,6 +52,12 @@ import {NewspaperVFX} from './newspaper-vfx.js';
 import {PoleVFX} from './pole-vfx.js';
 import {RedVFX} from './red-vfx.js';
 import {ImpVFX} from './imp-vfx.js';
+import {PogoVFX} from './pogo-vfx.js';
+import {BungeeVFX} from './bungee-vfx.js';
+import {BalloonVFX} from './balloon-vfx.js';
+import {YetiVFX} from './yeti-vfx.js';
+import {DiggerVFX} from './digger-vfx.js';
+import {BobsledVFX} from './bobsled-vfx.js';
 import {ZomboniVFX} from './zomboni-vfx.js';
 import {StatusFieldVFX} from './status-field-vfx.js';
 import {PixelVFX} from './pixel-vfx.js';
@@ -55,14 +68,22 @@ import {Actors} from './actors.js';
 import {Effects} from './effects.js';
 import {DamageNumbers} from './damage-numbers.js';
 import {UnitDrag} from './unit-drag.js';
+import {MergeVFX} from './merge-vfx.js';
 export class GardenRenderer{
  constructor(host){
   this.host=host;this.scene=new T.Scene();this.scene.background=new T.Color(0x102922);this.scene.fog=new T.FogExp2(0x112c25,.022);this.camera=new T.OrthographicCamera(-9,9,3.5,-3.5,.1,90);this.camera.position.set(0,20,30);this.camera.lookAt(0,0,0);this.baseCamera=this.camera.position.clone();
   this.renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;this.renderer.domElement.setAttribute('aria-label','异变花园九路战斗场景');host.append(this.renderer.domElement);
   this.scene.add(new T.HemisphereLight(0xd8ffe0,0x122b23,2.5));const key=new T.DirectionalLight(0xffe9b4,3);key.position.set(-6,10,5);this.scene.add(key);const fill=new T.DirectionalLight(0x77c5d6,1.4);fill.position.set(5,3,-6);this.scene.add(fill);
   this.glow=glowTexture();this.bloom=new SkillBloom();this.buildBoard();this.actors=new Actors(this);this.effects=new Effects(this);this.skills=new SkillVFX(this);this.frost=new FrostVFX(this);this.vine=new VineVFX(this);this.doom=new DoomVFX(this);this.assassin=new WoodlandAssassinVFX(this);this.potato=new PotatoVFX(this);this.repeater=new RepeaterVFX(this);this.gatling=new GatlingVFX(this);this.dancer=new BackupDancerVFX(this);this.dolphin=new DolphinVFX(this);this.king=new DanceKingVFX(this);this.toxic=new ToxicVFX(this);this.bioBloom=new BloomBioVFX(this);this.zombieSkills=new ZombieVFX(this);this.zombieMelee=new ZombieMeleeVFX(this);this.mire=new MireVFX(this);this.newspaper=new NewspaperVFX(this);this.pole=new PoleVFX(this);this.red=new RedVFX(this);this.imp=new ImpVFX(this);this.zomboni=new ZomboniVFX(this);this.statusTerrain=new StatusFieldVFX(this);this.pixel=new PixelVFX(this);this.visualTime=0;this.quality='full';this.reduced=false;this.selected=null;this.mirrored=false;
+  this.bobsled=new BobsledVFX(this);
+  this.digger=new DiggerVFX(this);
+  this.yeti=new YetiVFX(this);
+  this.balloon=new BalloonVFX(this);
+  this.pogo=new PogoVFX(this);
+  this.bungee=new BungeeVFX(this);
   this.damageNumbers=new DamageNumbers(this);
   this.unitDrag=new UnitDrag();
+  this.merges=new MergeVFX(this);
   this.snorkel=new SnorkelVFX(this);
   this.jack=new JackVFX(this);
   this.flag=new FlagVFX(this);
@@ -78,6 +99,12 @@ export class GardenRenderer{
   this.gloom=new GloomVFX(this);
   this.fortress=new FortressVFX(this);
   this.melons=new MelonVFX(this);
+  this.garlic=new GarlicVFX(this);
+  this.cob=new CobVFX(this);
+  this.spikes=new SpikeVFX(this);
+  this.pumpkins=new PumpkinVFX(this);
+  this.kernel=new KernelVFX(this);
+  this.stageLights=this.scene.children.filter(node=>node.isLight);
   this.pointer=new T.Vector2();this.ray=new T.Raycaster();this.boardPlane=new T.Plane(new T.Vector3(0,1,0),-.1);this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.resize();
  }
  async load(){await this.actors.load();}
@@ -130,22 +157,33 @@ export class GardenRenderer{
   if(col<0||col>=RULES.cols||lane<0||lane>=RULES.lanes||Math.abs(point.z-laneZ(lane))>RULES.laneGap*.47)return null;
   return {lane,col};
  }
- pickUnit(units,clientX,clientY){
+ pickCob(clientX,clientY){const p=this.boardPoint(clientX,clientY);return p?cobCell(p.x,p.z):null;}
+ pickCobUnit(units,clientX,clientY){
+  return this.pickUnit(units,clientX,clientY,hit=>{
+   const at=hit.object.worldToLocal(hit.point.clone());
+   return at.x>-.34&&at.x<.33&&at.y>.20&&at.y<.85;
+  });
+ }
+ pickUnit(units,clientX,clientY,accept){
   const ray=this.pointerRay(clientX,clientY);
   if(!ray)return null;
   const sprites=new Map();
   for(const unit of units){
    if(unit.jackRetreat)continue;
    const actor=this.actors.entries.get(unit.id);
-   if(actor?.root.visible&&actor.sprite.visible&&actor.sprite.material.opacity>.25)sprites.set(actor.sprite,unit);
+   const sled=this.bobsled.collider(unit.id);
+   if(sled)sprites.set(sled,unit);
+   else if(actor?.root.visible&&actor.sprite.visible&&actor.sprite.material.opacity>.25)sprites.set(actor.sprite,unit);
   }
-  const [hit]=ray.intersectObjects([...sprites.keys()],false);
+  const hit=ray.intersectObjects([...sprites.keys()],false).find(hit=>!accept||accept(hit));
   return hit?sprites.get(hit.object):null;
  }
  hoverCell(cell,color=0xd5f784){this.hover.visible=!!cell;if(cell){this.hover.position.set(cellX(cell.col),.12,laneZ(cell.lane));this.hover.material.color.setHex(color);this.hover.material.emissive.setHex(color);}}
  setQuality(q,reduced){this.quality=q;this.reduced=reduced||q==='still';this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,q==='full'?1.5:1));this.effects.setQuality(q,this.reduced);this.resize();}
- clear(){this.unitDrag.clear();this.hoverCell(null);this.fortress.clear();this.melons.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.statusTerrain.clear();this.pixel.clear();this.selectRing.visible=false;}
+ clear(){this.merges.clear();this.unitDrag.clear();this.hoverCell(null);this.fortress.clear();this.spikes.clear();this.pumpkins.clear();this.kernel.clear();this.melons.clear();this.garlic.clear();this.cob.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.bobsled.clear();this.digger.clear();this.yeti.clear();this.balloon.clear();this.pogo.clear();this.bungee.clear();this.statusTerrain.clear();this.pixel.clear();this.selectRing.visible=false;}
  update(b,events,dt,selected,interactionDt=dt){this.setPerspective(b.playerTeam);const visualDt=dt*(this.reduced?1:this.king.slowMotion(b));this.visualTime+=visualDt;
+  for(const event of events)this.merges.capture(event);
+  this.merges.update(interactionDt);
   const softJack=this.reduced||this.quality==='light';
   const seaHold=b.seaRites.some(rite=>!rite.cancelled&&!rite.resolved&&b.time-rite.start>=SEA_STARS[4].hold&&
    b.time-rite.start<SEA_STARS[4].judgment);
@@ -179,15 +217,22 @@ export class GardenRenderer{
    const cast=u.skill,age=b.time-(cast?.start??b.time);
    return cast?.kind===BLOOM&&cast.star===5&&age>=bio.hold&&age<bio.release;
   });
-  const muted=bioHold||this.jack.suppressSound(b)||this.flag.quiet(b)||seaHold||starHold||chompHold||gloomHold||fortressHold||melonHold||steelHold;
+  const balloonSky=this.balloon.cinematic(b),pogoSky=this.pogo.cinematic(b),bungeeSky=this.bungee.cinematic(b);
+  const arenaSky=bungeeSky??pogoSky??balloonSky,skyQuiet=balloonSky?.quiet||pogoSky?.quiet||bungeeSky?.quiet;
+  const sledHold=this.bobsled.quiet(b),mineStage=this.digger.director(b);
+  const spikeSilence=this.spikes.quiet(b),pumpkinSilence=this.pumpkins.quiet(b);
+  const yetiHold=b.units.some(u=>u.yetiCast?.star===5&&b.time-u.yetiCast.start>=5.5&&b.time-u.yetiCast.start<5.8);
+  const muted=yetiHold||mineStage?.hold||skyQuiet||pumpkinSilence||spikeSilence||sledHold||bioHold||this.jack.suppressSound(b)||this.flag.quiet(b)||seaHold||starHold||chompHold||gloomHold||fortressHold||melonHold||steelHold;
   const coneHold=this.cone.quiet(b);
   const bucketHold=this.bucket.quiet(b);
   const duckHold=this.ducky.quiet(b)||this.armoredDucky.quiet(b);
   const shadows=WOODLAND_STARS[4],assassinHold=b.units.some(u=>u.skill?.kind==='woodland-mushroom'&&u.skill.star===5&&b.time-u.skill.start>=shadows.hold&&b.time-u.skill.start<shadows.release);
   const doomSpec=DOOM_STARS[3],doomHold=(b.doomCasts??[]).some(c=>c.star===4&&b.time-c.start>=doomSpec.hold&&b.time-c.start<doomSpec.consume);
-  this.effects.quiet(muted||earthSilence>0||coneHold||bucketHold||duckHold||doomHold||assassinHold,steelHold||coneHold||bucketHold||duckHold||bioHold?0:Math.min(muted?.035:doomHold||assassinHold?.12:1,1-earthSilence));
+  const cobHold=b.units.some(u=>u.skill?.kind===COB&&u.skill.star===5&&b.time-u.skill.start>=5.5&&b.time-u.skill.start<5.8);
+  const garlicHold=b.garlicCasts?.some(c=>c.star===5&&b.garlicTime-c.start>=GARLIC_STARS[4].hold&&b.garlicTime-c.start<GARLIC_STARS[4].release);
+  this.effects.quiet(garlicHold||cobHold||muted||earthSilence>0||coneHold||bucketHold||duckHold||doomHold||assassinHold||this.merges.quiet,skyQuiet||steelHold||coneHold||bucketHold||duckHold||bioHold?0:Math.min(garlicHold?.035:cobHold?.06:(spikeSilence||pumpkinSilence)?.01:muted?.035:doomHold||assassinHold?.12:this.merges.quiet?.28:1,1-earthSilence));
   for(const event of events){this.cone.event(event,softJack);this.bucket.event(event);this.ducky.event(event);this.armoredDucky.event(event);}
-  for(const e of events){this.frost.captureShatter(e);this.doom.captureShatter(e,b);this.assassin.capture(e);this.red.capture(e);this.imp.capture(e);this.seaShroom.capture(e,this.visualTime);this.starfruit.capture(e,this.visualTime);this.chomper.capture(e,this.visualTime);this.gloom.capture(e,this.reduced);this.fortress.capture(e,this.reduced);this.melons.capture(e);this.flag.capture(e,softJack);this.actors.event(e);this.zombieMelee.event(e,this.reduced);this.bioBloom.event(e);}this.actors.sync(b,visualDt,this.visualTime,this.reduced);for(const e of events){this.effects.event(e,b);this.toxic.event(e);this.vine.event(e);this.doom.event(e);this.assassin.event(e);this.potato.event(e);this.repeater.event(e);this.dancer.event(e,this.reduced);this.dolphin.event(e,this.reduced);this.king.event(e,this.reduced);}this.effects.update(visualDt,b);this.potato.update(b,dt);this.repeater.update(b);this.gatling.update(b,this.reduced);this.dancer.update(b,this.reduced);this.dolphin.update(b,this.reduced);this.king.update(b,this.reduced);this.skills.update(b,this.visualTime,this.reduced);this.frost.update(b);this.vine.update(b);this.toxic.update(b,dt,this.visualTime);this.bioBloom.update(b);this.zombieSkills.update(b);this.zombieMelee.update(b,this.reduced);const angle=this.reduced?0:Math.sin(this.visualTime*.8)*.03;this.motes.rotation.y=angle;this.motes.visible=this.quality==='full'&&!this.reduced;
+  for(const e of events){this.digger.capture(e);this.kernel.event(e);this.pumpkins.capture(e);this.pumpkins.event(e);this.spikes.capture(e);this.spikes.event(e);this.frost.captureShatter(e);this.doom.captureShatter(e,b);this.assassin.capture(e);this.red.capture(e);this.imp.capture(e);this.seaShroom.capture(e,this.visualTime);this.starfruit.capture(e,this.visualTime);this.chomper.capture(e,this.visualTime);this.gloom.capture(e,this.reduced);this.fortress.capture(e,this.reduced);this.melons.capture(e);this.garlic.capture(e);this.cob.capture(e);this.flag.capture(e,softJack);this.actors.event(e);this.zombieMelee.event(e,this.reduced);this.bioBloom.event(e);}this.actors.sync(b,visualDt,this.visualTime,this.reduced);for(const e of events){this.effects.event(e,b);this.toxic.event(e);this.vine.event(e);this.doom.event(e);this.assassin.event(e);this.potato.event(e);this.repeater.event(e);this.dancer.event(e,this.reduced);this.dolphin.event(e,this.reduced);this.king.event(e,this.reduced);}this.effects.update(visualDt,b);this.potato.update(b,dt);this.repeater.update(b);this.gatling.update(b,this.reduced);this.dancer.update(b,this.reduced);this.dolphin.update(b,this.reduced);this.king.update(b,this.reduced);this.skills.update(b,this.visualTime,this.reduced);this.frost.update(b);this.vine.update(b);this.toxic.update(b,dt,this.visualTime);this.bioBloom.update(b);this.zombieSkills.update(b);this.zombieMelee.update(b,this.reduced);const angle=this.reduced?0:Math.sin(this.visualTime*.8)*.03;this.motes.rotation.y=angle;this.motes.visible=this.quality==='full'&&!this.reduced;
   for(let i=0;i<this.portals.length;i++){const p=this.portals[i],warn=b.warnings().includes(i);p.rim.material.color.setHex(warn?0xff9069:0xb491ff);p.inner.material.color.setHex(warn?0xff6549:0x9164df);p.outer.rotation.z=this.reduced?0:this.visualTime*(i%2?-.35:.3);p.inner.material.opacity=warn?.7:.35+Math.sin(this.visualTime*1.5+i)*.12;}
   this.mire.update(b,this.reduced);
   this.newspaper.update(b,this.reduced);
@@ -221,24 +266,51 @@ export class GardenRenderer{
   this.fortress.update(b,this.reduced);
   for(const event of events)this.melons.event(event);
   this.melons.update(b);
+  this.garlic.update(b,events);
+  this.spikes.update(b);
+  this.pumpkins.update(b);
+  this.kernel.update(b);
+  this.cob.update(b,events);
   const chosen=(b.units||b.plants).find(p=>p.id===selected&&!p.jackRetreat&&!p.mireCast&&!p.mireSink&&!p.redAscend&&!p.impAction?.ground);this.selectRing.visible=!!chosen;if(chosen){this.selectRing.position.set(chosen.x,.14,laneZ(chosen.lane));this.selectRing.rotation.z=this.visualTime;}
   this.camera.position.copy(this.baseCamera);
   const jackScreen=this.jack.screen??this.flag.screen??this.cone.screen??this.bucket.screen??this.ducky.screen??this.armoredDucky.screen;
-  const zoom=1+(softJack?0:(jackScreen?.pulse??0)*.053);
+  const orbitAge=this.cob.cinematic?.age??0;
+  const aboard=orbitAge>1.8?T.MathUtils.smoothstep(orbitAge,1.8,3.7)*(1-T.MathUtils.smoothstep(orbitAge,7,8)):0;
+  const pumpkinNight=this.pumpkins.dim(b),spikeDim=this.spikes.dim(b);
+  const dim=Math.max(spikeDim,pumpkinNight,mineStage?.dim??0);
+  const zoom=(1-(mineStage?.zoom??0)-(arenaSky?.zoom??0)+(softJack?0:(jackScreen?.pulse??0)*.053)-aboard*.18)*(1-Math.max(spikeDim,pumpkinNight)*.31);
   if(this.camera.zoom!==zoom){this.camera.zoom=zoom;this.camera.updateProjectionMatrix();}
-  if(!this.reduced&&!jackScreen?.hold){const amount=this.effects.shake+(softJack?0:(jackScreen?.pulse??0)*.105);this.camera.position.x+=Math.sin(this.visualTime*91)*amount;this.camera.position.y+=Math.cos(this.visualTime*113)*amount*.5;}
-  this.camera.lookAt(0,0,0);this.doom.update(b);this.assassin.update(b);
+  if(!this.reduced&&!jackScreen?.hold){const amount=Math.max(this.effects.shake,this.merges.shake)+(softJack?0:(jackScreen?.pulse??0)*.105);this.camera.position.x+=Math.sin(this.visualTime*91)*amount;this.camera.position.y+=Math.cos(this.visualTime*113)*amount*.5;}
+  this.camera.lookAt(0,aboard*.99+(arenaSky?.lookUp??0)+pumpkinNight*.85-(mineStage?.sink??0)*.27,0);this.doom.update(b);this.assassin.update(b);
   const restorePose=this.unitDrag.pose(b,this.actors,interactionDt,this.reduced);
+  const lightLevels=dim?this.stageLights.map(light=>light.intensity):null;
+  const background=this.scene.background;
+  if(dim&&background?.isColor)this.scene.background=background.clone().lerp(new T.Color(0x22112d),pumpkinNight).multiplyScalar(1-dim*.68);
+  if(dim)this.stageLights.forEach(light=>{light.intensity*=1-dim;});
+  let restoreMerge;
   try{
+   this.bobsled.update(b,events);
+   this.digger.update(b,events,mineStage);this.yeti.update(b,events);
+   this.balloon.update(b,events);
+   this.pogo.update(b,events);
+   this.bungee.update(b,events);
+   restoreMerge=this.merges.pose();
+   this.merges.captureRefraction(this.renderer,this.scene,this.camera);
    this.snorkel.capture(this.renderer,this.scene,this.camera,this.reduced);
    if(!this.jack.render(this.renderer,this.scene,this.camera,softJack,jackScreen)&&
     !this.bioBloom.screen.render(this.renderer,this.scene,this.camera,this.bioBloom.age,this.reduced)&&
     !this.zombieMelee.screen.render(this.renderer,this.scene,this.camera,this.zombieMelee.age,this.reduced,this.zombieMelee.shellScreen)&&
     !this.assassin.render(this.renderer,this.scene,this.camera)&&
-    !this.doom.cataclysm.render(this.renderer,this.scene,this.camera))
+    !this.doom.cataclysm.render(this.renderer,this.scene,this.camera)&&
+    !this.cob.render(this.renderer,this.scene,this.camera)&&
+    !this.garlic.render(this.renderer,this.scene,this.camera))
     this.renderer.render(this.scene,this.camera);
-   if(!this.reduced&&!(jackScreen?.gray>.5)&&(this.dancer.entries.size||this.dancer.bursts.length||this.gatling.fields.size||this.dolphin.lit||this.king.lit||this.snorkel.lit||this.jack.lit||this.flag.lit||this.cone.lit||this.bucket.lit||this.ducky.lit||this.armoredDucky.lit||this.threepeater.glowing||this.plantSkillVfx.glowing||this.seaShroom.glowing||this.starfruit.glowing||this.chomper.glowing||this.gloom.glowing||this.fortress.glowing||this.melons.glowing||this.zombieMelee.glowing||this.bioBloom.glowing||this.doom.cataclysm.glowing||this.assassin.glowing))this.bloom.render(this.renderer,this.scene,this.camera);
-  }finally{restorePose?.();this.gloom.restoreTargetLayers();this.fortress.restoreTargetLayers();}
+   if(!this.reduced&&!(jackScreen?.gray>.5)&&(this.merges.glowing||this.dancer.entries.size||this.dancer.bursts.length||this.gatling.fields.size||this.dolphin.lit||this.king.lit||this.snorkel.lit||this.jack.lit||this.flag.lit||this.cone.lit||this.bucket.lit||this.ducky.lit||this.armoredDucky.lit||this.threepeater.glowing||this.plantSkillVfx.glowing||this.seaShroom.glowing||this.starfruit.glowing||this.chomper.glowing||this.gloom.glowing||this.fortress.glowing||this.melons.glowing||this.garlic.glowing||this.cob.glowing||this.zombieMelee.glowing||this.bioBloom.glowing||this.doom.cataclysm.glowing||this.assassin.glowing||this.digger.glowing||this.yeti.glowing||this.bobsled.glowing||this.balloon.glowing||this.pogo.glowing||this.bungee.glowing||this.spikes.glowing||this.pumpkins.glowing||this.kernel.glowing))this.bloom.render(this.renderer,this.scene,this.camera);
+  }finally{
+   this.scene.background=background;
+   if(lightLevels)this.stageLights.forEach((light,i)=>{light.intensity=lightLevels[i];});
+   restoreMerge?.();this.digger.restore();this.bungee.restore();this.pogo.restore();this.balloon.restore();restorePose?.();this.gloom.restoreTargetLayers();this.fortress.restoreTargetLayers();
+  }
   this.threepeater.renderWave();
   this.seaShroom.renderScreen();
   this.starfruit.renderScreen();
@@ -249,8 +321,8 @@ export class GardenRenderer{
   for(const event of events)this.damageNumbers.event(event);
   const blackout=b.newsBlackout;
   const obscured=blackout?.landed&&b.time<blackout.revealAt+(blackout.endAt-blackout.revealAt)*.6;
-  this.damageNumbers.layer.style.visibility=jackScreen?.hold||seaHold||starHold||chompHold||gloomHold||fortressHold||melonHold||steelHold||earthSilence>.995||bioHold||doomHold||assassinHold?'hidden':'';
+  this.damageNumbers.layer.style.visibility=jackScreen?.hold||mineStage?.hold||seaHold||starHold||chompHold||gloomHold||fortressHold||melonHold||spikeSilence||pumpkinSilence||steelHold||earthSilence>.995||bioHold||doomHold||assassinHold?'hidden':'';
   this.damageNumbers.update(obscured?0:dt,this.reduced,this.plantSkillVfx.puffSilhouettes);
  }
- dispose(){this.resizeObserver.disconnect();this.clear();this.fortress.dispose();this.melons.dispose();this.gloom.dispose();this.chomper.dispose();this.starfruit.dispose();this.seaShroom.dispose();this.plantSkillVfx.dispose();this.threepeater.dispose();this.damageNumbers.dispose();this.frost.dispose();this.vine.dispose();this.doom.dispose();this.assassin.dispose();this.potato.dispose();this.gatling.dispose();this.dancer.dispose();this.dolphin.dispose();this.king.dispose();this.snorkel.dispose();this.jack.dispose();this.flag.dispose();this.cone.dispose();this.bucket.dispose();this.ducky.dispose();this.armoredDucky.dispose();this.bloom.dispose();this.zombieSkills.dispose();this.zombieMelee.dispose();this.newspaper.dispose();this.pole.dispose();this.red.dispose();this.imp.dispose();this.zomboni.dispose();this.statusTerrain.dispose();this.pixel.dispose();const gs=new Set(),ms=new Set();this.scene.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());this.glow.dispose();this.actors.dispose();this.effects.dispose();this.toxic.dispose();this.bioBloom.dispose();this.renderer.dispose();this.renderer.domElement.remove();}
+ dispose(){this.resizeObserver.disconnect();this.clear();this.merges.dispose();this.fortress.dispose();this.spikes.dispose();this.pumpkins.dispose();this.kernel.dispose();this.melons.dispose();this.garlic.dispose();this.cob.dispose();this.gloom.dispose();this.chomper.dispose();this.starfruit.dispose();this.seaShroom.dispose();this.plantSkillVfx.dispose();this.threepeater.dispose();this.damageNumbers.dispose();this.frost.dispose();this.vine.dispose();this.doom.dispose();this.assassin.dispose();this.potato.dispose();this.gatling.dispose();this.dancer.dispose();this.dolphin.dispose();this.king.dispose();this.snorkel.dispose();this.jack.dispose();this.flag.dispose();this.cone.dispose();this.bucket.dispose();this.ducky.dispose();this.armoredDucky.dispose();this.bloom.dispose();this.zombieSkills.dispose();this.zombieMelee.dispose();this.newspaper.dispose();this.pole.dispose();this.red.dispose();this.imp.dispose();this.zomboni.dispose();this.bobsled.dispose();this.digger.dispose();this.yeti.dispose();this.balloon.dispose();this.bungee.dispose();this.pogo.dispose();this.statusTerrain.dispose();this.pixel.dispose();const gs=new Set(),ms=new Set();this.scene.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());this.glow.dispose();this.actors.dispose();this.effects.dispose();this.toxic.dispose();this.bioBloom.dispose();this.renderer.dispose();this.renderer.domElement.remove();}
 }

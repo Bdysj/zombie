@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
 import {RULES,cellX} from '../config.js';
-import {MELON,MELON_STARS,WINTER_MELON,melonArc,melonInfo} from '../melon-skill.js';
+import {MELON,MELON_STARS,WINTER_MELON,MELON_THROW_TIME,MELON_RECOVERY,MELON_RELEASE_FRAME,melonArc,melonInfo,melonThrowFrame} from '../melon-skill.js';
 import {EFFECTS,defenseFactor,statusOf} from '../statuses.js';
 
 const FRAME=1/120;
@@ -190,4 +190,21 @@ test('winter infection propagates over separate beats and fractures only within 
     close(defenseFactor(zombie,b.time),.7);
   }
   assert.equal(far.hp,far.maxHp);
+});
+
+test('both melon types at every star release a single basic shot on the empty-basket frame',()=>{
+ for(const kind of [MELON,WINTER_MELON])for(let star=1;star<=5;star++){
+  const {b,caster}=fixture(kind,star);
+  target(b,4,3);
+  caster.melonReadyAt=Infinity;
+  for(let i=0;i<35;i++)b.step(1/60);
+  const pending=caster.almanacCast;
+  assert.ok(pending);
+  assert.equal(b.events.filter(e=>e.type==='fire'&&e.source===caster.id).length,0);
+  assert.ok(melonThrowFrame(b.time-pending.started,MELON_THROW_TIME,MELON_THROW_TIME,MELON_RECOVERY)<MELON_RELEASE_FRAME);
+  b.step(pending.until-b.time);
+  const fired=b.events.filter(e=>e.type==='fire'&&e.source===caster.id);
+  assert.equal(fired.length,1);
+  assert.ok(melonThrowFrame(fired[0].at-pending.started,MELON_THROW_TIME,MELON_THROW_TIME,MELON_RECOVERY)>=MELON_RELEASE_FRAME);
+ }
 });

@@ -436,13 +436,17 @@ export class MelonVFX{
     const winter=winterOf(cast),s=MELON_STARS[cast.kind][cast.star-1];
     for(const flight of cast.flights){
       if(age<flight.start||age>=flight.end)continue;
-      const q=melonArc(flight,age),at=V(q.x,q.y,q.z),name='flight'+flight.index;
+      const name='flight'+flight.index;
+      const origin=flight.fromCaster?this.throwOrigin(view,name,cast.source,cast.kind,flight.from):flight.from;
+      const q=melonArc(flight,age,origin),at=V(q.x,q.y,q.z);
       if(flight.style==='piece'&&winter)view.crystal(name,at,V(.26,.42,.26),q.spin,.96,.22,flight.index+6);
       else view.fruit(name,at,.32*flight.size,q.spin,{winter,piece:flight.style==='piece',stretch:q.stretch,
         split:flight.impact==='split'?clamp((q.progress-.63)*2)*.81:0});
       const count=Math.ceil(12*density);
       for(let i=0;i<count;i++){
-        const back=melonArc(flight,age-.020-i*.019),size=(1-i/count)*(.10+.08*rand(i+flight.index));
+        const sample=age-.020-i*.019;
+        if(sample<flight.start)break;
+        const back=melonArc(flight,sample,origin),size=(1-i/count)*(.10+.08*rand(i+flight.index));
         const dust=V(back.x+(rand(i*9)-.5)*.25,back.y+(rand(i*17)-.5)*.18,back.z+(rand(i*23)-.5)*.38);
         this.particles.draw(winter?i%3===0?'ice':'snow':i%3===0?'leaf':'glow',dust,size,q.spin+i,
           winter?1.1:1.4,1.4,.77,winter?i%2?WHITE:ICE:GREEN);
@@ -470,6 +474,21 @@ export class MelonVFX{
       }
       view.line('infectionBranches',lines,0x7ee5ff,.74*(1-melonEase((age-s.finish)/.35)));
     }
+  }
+  throwOrigin(view,name,source,kind,fallback){
+    view.launches??=new Map();
+    if(!view.launches.has(name)){
+      const socket=this.world.actors.melonSocket(source,kind);
+      view.launches.set(name,socket?{x:socket.x,y:socket.y,lane:socket.z/RULES.laneGap+(RULES.lanes-1)/2}:fallback);
+    }
+    return view.launches.get(name);
+  }
+  basicShot(view,shot){
+    const fallback={x:shot.startX+shot.direction*.33,y:shot.lifted?1.86:.94,lane:shot.startLane+.29};
+    const origin=this.throwOrigin(view,'basic',shot.source,shot.kind,fallback);
+    const flight={from:origin,to:{x:shot.targetX,y:.4,lane:shot.lane},start:0,end:shot.duration,height:1.54,index:shot.id};
+    const at=melonArc(flight,shot.t);
+    view.fruit('basic',V(at.x,at.y,at.z),.20,at.spin,{winter:shot.kind===WINTER_MELON});
   }
   catapult(view,i,origin,aim,grow,load,kick,age){
     const name='engine'+i;
@@ -732,13 +751,17 @@ export class MelonVFX{
     const propagation=clamp((age-s.impact)/(s.verdict-s.impact)),fault=melonEase(propagation);
     const breakage=melonEase((age-s.verdict)/.66);
     const origin=home(rite),crown=V(C,2.16,-1.09),rocklines=[],terrain=[];
+    const throwPoint=name=>{
+      const p=this.throwOrigin(view,name,rite.source,rite.kind,{x:origin.x,y:origin.y,lane:rite.lane});
+      return V(p.x,p.y,laneZ(p.lane));
+    };
     const driftTime=t<s.fold?t:s.fold+(s.hold-s.fold)*(1-(1-clamp((t-s.fold)/(s.hold-s.fold)))**2)+breakage*.61;
     view.ground('coldField',V(C,Y,0),7.86,5.85,t,cold*fade*.64,true,.33+locked*.59,1);
     for(let i=0;i<3;i++)view.aurora('aurora'+i,V(C,2.25+i*.27,-4.15+i*.41),7.83-i*.8,.56+i*.12,
       driftTime*(i%2?-.77:1)+breakage*9,(.18+growth*.32)*(1-breakage*.49)*fade,i%2?PURPLE:ICE);
     if(age>=s.birth&&age<s.birth+.65){
       const p=clamp((age-s.birth)/.65);
-      const molding=airborne(origin,crown,p,.64);
+      const molding=airborne(throwPoint('coldBirth'),crown,p,.64);
       view.fruit('winterCoreCast',molding,.32+.12*p,p*7,{winter:true,split:p*.48});
     }
     if(growth>.015){
@@ -810,10 +833,10 @@ export class MelonVFX{
       }
     }
     if(age>=s.release&&age<s.impact){
-      const p=clamp((age-s.release)/(s.impact-s.release)),shot=airborne(origin,crown,p,1.14);
+      const release=throwPoint('coldCore'),p=clamp((age-s.release)/(s.impact-s.release)),shot=airborne(release,crown,p,1.14);
       view.fruit('lastIceFruit',shot,.44,p*8,{winter:true,split:.36+.52*p});
       for(let n=1;n<Math.ceil(13*density);n++)this.particles.draw('ice',
-        airborne(origin,crown,Math.max(0,p-.027*n),1.14),.087-n*.004,n+p*9,1.7);
+        airborne(release,crown,Math.max(0,p-.027*n),1.14),.087-n*.004,n+p*9,1.7);
     }
     if(propagation>0){
       view.line('glacierFaults',rocklines,ICE,fade*fault*(.32-breakage*.22));
@@ -927,6 +950,9 @@ export class MelonVFX{
   update(b){
     this.live=new Set();this.usedIce=new Set();this.screen=null;this.particles.reset();
     const density=this.world.reduced||this.world.quality==='still'?.30:this.world.quality==='light'?.57:1;
+    for(const shot of b.projectiles)if(shot.mode==='almanacArc'&&MELON_PLANTS.includes(shot.kind)){
+      this.basicShot(this.stage('basic'+shot.id),shot);
+    }
     for(const u of b.units){
       const cast=u.skill;
       if(!MELON_PLANTS.includes(cast?.kind)||cast.star===5)continue;

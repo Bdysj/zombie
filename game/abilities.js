@@ -1,3 +1,5 @@
+import {KERNEL,kernelInfo,startKernel} from './kernel-skill.js';
+import {PUMPKIN,pumpkinInfo,startPumpkin} from './pumpkin-skill.js';
 import {BLOOM,bloomSkillInfo,tickBloom} from './bloom-skill.js';
 import {RULES,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,laneZ,statsFor} from './config.js';
 import {tickMireZombie} from './mire-zombie-skill.js';
@@ -6,8 +8,15 @@ import {tickPoleZombie} from './pole-zombie-skill.js';
 import {tickRedZombie} from './red-zombie-skill.js';
 import {tickImpZombie} from './imp-zombie-skill.js';
 import {tickPixelZombie} from './pixel-zombie-skill.js';
+import {BALLOON,tickBalloon} from './balloon-skill.js';
+import {POGO} from './pogo-skill.js';
+import {BUNGEE,tickBungee} from './bungee-skill.js';
+import {YETI,tickYeti} from './yeti-skill.js';
+import {DIGGER,tickDigger} from './digger-skill.js';
+import {BOBSLED,tickBobsled} from './bobsled-skill.js';
 import {driveZomboni} from './zomboni-zombie-skill.js';
 import {CLASSIC_PLANTS} from './classic-plants.js';
+import {SPIKE_PLANTS,spikeInfo,startSpikeSkill} from './spike-skills.js';
 import {tickClassicPlant} from './classic-plant-skills.js';
 import {RESERVE_PLANTS,RESERVE_ZOMBIES} from './reserve-cards.js';
 import {ALMANAC_PLANTS} from './almanac-cards.js';
@@ -35,14 +44,21 @@ import {chomperSkillInfo,tickChomper} from './chomper-skill.js';
 import {gloomSkillInfo,tickGloomShroom} from './gloom-shroom-skill.js';
 import {FORTRESS_PLANTS,fortressInfo,tickFortress} from './nut-fortress-skill.js';
 import {MELON_PLANTS,melonInfo,tickMelon} from './melon-skill.js';
+import {GARLIC,garlicInfo} from './garlic-skill.js';
+import {COB,cobInfo} from './cob-skill.js';
 import {tickChargerZombie} from './charger-zombie-skill.js';
 import {footprintRadius,laneDistance,laneGap,xGap} from './board-occupancy.js';
 export const ABILITIES={
  pea:{name:'豌豆射手',five:'万向豌豆风暴',clip:'pea'},frost:{name:'寒冰射手',five:'极寒冰封',clip:'frost'},bloom:{name:'爆裂菇',five:'万毒创生·灭世孢灾',clip:'bloom'},nut:{name:'坚果守卫',five:'永恒守护·万壳天陨',clip:'nut'}
 };
 export function abilityInfo(id,star,balance){
+ if(id===KERNEL)return kernelInfo(star);
+ if(id===PUMPKIN)return pumpkinInfo(star,balance);
+ if(SPIKE_PLANTS.includes(id))return spikeInfo(id,star,balance);
  if(FORTRESS_PLANTS.includes(id))return fortressInfo(id,star);
  if(MELON_PLANTS.includes(id))return melonInfo(id,star);
+ if(id===COB)return cobInfo(star);
+ if(id===GARLIC)return garlicInfo(star,balance);
  const melee=MELEE_PLANTS[id];
  if(melee)return {name:melee.trait,timing:`间隔 ${Number(statsFor(id,star).interval.toFixed(2))} 秒`,steps:[melee.description],note:''};
  if(ALMANAC_PLANTS[id]){
@@ -118,7 +134,9 @@ export function runAbility(b,u,dt){
  if(u.type==='charger'&&u.abilityId==='bite'){tickChargerZombie(b,u,dt);return;}
  if(u.type===ZOMBONI_ZOMBIE&&u.abilityId==='crush'){driveZomboni(b,u,dt);return;}
  const id=u.abilityId,star=u.star;
+ if(id===GARLIC)return;
  if(id!==DOOM_SHROOM||star===5)u.cooldown-=dt*attackRate(u,b.time);
+ if(id===KERNEL){const wasSkill=Boolean(u.skill?.kind===KERNEL);const started=startKernel(b,u);if(wasSkill||!started)tickAlmanacPlant(b,u);return;}
  if(u.rebirthLeft>0||!b.canAttack(u))return;
  if(id===BLOOM){tickBloom(b,u);return;}
  const meleeCard=id===ZOMBIE_MELEE?MELEE_ZOMBIES[u.type]:MELEE_PLANTS[id];
@@ -127,7 +145,12 @@ export function runAbility(b,u,dt){
   if(!MELON_PLANTS.includes(id)||!tickMelon(b,u))tickAlmanacPlant(b,u);
   return;
  }
- if(id==='almanac-zombie'){tickAlmanacZombie(b,u,dt);return;}
+ if(id===BALLOON||id==='almanac-zombie'&&u.type===BALLOON){tickBalloon(b,u,dt);return;}
+ if(id===YETI||id==='almanac-zombie'&&u.type===YETI){tickYeti(b,u,dt);return;}
+ if(id===DIGGER||id==='almanac-zombie'&&u.type===DIGGER){tickDigger(b,u,dt);return;}
+ if(id===BOBSLED){tickBobsled(b,u,dt);return;}
+ if(id===BUNGEE){tickBungee(b,u);return;}
+ if(id==='almanac-zombie'||id===POGO){tickAlmanacZombie(b,u,dt);return;}
  if(RESERVE_PLANTS[id]){tickReservePlant(b,u);return;}
  if(id==='bite'&&RESERVE_ZOMBIES[u.type]){tickReserveZombie(b,u);return;}
  if(id===CACTUS){tickCactus(b,u);return;}
@@ -142,6 +165,15 @@ export function runAbility(b,u,dt){
  if(id===CHOMPER&&tickChomper(b,u))return;
  if(id===GLOOM_SHROOM&&tickGloomShroom(b,u))return;
  if(FORTRESS_PLANTS.includes(id)&&tickFortress(b,u))return;
+ if(id===PUMPKIN){startPumpkin(b,u);return;}
+ if(SPIKE_PLANTS.includes(id)){
+  if(!u.skill&&u.spikeReadyAt===undefined&&u.cooldown<=1e-8){
+   tickClassicPlant(b,u,CLASSIC_PLANTS[id].behavior);
+   if(u.cooldown>1e-8)return;
+  }
+  if(!startSpikeSkill(b,u))tickClassicPlant(b,u,CLASSIC_PLANTS[id].behavior);
+  return;
+ }
  if(Object.hasOwn(CLASSIC_PLANTS,id)){tickClassicPlant(b,u,CLASSIC_PLANTS[id].behavior);return;}
  if(u.type===MIRE_ZOMBIE&&id==='bite'){tickMireZombie(b,u);return;}
  if(u.type===NEWSPAPER_ZOMBIE&&id==='bite'){tickNewspaperZombie(b,u);return;}

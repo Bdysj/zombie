@@ -57,9 +57,15 @@ test('three-star peas physically cross a shielded unit and hit the next unit onc
   advance(b,.59);
   shooter.cooldown=10;
   advance(b,1.1);
+  const expectedDamage=unit=>{
+    const hits=b.events.filter(e=>e.type==='hit'&&e.id===unit.id).flatMap(e=>e.damageParts??[e])
+      .filter(e=>e.source===shooter.id);
+    assert.equal(hits.length,4);
+    return hits.reduce((total,hit)=>total+b.damage(shooter)*(hit.critical?b.balance.config.criticalMultiplier:1),0);
+  };
   assert.equal(target.hp,target.maxHp);
-  assert.equal(shieldValue(target,'front'),guard-b.damage(shooter)*4);
-  assert.equal(rear.hp,rear.maxHp-b.damage(shooter)*4);
+  assert.equal(shieldValue(target,'front'),guard-expectedDamage(target));
+  assert.equal(rear.hp,rear.maxHp-expectedDamage(rear));
 });
 
 test('four-star Gatling rotates once per second, fires piercing rounds for five seconds and rests three',()=>{
