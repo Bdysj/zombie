@@ -1,311 +1,302 @@
 import * as T from './three.js';
+import {laneZ} from './config.js';
 import {AirRibbon} from './balloon-air.js';
-import {laneZ,seededRandom} from './config.js';
-import {YETI} from './yeti-skill.js';
+import {TAU,StageBursts,captureStageFragments,luminous,releaseStage,updateStageFragments} from './stage-effects.js';
+import {YETI,YETI_STARS,YETI_VERDICT,YETI_HOLD} from './yeti-skill.js';
+import {CYAN,RED,WHITE,GOLD,POLAR_QUALITY,PolarParticles,V,clawTrails,coldFlame,crest,crystal,drawClaw,drawFlame,ease,group,iceSkin,node,p,snowField,surface} from './yeti-glacier.js';
+import {GlacierYeti,clawSocket,polarPose,poseWeapon,weaponMesh} from './yeti-rig.js';
+import {GlacialGround} from './yeti-terrain.js';
 
-const TAU=Math.PI*2;
-const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-const ease=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
-const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
-const standard=(color,options={})=>new T.MeshStandardMaterial({color,roughness:.72,...options});
-const glow=(color,opacity=1)=>new T.MeshBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:false,toneMapped:false,side:T.DoubleSide});
-const add=(parent,geometry,material,x=0,y=0,z=0,sx=1,sy=sx,sz=sx)=>{
- const mesh=new T.Mesh(geometry,material);
- mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);parent.add(mesh);return mesh;
-};
-const polar=(radius,angle,y=0)=>V(Math.cos(angle)*radius,y,Math.sin(angle)*radius);
+const fade=(t,a,b)=>1-ease(t,a,b);
+const floorY=.15;
+const holdYeti=(star,age)=>star===5&&age>=YETI_HOLD&&age<YETI_VERDICT;
 
-function iceMat(color,opacity=.8){
- return new T.MeshStandardMaterial({color,transparent:true,opacity,roughness:.22,metalness:.18,emissive:color,emissiveIntensity:.42});
-}
-function auroraMaterial(){
- return new T.ShaderMaterial({
-  uniforms:{clock:{value:0},alpha:{value:.7},tint:{value:new T.Color(0x72f6d0)}},
-  transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
-  vertexShader:'varying vec2 st;uniform float clock;void main(){st=uv;vec3 p=position;p.z+=sin(uv.x*8.+clock*2.)*.08;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
-  fragmentShader:'varying vec2 st;uniform float clock,alpha;uniform vec3 tint;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}void main(){float n=hash(st*19.+clock*.1);float edge=smoothstep(0.,.28,st.y)*(1.-smoothstep(.72,1.,st.y));float wave=.5+.5*sin(st.x*24.+clock*3.+n*4.);vec3 col=mix(tint,vec3(.69,.35,1.),st.x*.76);gl_FragColor=vec4(col,edge*(.32+wave*.42)*alpha);}'
- });
-}
-
-class YetiParticles{
- constructor(world){
-  this.world=world;this.rng=seededRandom(911);this.dummy=new T.Object3D();
-  const defs={
-   snow:[new T.IcosahedronGeometry(1,0),glow(0xeaf8ff,.62),900],
-   ice:[new T.OctahedronGeometry(1,0),standard(0xa6eaff,{transparent:true,opacity:.74,emissive:0x3488aa,emissiveIntensity:.42}),520],
-   fur:[new T.TetrahedronGeometry(1,0),standard(0xf3fbff,{roughness:.94}),360],
-   aurora:[new T.PlaneGeometry(2,2),auroraMaterial(),300],
-   claw:[new T.BoxGeometry(1,1,1),glow(0x76eaff,.66),240],
-   rock:[new T.DodecahedronGeometry(1,0),standard(0x67849a,{roughness:.9}),360],
-   bone:[new T.TetrahedronGeometry(1,0),standard(0xd9f4ff,{transparent:true,opacity:.78,emissive:0x6b8ed0,emissiveIntensity:.5}),280],
-   shard:[new T.ConeGeometry(.45,1,6),standard(0xb8edff,{transparent:true,opacity:.72,emissive:0x4e9ccc,emissiveIntensity:.45}),300]
-  };
-  this.pools={};
-  for(const [kind,[geometry,material,capacity]] of Object.entries(defs)){
-   const mesh=new T.InstancedMesh(geometry,material,capacity);
-   mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-   if(['aurora','claw','bone'].includes(kind))world.bloom.mark(mesh);
-   world.scene.add(mesh);this.pools[kind]={mesh,items:[],capacity};
+class PolarStage{
+ constructor(world,cast,q){
+  this.world=world;this.cast=cast;this.q=q;
+  this.root=group(world.scene);
+  this.rig=new GlacierYeti(this.root,q,cast,world);
+  this.stance=group(this.root);
+  this.props=[clawSocket(this.stance),clawSocket(this.stance)];
+  this.horns=[-1,1].map(side=>{
+   const {material}=iceSkin(0x629fcf),root=group(this.stance);
+   const spike=node(root,crystal(side+33,7),material);
+   spike.rotation.z=side*.28;return root;
+  });
+  this.preHeart=node(this.stance,crystal(53,6),luminous(RED,.86));
+  world.bloom.mark(this.preHeart);
+  this.trails=clawTrails(this.root,q);
+  this.second=clawTrails(this.root,q);
+  this.jaw=new AirRibbon(RED,q.ribbon);this.root.add(this.jaw);
+  this.frost=snowField(this.root);
+  this.nearFlame=coldFlame(this.root,0x51ddee);
+  this.eyes=[-1,1].map(()=>node(this.stance,crystal(33,5),luminous(RED,.84)));
+  this.rushSpikes=Array.from({length:15},(_,i)=>node(this.root,crystal(81+i*13,5+i%3),iceSkin(i%3?0x71bee0:0x2c5d91).material));
+  if(cast.star>=4){
+   this.ground=new GlacialGround(this.root,world,cast,q);
+   this.arms=Array.from({length:cast.star===4?1:2},(_,i)=>weaponMesh(this.root,92+i*31,cast.star===5));
   }
+  this.marks=new Map();
+  this.markSkin=cast.star===5?iceSkin(0xabebf1):null;
+  this.scratch=V();
  }
- emit(kind,p,time,count,{direction=0,force=1,lift=1,spread=1,life=.8,size=1}={}){
-  const pool=this.pools[kind];if(!pool)return;
-  for(let i=0;i<count&&pool.items.length<pool.capacity;i++){
-   const angle=this.rng()*TAU;
-   pool.items.push({
-    x:p.x+(this.rng()-.5)*.2,y:p.y+this.rng()*.16,z:p.z+(this.rng()-.5)*.3,
-    vx:direction*force+Math.cos(angle)*force*spread*this.rng(),
-    vy:(.25+this.rng()*2.1)*lift,vz:Math.sin(angle)*force*spread,
-    at:time,life:life*(.68+.62*this.rng()),size:(.035+.09*this.rng())*size,
-    spin:(this.rng()-.5)*15
+ markers(b,t){
+  const {cast:c}=this;
+  const live=new Set();
+  for(const target of c.rite.targets){
+   if(!b.units.some(u=>u.id===target.id&&u.finaleLock?.rite===c.rite.id))continue;
+   let mark=this.marks.get(target.id);
+   if(!mark){
+    const g=group(this.root);g.position.set(target.x,floorY,laneZ(target.lane));const mist=snowField(g,0x60dbeb);
+    const claws=Array.from({length:5},(_,i)=>node(g,crystal(919+i*19,5),this.markSkin.material));
+    const rune=node(g,new T.TorusGeometry(.39,.013,5,28,Math.PI*1.64).rotateX(-Math.PI/2),luminous(RED,.53));
+    rune.rotateY(.88+target.id*.72);
+    mark={g,mist,claws,rune};this.marks.set(target.id,mark);
+   }
+   live.add(target.id);
+   const power=ease(t,.02,.62),closing=ease(t,7.10,YETI_VERDICT);
+   const {g,mist,claws,rune}=mark;
+   g.visible=power>.01;
+   mist.scale.set(.76+power*.10,.70+power*.10,1);surface(mist,t,power*(.41+closing*.30));
+   rune.material.opacity=power*(.43+.15*Math.sin(t*4+target.id));rune.scale.setScalar(1+.24*closing);
+   claws.forEach((mesh,i)=>{
+    const a=(i-2)*.65+target.id*.11,arc=.65-closing*.31;
+    const grow=crest(t,6.98+i*.019,7.18+i*.019,7.48);
+    mesh.visible=grow>.006;
+    mesh.position.set(Math.cos(a)*arc,.17+closing*.28,Math.sin(a)*arc);
+    mesh.scale.set(.10,.34*grow+.20*closing,.091);mesh.rotation.set(-Math.sin(a)*closing*.91,i*.4,Math.cos(a)*closing*.91);
    });
   }
+  for(const [id,{g,claws}] of this.marks)if(!live.has(id)){
+   // The caster owns the shared crystal material until the end of the scene.
+   for(const shard of claws){shard.removeFromParent();shard.geometry.dispose();}
+   releaseStage(g);this.marks.delete(id);
+  }
  }
- update(now){
-  const dummy=this.dummy;
-  for(const [kind,pool] of Object.entries(this.pools)){
-   let write=0;
-   for(const item of pool.items){
-    const age=now-item.at;if(age>=item.life)continue;
-    const gravity=kind==='snow'?.35:kind==='aurora'?-.12:1.55;
-    dummy.position.set(item.x+item.vx*age,Math.max(.06,item.y+item.vy*age-gravity*age*age),item.z+item.vz*age);
-    dummy.rotation.set(age*item.spin,item.spin*age,item.spin*age*.4);
-    const left=1-age/item.life;const scale=item.size*Math.min(1,left*2.4);
-    dummy.scale.set(scale*(kind==='claw'?4:kind==='shard'?1.3:1),scale*(kind==='claw'?.2:1),scale*(kind==='ice'?1.4:1));
-    dummy.updateMatrix();pool.mesh.setMatrixAt(write++,dummy.matrix);pool.items[write-1]=item;
+ update(b,age){
+  const {cast:c,world}=this,s=YETI_STARS[c.star-1];
+  const t=holdYeti(c.star,age)?YETI_HOLD:age;
+  const pose=polarPose(c,t);
+  this.pose=pose;
+  this.ground?.update(t,pose);
+  this.rig.update(t,pose,this.ground?.banks);
+  if(c.rite)this.markers(b,t);
+  const actor=world.actors.entries.get(c.source);
+  this.actor=actor;
+  if(actor?.sprite.visible){
+   this.original={visible:actor.sprite.visible,position:actor.sprite.position.clone(),quaternion:actor.sprite.quaternion.clone(),scale:actor.sprite.scale.clone()};
+   actor.sprite.visible=!this.rig.root.visible;
+   if(actor.sprite.visible){
+    actor.sprite.position.x+=pose.x-c.x;
+    actor.sprite.position.z+=pose.z-laneZ(c.lane);
+    actor.sprite.position.y+=pose.lift-pose.crouch*.23;
+    actor.sprite.rotateZ((world.mirrored?-1:1)*-c.direction*pose.lean*.57);
+    actor.sprite.rotateY(pose.turn);
+    actor.sprite.scale.y*=1-.35*pose.crouch;
    }
-   pool.items.length=write;pool.mesh.count=write;
-   if(write)pool.mesh.instanceMatrix.needsUpdate=true;
-   if(kind==='aurora')pool.mesh.material.uniforms.clock.value=now;
   }
- }
- clear(){for(const pool of Object.values(this.pools)){pool.items=[];pool.mesh.count=0;}}
- dispose(){for(const pool of Object.values(this.pools)){pool.mesh.removeFromParent();pool.mesh.geometry.dispose();pool.mesh.material.dispose();}}
-}
-
-const BEAST_KINDS=['wolf','bear','mammoth','leopard','eagle','yeti'];
-const BEAST_COLORS=[0xe9fbff,0xd4f2ff,0xc7e8f4,0xe8e4ff,0xbff7ed,0xf4f8ff];
-
-function beast(models,parent,kind,index){
- const root=new T.Group();root.userData={kind,index};
- const fur=models.furMat.clone();fur.color.setHex(BEAST_COLORS[index%BEAST_COLORS.length]);parent.add(root);
- add(root,models.fur,fur,0,.76,0,.55,.78,.42);
- add(root,models.head,fur,.34,1.3,0,.42,.4,.35);
- add(root,models.fist,fur,.55,.78,.31,.2,.29,.22);
- add(root,models.fist,fur,.55,.78,-.31,.2,.29,.22);
- if(kind==='mammoth'){
-  add(root,models.tusk,models.boneMat,.56,1.16,.23,.14,.14,.34);
-  add(root,models.tusk,models.boneMat,.56,1.16,-.23,.14,.14,.34);
- }
- if(kind==='eagle'){
-  add(root,models.wing,models.iceMat,0,1.02,.46,.66,.12,.28);
-  add(root,models.wing,models.iceMat,0,1.02,-.46,.66,.12,.28);
- }
- const eye=glow(kind==='leopard'?0xd6a5ff:0xa9edff);
- add(root,models.eye,eye,.62,1.39,.13,.06,.05,.035);
- add(root,models.eye,eye,.62,1.39,-.13,.06,.05,.035);
- root.userData.materials=[fur,eye];
- return root;
-}
-
-function god(models,parent){
- const root=new T.Group();root.userData.materials=[];root.userData.geometries=[];
- const bone=models.godBoneMat.clone();const armor=models.godArmorMat.clone();root.userData.materials.push(bone,armor);
- const spineCurve=new T.CatmullRomCurve3([V(0,.2,0),V(0,1.3,0),V(0,2.5,0),V(0,3.35,0)]);
- const spine=new T.Mesh(new T.TubeGeometry(spineCurve,22,.11,6,false),bone);root.add(spine);root.userData.geometries.push(spine.geometry);
- add(root,models.godCore,armor,0,1.84,0,1.06,1.62,.7);
- add(root,models.head,armor,0,3.45,0,.82,.72,.68);
- add(root,models.fist,armor,-1.16,1.48,0,.55,.88,.62);
- add(root,models.fist,armor,1.16,1.48,0,.55,.88,.62);
- add(root,models.fist,bone,-1.5,.45,0,.7,.48,.72);
- add(root,models.fist,bone,1.5,.45,0,.7,.48,.72);
- for(let i=-2;i<=2;i++)add(root,models.spike,models.iceMat,i*.46,2.7+Math.abs(i)*.08,.28,.16,.7,.16);
- add(root,models.eye,glow(0xfff2bc),.27,3.55,.57,.11,.08,.04);
- add(root,models.eye,glow(0xfff2bc),-.27,3.55,.57,.11,.08,.04);
- root.userData.god=true;parent.add(root);return root;
-}
-
-class Stage{
- constructor(world,models,cast,quality){
-  this.world=world;this.models=models;this.cast=cast;this.quality=quality;this.star=cast.star;this.five=cast.star===5;
-  this.root=new T.Group();world.scene.add(this.root);this.ownedGeometry=[];this.ownedMaterials=[];
-  this.icebergs=[];this.beasts=[];this.tracks=[];this.aurora=[];this.rails=[];this.totems=[];
-  const centerZ=laneZ(cast.lane);
-  const icebergCount=cast.star>=4?6:cast.star===3?3:0;
-  for(let i=0;i<icebergCount;i++)this.addIceberg(i,centerZ);
-  const beastCount=cast.star===5?12:cast.star>=3?6:0;
-  for(let i=0;i<beastCount;i++)this.beasts.push(beast(models,this.root,BEAST_KINDS[i%6],i));
-  const trackCount=cast.star>=3?6:cast.star===2?2:0;
-  for(let i=0;i<trackCount;i++)this.addTrack(i,centerZ);
-  if(cast.star>=4)for(let i=0;i<3;i++)this.addRail(i,centerZ);
-  if(this.five)for(let i=0;i<3;i++)this.addAurora(i);
-  if(cast.star>=4)this.addTotems(centerZ);
-  this.fog=add(this.root,models.fog,glow(this.five?0x263c78:0x5d8db3,0),0,2.4,centerZ-2.8,7,5,1);
-  this.night=add(this.root,models.night,glow(0x132454,0),0,2.7,centerZ-4.4,9,5,1);
-  this.god=this.five?god(models,this.root):null;
-  for(const beastModel of this.beasts)beastModel.visible=false;
-  this.night.renderOrder=-2;this.fog.renderOrder=-1;
- }
- ownGeometry(geometry){this.ownedGeometry.push(geometry);return geometry;}
- ownMaterial(material){this.ownedMaterials.push(material);return material;}
- addIceberg(index,centerZ){
-  const root=new T.Group();const angle=index*Math.PI/3;const radius=5.2-(index%2)*.45;
-  root.position.copy(polar(radius,angle,0));root.position.z+=centerZ;
-  const ice=add(root,this.models.rock,this.models.iceMat,0,1.08,0,1.35,.85,.82);
-  const snow=add(root,this.models.rock,this.models.snowMat,.02,1.72,.02,1.42,.54,.92);
-  const bonePath=new T.CatmullRomCurve3([V(-.4,.25,0),V(-.12,1.0,.08),V(.18,1.63,-.04),V(.48,2.2,.08)]);
-  const boneMat=this.ownMaterial(this.models.boneMat.clone());
-  const bone=add(root,this.ownGeometry(new T.TubeGeometry(bonePath,14,.07,5,false)),boneMat,.2,0,.06,1,1,1);
-  const crack=add(root,this.models.arc,this.models.crackMat,0,1.35,.42,1.05,.74,1);
-  crack.rotation.x=-Math.PI/2;
-  this.icebergs.push({root,ice,snow,bone,crack,index,angle,base:root.position.clone()});this.root.add(root);
- }
- addTrack(index,centerZ){
-  const color=index%2?0x85ddff:0xb99aff;const ribbon=new AirRibbon(color,this.quality===2?46:this.quality===1?30:18);
-  this.root.add(ribbon);this.tracks.push({ribbon,index,centerZ,phase:index*.7});
- }
- addAurora(index){
-  const ribbon=new AirRibbon(index%2?0x6ee7cf:0xa98bff,this.quality===2?64:this.quality===1?40:24);
-  this.root.add(ribbon);this.aurora.push({ribbon,index});
- }
- addRail(index,centerZ){
-  const points=Array.from({length:7},(_,i)=>V(-5.8+i*1.9,.5+Math.sin(i*.9+index)*(.35+index*.12),centerZ-2.9+index*2.8));
-  const curve=new T.CatmullRomCurve3(points);
-  const material=this.ownMaterial(new T.ShaderMaterial({
-   uniforms:{clock:{value:0},alpha:{value:0},tint:{value:new T.Color(index%2?0x7acfff:0xb58cff)}},
-   transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
-   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:'varying vec2 st;uniform float clock,alpha;uniform vec3 tint;void main(){float wave=.5+.5*sin(st.x*30.-clock*5.);float edge=1.-abs(st.y*2.-1.);gl_FragColor=vec4(tint*(.42+wave*.55),edge*alpha);}'
-  }));
-  const mesh=add(this.root,this.ownedGeometry(new T.TubeGeometry(curve,32,.055,6,false)),material);
-  this.rails.push(mesh);
- }
- addTotems(centerZ){
-  for(let i=0;i<8;i++){
-   const root=new T.Group();root.position.set((i%2?1:-1)*(4.2+(i%3)*.36),.8,centerZ+(i%4-1.5)*2.1);
-   add(root,this.models.column,this.models.columnMat,0,0,0,.25,1.2,.25);
-   add(root,this.models.eye,glow(i%2?0x7ff3dc:0xb996ff),0,1.55,0,.13,.13,.13);
-   root.visible=false;this.totems.push(root);this.root.add(root);
+  const charge=ease(t,0,.21)*fade(t,s.duration-.25,s.duration),base=V(pose.x,.57+pose.lift-pose.crouch*.16,pose.z);
+  const heartbeat=1+.24*Math.sin(t*19)**4;
+  this.stance.visible=!this.rig.root.visible;
+  this.stance.position.copy(base);
+  this.preHeart.visible=c.star===5&&t<.95;
+  this.preHeart.position.set(-c.direction*.03,.17,.24);this.preHeart.scale.setScalar(.15*heartbeat*ease(t,.09,.41));
+  this.preHeart.rotation.set(.27,t*.61,.23);
+  for(const [i,claw] of this.props.entries()){
+   const side=i?1:-1,whip=i?pose.right:pose.left;
+   claw.g.visible=charge>.003;
+   claw.g.position.set(c.direction*(.26+whip*.44),.03+(i?1:-1)*.13+.28*whip,side*.10+.15);
+   claw.g.rotation.set(side*.25,c.direction===-1?Math.PI:0,c.direction*side*.58*whip);
+   claw.g.scale.setScalar(charge*(.72+.58*whip));claw.ice.t.value=t;claw.ice.stress.value=.67+whip*1.32;
   }
+  const shoulder=c.star===2?charge:0;
+  this.horns.forEach((horn,i)=>{
+   const side=i?1:-1;
+   horn.visible=shoulder>.01;horn.position.set(-c.direction*.07,.21+shoulder*.17,.21+side*.16);
+   horn.rotation.z=-c.direction*(.63+pose.arm*.36);
+   horn.scale.set(.14*shoulder,.28*shoulder,.17*shoulder);
+  });
+  this.eyes.forEach((eye,i)=>{
+   eye.position.set(c.direction*.23+.055*i,.30+.04*i,.19+.025*i);
+   eye.scale.set(.038*charge,.021*charge,.029*charge);eye.visible=charge>.04;
+  });
+  const rel=c.star===2?(pose.impact+.36)*charge:0;
+  this.jaw.trace((u,v)=>v.set(base.x+c.direction*(.21-u*1.33),base.y+.35+Math.sin(u*TAU+t*10)*.07,base.z+.24-u*.089),.037,rel*.74,t,.63);
+  const groundR=c.star>=4?2.42:1.09;
+  this.frost.position.set(base.x,floorY+.003,base.z);this.frost.scale.set(groundR+pose.impact*.85,groundR*.71,1);
+  surface(this.frost,t,charge*(.21+pose.impact*.67));
+  const preFlame=c.star>=4?crest(t,.09,.54,.98):0;
+  this.nearFlame.group.position.set(base.x,.27+pose.lift,base.z-.28);this.nearFlame.group.rotation.z=1.21;
+  drawFlame(this.nearFlame,t,preFlame,.72,.91);
+  this.rushSpikes.forEach((spike,i)=>{
+   const wave=i%5,dash=Math.floor(i/5),when=[.43,.98,1.54][dash]+wave*.046;
+   const grow=c.star===2?crest(t,when,when+.10,when+.49):0;
+   spike.visible=grow>.015;
+   spike.position.set(c.x+c.direction*(.26+wave*.80+dash*.29),.11+grow*.31,laneZ(c.lane)+(dash-1)*.55+Math.sin(wave*.70)*.17);
+   spike.rotation.set(.13*wave,1.2*i,-c.direction*(.63+grow*.45));spike.scale.set(.15+wave*.034,.58*grow,.14+wave*.036);
+  });
+  const ending=c.star===5?crest(t,7.28,YETI_VERDICT,7.84):0;
+  const large=this.rig.root.visible;
+  const origin=V(c.star===5&&ending>0?c.stageX-c.direction*1.8:pose.x,large?1.33+pose.lift*.49:.61+pose.lift,pose.z);
+  const swipe=pose.impact*(large?.87:.93);
+  const strength=Math.max(swipe,ending);
+  this.trails.forEach((trail,i)=>drawClaw(trail,t,strength*(.92-i*.072),origin,c.direction,i,large?1.8:1,large));
+  this.second.forEach((trail,i)=>drawClaw(trail,t,Math.max(ending,pose.right*(c.star>=4?.65:0)),origin.clone().add(V(c.direction*.91,.13,-.41)),
+   -c.direction,i,large?1.52:.92,large));
+  if(this.arms)this.weapons(t,pose);
  }
- update(age,quality){
-  const c=this.cast,star=c.star,five=this.five;
-  const life=five?8.5:star===4?5:star===3?3.2:star===2?2.2:1.2;
-  const fade=1-ease(age,five?7.3:life-.42,life);
-  this.night.material.opacity=(five?.56:star>=4?.18:0)*ease(age,0,.8)*fade;
-  this.fog.material.opacity=(five?.34:star>=3?.22:0)*ease(age,0,.9)*fade;
-  for(const iceberg of this.icebergs){
-   const rise=star===5?ease(age,.8,2.2):ease(age,0,.8);
-   const migrate=star>=4?ease(age,3,4.4):0;
-   iceberg.root.visible=rise*fade>.015;
-   iceberg.root.position.copy(iceberg.base);iceberg.root.position.y=-(1-rise)*1.4;
-   iceberg.root.position.x+=Math.sin(age*1.9+iceberg.index)*migrate*.42;
-   iceberg.root.rotation.z=Math.sin(age*2.2+iceberg.index)*migrate*.18;
-   iceberg.ice.material.opacity=.3+.48*rise;iceberg.snow.material.opacity=.18+.78*rise;
-   iceberg.bone.material.opacity=(star===5?ease(age,2.2,3.2):ease(age,.8,1.7))*fade*.95;
-   iceberg.crack.material.opacity=ease(age,.8,1.8)*fade*.85;
-  }
-  for(const [i,totem] of this.totems.entries()){
-   const show=star===5?ease(age,.8,2.2):ease(age,0,.8);const fall=ease(age,6.5+i*.03,7.5);
-   totem.visible=show*fade>.02;totem.rotation.z=fall*(i%2?-.65:.65);totem.position.y=.8+fall*.7;
-  }
-  const active=star===5?quality===2?12:quality===1?8:5:quality===2?6:quality===1?4:3;
-  for(const [i,model] of this.beasts.entries()){
-   const kind=model.userData.kind;const born=five?2.2+i*.045:star===4?.8+i*.045:.66+i*.05;
-   const enter=ease(age,born,born+.38);const vanish=1-ease(age,five?6.35:star===4?4.15:2.85,life);
-   model.visible=i<active&&enter*vanish>.025;
-   const lane=i%5-2;const z=laneZ(c.center??c.lane)+lane*.63;const travel=ease(age,born,Math.min(born+1.35,five?6.55:life));
-   const ground=kind==='eagle'?1.8+Math.sin(age*8+i)*.18:kind==='mammoth'?.24:kind==='bear'?.3:.18+Math.sin(age*8+i)*.05;
-   model.position.set(c.direction*(.65+4.8*travel)-(i%3)*c.direction*.62,ground,z);
-   if(kind==='eagle')model.position.z+=Math.sin(age*3+i)*.4;
-   model.rotation.y=c.direction<0?Math.PI:0;model.rotation.z=(kind==='eagle'?.18:Math.sin(age*9+i)*.09)*(i%2?1:-1);
-   model.rotation.x=kind==='mammoth'?Math.sin(age*5+i)*.06:0;model.scale.setScalar((five?1.05:.86)*enter*(kind==='eagle'?1.15:1));
-   for(const material of model.userData.materials)if(material.transparent)material.opacity=clamp(enter*vanish);
-  }
-  for(const track of this.tracks){
-   const show=star===2?ease(age,.65,1.15):star===3?ease(age,.25,.85):ease(age,0,.9);const alpha=show*fade*(star===5?.7:1);
-   const direction=c.direction;
-   track.ribbon.trace(t=>{const x=c.x+direction*(t*6.8-3.4)+Math.sin(t*TAU+track.phase+age*4)*.18;const y=.08+Math.sin(t*TAU*2+age*5+track.phase)*.04;const z=track.centerZ+(track.index%3-1)*.55+Math.sin(t*TAU+age*3)*.08;return V(x,y,z);},.035+alpha*.08,alpha,this.world.visualTime,star>=4?.8:.35);
-  }
-  for(const [i,ribbon] of this.aurora.entries()){
-   const show=ease(age,3.6,4.8);const alpha=show*fade*.82;const direction=c.direction;
-   ribbon.ribbon.trace(t=>V(direction*(t*7-3.5),3.2+Math.sin(t*TAU*1.5+age*2+i)*.52,i%2?1.6:-1.6+t*.8),.08+alpha*.16,alpha,this.world.visualTime,1);
-  }
-  for(const rail of this.rails){
-   const show=star===5?ease(age,.8,2.2):ease(age,0,.8);rail.material.uniforms.alpha.value=show*fade*.7;rail.material.uniforms.clock.value=this.world.visualTime;rail.rotation.z=star>=4?Math.sin(age*1.7)*.04:0;
-  }
-  if(this.god){
-   const reconstruct=ease(age,4.8,5.8),show=reconstruct*(1-ease(age,7.3,8.5));
-   this.god.visible=show>.015;this.god.position.set(c.direction*(4.9-show*2.8),.05,laneZ(c.lane)-3.2);
-   this.god.rotation.y=c.direction<0?Math.PI:0;this.god.rotation.z=Math.sin(age*1.7)*.04;this.god.scale.setScalar(1.3+show*1.7);
-   for(const material of this.god.userData.materials)material.opacity=show;
-  }
+ weapons(t,pose){
+  const {cast:c,rig}=this,five=c.star===5;
+  const assemble=five?ease(t,4.16,4.49):ease(t,1.89,2.29);
+  const shatter=five?p(t,5.40,5.83):p(t,3.04,3.44);
+  const power=(five?ease(t,4.15,4.30)*fade(t,5.49,5.96):ease(t,1.90,2.10)*fade(t,3.15,3.58));
+  const gripPose=p(t,five?4.18:1.90,five?4.58:2.30);
+  this.arms.forEach((arm,i)=>{
+   const angle=five?(i?1:-1):-c.direction,m=arm.g;
+   const wrist=rig.hands[i].getWorldPosition(this.scratch);
+   this.root.worldToLocal(wrist);
+   m.position.set(wrist.x,Math.max(.46,wrist.y)+shatter*.75,wrist.z);
+   const arc=Math.sin(gripPose*Math.PI)*.53;
+   const inertia=(i?pose.right:pose.left);
+   const offset=crest(t,five?4.51:2.28,five?4.75:2.55,five?5.05:2.91);
+   m.rotation.set(.13+arc*.17-inertia*.32,angle*.27+c.direction*inertia*.33,
+    angle*(1.49+arc+inertia*.42-offset*.54)-shatter*2.3);
+   m.scale.setScalar(five?1.40+assemble*1.25:1.05+assemble*1.72);
+   poseWeapon(arm,t,power,assemble,shatter);
+  });
+ }
+ restore(){
+  if(!this.original)return;
+  const sprite=this.actor.sprite,pose=this.original;
+  sprite.visible=pose.visible;sprite.position.copy(pose.position);sprite.scale.copy(pose.scale);sprite.quaternion.copy(pose.quaternion);
+  this.original=null;
  }
  dispose(){
-  this.root.removeFromParent();for(const geometry of this.ownedGeometry)geometry.dispose();for(const material of this.ownedMaterials)material.dispose();
-  for(const model of this.beasts)for(const material of model.userData.materials)material.dispose();
-  if(this.god)for(const material of this.god.userData.materials)material.dispose();
+  this.restore();
+  if(this.markSkin)this.markSkin.material.dispose();
+  releaseStage(this.root);
  }
+}
+
+export function yetiCinematic(b,reduced){
+ const unit=b.units.find(u=>u.yetiCast?.star>=4);
+ if(!unit)return null;
+ const {star,start}=unit.yetiCast,age=b.time-start,quiet=holdYeti(star,age);
+ const t=quiet?YETI_HOLD:age;
+ const moment=star===5?crest(t,.57,1.28,1.88)+crest(t,2.98,3.32,4.22)*.63+crest(t,5.43,6.45,7.57):
+  crest(t,.21,.89,1.73)+crest(t,1.86,2.39,3.12)*.69+crest(t,4.08,4.53,5.07);
+ const dark=(star===5?.34:.16)*ease(t,.02,.84)*fade(t,star===5?7.79:4.89,star===5?8.8:5.2);
+ return {dim:dark,zoom:reduced?0:moment*(star===5?.20:.108),rise:reduced?0:moment*(star===5?.98:.49),
+  lower:reduced?0:moment*(star===5?1.64:.78),quiet};
 }
 
 export class YetiVFX{
  constructor(world){
-  this.world=world;
-  this.models={
-   fur:new T.IcosahedronGeometry(1,1),head:new T.SphereGeometry(1,12,8),fist:new T.SphereGeometry(1,10,7),eye:new T.SphereGeometry(1,8,5),
-   rock:new T.DodecahedronGeometry(1,0),tusk:new T.ConeGeometry(1,5,6),wing:new T.BoxGeometry(1,1,1),spike:new T.ConeGeometry(1,1.8,6),
-   godCore:new T.IcosahedronGeometry(1,1),arc:new T.CircleGeometry(1,32),column:new T.CylinderGeometry(1,1,1,8),fog:new T.PlaneGeometry(2,2),night:new T.PlaneGeometry(2,2),
-   furMat:standard(0xeaf7ff,{roughness:.93}),snowMat:standard(0xf8fcff,{roughness:.96}),iceMat:iceMat(0x9edfff,.72),rockMat:standard(0x506b86,{roughness:.92,emissive:0x1d2c43,emissiveIntensity:.28}),
-   boneMat:standard(0xd9f4ff,{roughness:.38,emissive:0x6b8ed0,emissiveIntensity:.48}),godBoneMat:standard(0xc9edff,{transparent:true,opacity:.9,roughness:.3,emissive:0x5c8ad0,emissiveIntensity:.7}),
-   godArmorMat:standard(0xf1fbff,{transparent:true,opacity:.9,roughness:.24,metalness:.24,emissive:0x5a9cc5,emissiveIntensity:.6}),columnMat:standard(0x7699be,{metalness:.38,roughness:.42,emissive:0x1d5a85,emissiveIntensity:.48}),crackMat:glow(0x8ceeff,.58)
-  };
-  this.particles=new YetiParticles(world);this.entries=new Map();this.jolts=new Map();this.posed=new Map();
+  this.world=world;this.entries=new Map();this.shards=[];this.posed=new Map();this.jolts=new Map();
+  this.particleRoot=group(world.scene);this.bursts=new StageBursts(world);
+  this.quality=null;this.particles=null;
  }
- get glowing(){return this.entries.size>0;}
- event(event){
-  if(!event.type?.startsWith('yeti'))return;
-  const point=V(event.x,.12,laneZ(event.lane));
-  if(event.type==='yetiStart'){
-   this.particles.emit('snow',point,event.at,event.star>=4?34:12,{force:.6,lift:1.2,spread:1.7});
-   this.particles.emit('aurora',point,event.at,event.star>=4?18:5,{force:.08,lift:.2,spread:2.6,life:1.7,size:event.star>=4?2.8:1.4});
-   this.world.effects.yetiTone(event.star>=4?'start':'hit');return;
+ get glowing(){return this.entries.size>0||this.shards.length>0;}
+ selectQuality(){
+  const q=POLAR_QUALITY[this.world.reduced?'still':this.world.quality]??POLAR_QUALITY.full;
+  if(this.quality!==q){
+   releaseStage(this.particleRoot);
+   this.particleRoot=group(this.world.scene);this.particles=new PolarParticles(this.particleRoot,q);this.quality=q;
   }
-  if(event.type==='yetiStage'){
-   const count=event.star===5?24:12;this.particles.emit(event.index>=2?'bone':'rock',point,event.at,count,{force:1.2,lift:1.5,spread:2,life:1.1});
-   if(event.index>=3)this.particles.emit('aurora',V(event.x,1.8,laneZ(event.lane)),event.at,18,{force:.1,lift:.4,spread:2.8,life:1.4,size:1.8});return;
+  return q;
+ }
+ capture(event){
+  if(event.type!=='yetiVerdict')return;
+  captureStageFragments(this.world,{...event,victims:event.targets??[]},this.shards,this.bursts,{
+   base:0x6199b9,light:0xe8ffff,color:0x97f5ff,accent:0xe0f9b4,crystal:true,immediateShatter:true,reduced:this.world.reduced,burstScale:1.30});
+ }
+ event(e){
+  if(!e.type?.startsWith('yeti'))return;
+  const cast=this.entries.get(e.castId)?.cast;
+  const x=cast&&e.star>=4?cast.stageX:e.x,z=laneZ(e.lane),focus=V(x,.17,z);
+  const pool=this.particles,n=(base)=>Math.max(4,Math.round(base*this.quality.ribbon/POLAR_QUALITY.full.ribbon));
+  const spray=(kind,origin,count,extra={})=>pool.emit(kind,e.at,origin,{n:n(count),...extra});
+  if(e.type==='yetiStart'){
+   spray('snow',focus,e.star>=4?39:16,{force:1.5,lift:1.8});spray('fur',focus,27,{size:.12});
+   spray('rage',V(e.x,.65,z),e.star>=4?35:15,{force:.80,life:.58});
+   this.world.effects.yetiTone(e.star>=4?'start':'hit');return;
   }
-  if(event.type==='yetiImpact'){
-   this.particles.emit('ice',point,event.at,22,{force:1.3,lift:1.2,spread:1.1});this.particles.emit('snow',point,event.at,28,{force:1,lift:1.4,size:1.2});
-   this.particles.emit('claw',point,event.at,event.star>=4?9:4,{direction:event.direction,force:1.8,lift:.6,spread:1.4,life:.35,size:.9});
-   this.world.effects.yetiTone(event.star>=4?'roar':'hit');this.world.effects.shake=Math.max(this.world.effects.shake,event.star>=4?.09:.03);return;
+  if(e.type==='yetiStage'){
+   const dramatic=e.star>=4;
+   spray('ice',focus,dramatic?38:15,{force:2.2,lift:2.8,life:.92,size:.14});
+   spray('flame',V(x,.39,z),dramatic?23:8,{force:2.0,lift:2.25,life:.65,dir:e.direction});
+   if(dramatic){
+    spray('earth',focus,17,{force:1.8,lift:3.8,size:.16,life:1.04});
+    spray('space',focus,19,{force:1.83,lift:2.1,size:.097,life:1.1});
+    this.world.effects.yetiTone(e.index===1?'roar':'crack');
+   }
+   return;
   }
-  if(event.type==='yetiVerdict'){
-   for(const mark of event.targets??[]){const target=V(mark.x,.38,laneZ(mark.lane));this.particles.emit('ice',target,event.at,34,{force:1.5,lift:2,spread:1.2,size:1.1});this.particles.emit('snow',target,event.at,32,{force:1,lift:1.9,spread:1.3,size:1.3});this.particles.emit('aurora',target,event.at,6,{force:.05,lift:.1,spread:1.2,life:1.1,size:1.8});}
-   this.particles.emit('shard',point,event.at,event.star===5?120:32,{force:2,lift:2,spread:2.8,life:1.3,size:1.2});this.world.effects.yetiTone('roar');this.world.effects.shake=Math.max(this.world.effects.shake,.18);return;
+  if(e.type==='yetiImpact'){
+   const pose=cast?polarPose(cast,e.age):null;
+   const origin=pose?V(pose.x,.17+pose.lift*.43,pose.z):focus;
+   const heavy=['slam','fracture','grasp','cross','axe','blade'].includes(e.cue);
+   spray('ice',origin,heavy?36:17,{force:heavy?2.3:1.65,lift:heavy?4.0:2.7,life:.84,dir:e.direction});
+   spray('snow',origin,heavy?32:16,{force:2.1,lift:3.3,size:.15});
+   spray(heavy?'earth':'fur',origin,heavy?19:13,{force:2.4,lift:3.1,life:.82,size:.13});
+   spray(e.cue==='breath'?'flame':'wind',origin,heavy?12:7,{force:1.7,lift:1.82,life:.45,dir:e.direction,size:.12});
+   if(e.cue==='slam')this.bursts.spawn({...e,x:origin.x},{color:CYAN,count:n(21),radius:1.23+e.star*.24,life:.68,rings:true,blades:true});
+   for(const target of e.targets){this.jolts.set(target.id,e.at);spray('ice',V(target.x,.48,laneZ(target.lane)),5,{life:.43,force:1.4,lift:2.1});}
+   this.world.effects.yetiTone(heavy?'crack':'hit');
+   this.world.effects.shake=Math.max(this.world.effects.shake,this.world.reduced?.012:e.cue==='slam'&&e.star>=4?.092:.036);
+   return;
   }
-  if(event.type==='yetiJolt')for(const mark of event.targets??[])this.jolts.set(mark.id,event.at);
+  if(e.type==='yetiVerdict'){
+   const impact=V(x,.21,z);
+   spray('ice',impact,72,{force:6.0,lift:6.0,life:1.27,size:.20});spray('earth',impact,36,{force:5.0,lift:6.2,life:1.20,size:.26});
+   spray('rage',impact,44,{force:4.5,lift:4.9,life:.8,size:.10});spray('space',impact,44,{force:4.5,lift:5.3,life:1.13,size:.14});
+   for(const target of e.targets){
+    const point=V(target.x,.31,laneZ(target.lane));
+    spray('ice',point,11,{force:1.87,lift:4.6,life:.79});spray('snow',point,7,{force:2.0,lift:3.5,life:.78});
+   }
+   this.world.effects.yetiTone('roar');this.world.effects.yetiTone('crack');
+   this.world.effects.shake=Math.max(this.world.effects.shake,this.world.reduced?.01:.165);
+  }
  }
  update(b,events){
-  for(const [sprite,[position,quaternion]] of this.posed){sprite.position.copy(position);sprite.quaternion.copy(quaternion);}
-  this.posed.clear();for(const event of events)this.event(event);
-  const live=new Set();
-  for(const unit of b.units){
-   if(unit.type!==YETI||unit.hp<=0||!unit.yetiCast)continue;
-   const cast=unit.yetiCast;live.add(cast.id);const entry=this.entries.get(cast.id)??this.create(cast);
-   entry.stage.update(b.time-cast.start,this.world.reduced?0:this.world.quality==='full'?2:1);
+  this.restore();
+  const q=this.selectQuality(),active=new Set();
+  for(const u of b.units){
+   const c=u.yetiCast;if(u.type!==YETI||u.hp<=0||!c)continue;
+   active.add(c.id);
+   let stage=this.entries.get(c.id);
+   if(stage&&stage.q!==q){stage.dispose();stage=null;}
+   if(!stage){stage=new PolarStage(this.world,c,q);this.entries.set(c.id,stage);}
+   stage.update(b,b.time-c.start);
   }
-  for(const [id,entry] of this.entries)if(!live.has(id)){entry.stage.dispose();this.entries.delete(id);}
-  for(const [id,at] of this.jolts){
-   const actor=this.world.actors.entries.get(id),age=b.time-at;if(!actor||age>.24){this.jolts.delete(id);continue;}
-   const strength=(1-age/.24)*Math.sin(age*48);this.posed.set(actor.sprite,[actor.sprite.position.clone(),actor.sprite.quaternion.clone()]);
-   actor.sprite.position.x+=strength*.07;actor.sprite.rotateZ(strength*.12);
+  for(const [id,stage] of this.entries)if(!active.has(id)){stage.dispose();this.entries.delete(id);}
+  for(const event of events)this.event(event);
+  for(const u of b.units){
+   const actor=this.world.actors.entries.get(u.id),at=this.jolts.get(u.id),age=b.time-at;
+   const stage=u.finaleLock&&this.entries.get(u.finaleLock.rite);
+   if(!actor?.sprite.visible||(!stage&&!(age<.25)))continue;
+   const t=stage?b.time-stage.cast.start:0;
+   const drag=stage?crest(t,1.8,2.51,3.02)*.09+crest(t,6.55,7.28,7.40)*.12:0;
+   const recoil=age<.25?Math.sin(age*31)*Math.max(0,1-age/.25)*.13:0;
+   this.posed.set(actor.sprite,[actor.sprite.position.clone(),actor.sprite.quaternion.clone()]);
+   const strength=this.world.reduced?.39:1;
+   actor.sprite.position.y+=drag*strength*.65;
+   actor.sprite.rotateZ((drag*Math.sin(u.id+t*13)+recoil)*strength);
   }
-  this.particles.update(b.time);
+  for(const [id,at] of this.jolts)if(b.time-at>.26)this.jolts.delete(id);
+  this.particles.update(b.time);this.bursts.update(b.time);this.shards=updateStageFragments(this.shards,b.time);
  }
- create(cast){const stage=new Stage(this.world,this.models,cast,this.world.quality==='full'?2:this.world.quality==='light'?1:0);const entry={stage};this.entries.set(cast.id,entry);return entry;}
+ restore(){
+  for(const [sprite,[position,quaternion]] of this.posed){sprite.position.copy(position);sprite.quaternion.copy(quaternion);}
+  this.posed.clear();
+  for(const stage of this.entries.values())stage.restore();
+ }
  clear(){
-  for(const [sprite,[position,quaternion]] of this.posed){sprite.position.copy(position);sprite.quaternion.copy(quaternion);}
-  this.posed.clear();for(const entry of this.entries.values())entry.stage.dispose();this.entries.clear();this.jolts.clear();this.particles.clear();
+  this.restore();
+  for(const stage of this.entries.values())stage.dispose();
+  for(const {root} of this.shards)releaseStage(root);
+  this.entries.clear();this.jolts.clear();this.shards=[];this.bursts.clear();
+  releaseStage(this.particleRoot);this.particleRoot=group(this.world.scene);this.quality=null;this.particles=null;
  }
- dispose(){this.clear();this.particles.dispose();for(const geometry of Object.values(this.models))if(geometry?.dispose)geometry.dispose();}
+ dispose(){this.clear();this.particleRoot.removeFromParent();this.bursts.dispose();}
 }

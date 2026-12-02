@@ -5,6 +5,8 @@ import {anchorFinale,judgmentTargets,lockFinale,releaseFinale} from './finale-lo
 
 export const BUNGEE='classic-bungee-zombie';
 export const BUNGEE_VERDICT=6.8;
+export const BUNGEE_RELEASE=5.8;
+export const BUNGEE_HOLD=BUNGEE_RELEASE-.3;
 const EPS=1e-8;
 export const BUNGEE_STARS=[
  {name:'垂直劫掠',duration:1.2,cooldown:5,rows:0,reach:1,bind:1,hits:[[.72,2]],hooks:1,
@@ -84,7 +86,6 @@ export function checkBungeeCast(b,u){
  while(s.phases[c.stage+1]?.[0]<=age+EPS)emit(b,'bungeeStage',c,{index:++c.stage});
  if(c.rite&&!c.executed){
   anchorFinale(b,c.rite);
-  while([2.5,3.1,3.7,4.35,5.02,5.62,6.16,6.5].includes(c.joltAt??-1)===false&&false)break;
   if(age+EPS>=BUNGEE_VERDICT){
    c.executed=true;emit(b,'bungeeVerdict',c,{targets:c.rite.targets});
    releaseFinale(b,c.rite,{feedback:'bungeeVerdict'});
@@ -107,6 +108,6 @@ export function tickBungee(b,u){
 export function configureBungeeTargets(b,u){
  setCell(u,4,5);u.direction=-1;u.bungeeReadyAt=0;
  const s=BUNGEE_STARS[u.star-1];b.lab.respawnAt=b.lab.resetAt=b.time+s.duration+s.cooldown+.35;
- const spots=[[[4,3]],[[3,3],[4,3],[5,3]],[[3,2],[3,4],[4,2],[4,4],[5,2],[5,4]],[[2,1],[2,3],[3,2],[4,1],[4,3],[5,2],[6,1],[6,3]],[[0,1],[1,4],[2,2],[3,5],[4,1],[4,4],[5,2],[6,5],[7,3],[8,1]]][u.star-1];
+ const spots=[[[4,4]],[[3,3],[4,3],[5,3]],[[3,2],[3,4],[4,2],[4,4],[5,2],[5,4]],[[2,1],[2,3],[3,2],[4,1],[4,3],[5,2],[6,1],[6,3]],[[0,1],[1,4],[2,2],[3,5],[4,1],[4,4],[5,2],[6,5],[7,3],[8,1]]][u.star-1];
  for(const [i,[lane,col]] of spots.entries()){const t=b.addUnit('plants',['pea','frost','nut','classic-repeater'][i%4],1,lane,col);Object.assign(t,{hp:3600,maxHp:3600,speed:0,damage:0,range:0,abilityId:'bite'});}
 }

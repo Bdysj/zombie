@@ -36,8 +36,10 @@ const settled=u=>Math.abs(u.lane-Math.round(u.lane))<=EPS&&!u.knockFlight&&!u.al
 const sameCell=(a,b)=>a.lane===b.lane&&cellOf(a)===cellOf(b)&&settled(a)&&settled(b);
 
 export function pumpkinCompanion(b,u){
- if(u.team!=='plants'||!u.kind||!settled(u))return null;
- return b.units.find(t=>t.kind&&t.hp>0&&t.rebirthLeft<=0&&sharesPumpkinCell(u,t)&&sameCell(u,t))??null;
+ const slot=plantSlot(u);
+ if(u.team!=='plants'||(slot!=='main'&&slot!=='armor')||!settled(u))return null;
+ const companion=slot==='main'?'armor':'main';
+ return b.units.find(t=>plantSlot(t)===companion&&t.team===u.team&&t.hp>0&&t.rebirthLeft<=0&&sameCell(u,t))??null;
 }
 
 export function pumpkinPhase(c,age){
@@ -242,3 +244,4 @@ export function configurePumpkinTargets(b,u){
   }
  }
 }
+import {plantSlot} from './plant-layers.js';

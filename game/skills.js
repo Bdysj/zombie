@@ -24,7 +24,7 @@ export function skillStep(b,p,dt){
  if(p.kind==='pea'){
   while(s.tick<20&&s.tick*.1<=s.age+1e-8){const spin=s.tick*.19;
    for(let i=0;i<24;i++){const angle=i/24*Math.PI*2+spin;b.projectiles.push({id:b.nextId++,source:p.id,kind:'pea',star:5,mode:'radial',lane:p.lane,x:p.x,z:laneZ(p.lane),vx:Math.cos(angle)*12,vz:Math.sin(angle)*12,t:0,duration:2,damage:p.damage*.14,hitIds:[]});}
-   s.tick++;b.emit('radialPulse',{id:p.id,x:p.x,lane:p.lane,tick:s.tick});
+   s.tick++;b.emit('radialPulse',{id:p.id,x:p.x,lane:p.lane,tick:s.tick,released:true});
   }
  }else if(p.kind==='frost'){
   while(s.tick<30&&s.tick*.1<=s.age+1e-8){
@@ -39,6 +39,6 @@ export function skillStep(b,p,dt){
   const free=s.cells.filter(c=>!b.plants.some(q=>q.id!==p.id&&q.lane===c.lane&&q.col===c.col));
   if(free.length){const dest=free[Math.floor(b.rng()*free.length)];Object.assign(p,dest,{x:cellX(dest.col)});}b.emit('meteorImpact',{id:p.id,x:s.x,lane:s.lane,cells:s.cells});
  }
- if(s.age>=s.duration-1e-8){p.skill=null;p.cooldown=p.kind==='pea'?1:p.kind==='frost'?4:3;b.emit('skillEnd',{id:p.id,kind:p.kind});}
+ if(s.age>=s.duration-1e-8){p.skill=null;p.cooldown=p.kind==='pea'?1:p.kind==='frost'?4:3;b.emit('skillEnd',{id:p.id,kind:p.kind,x:p.x,lane:p.lane});}
  return true;
 }

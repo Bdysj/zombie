@@ -10,14 +10,113 @@ test('10-minute unreachable positions compare actual HP, excluding shields; exac
 test('AI upgrades and places cards without spending human coins',()=>{const b=new Duel({team:'zombies',starter:false});b.start();run(b,3);assert.ok(b.plants.length>0);assert.deepEqual(b.levels,{plants:1,zombies:0});assert.equal(b.economy.zombies,42);});
 test('star 3 firework applies real DOT after impact and same-source reapplication refreshes without stacking',()=>{const b=lab('bloom',3);run(b,1.25);const z=b.zombies.find(z=>z.lane===4);assert.equal(z.poisons.length,1);const hp=z.hp;run(b,.5);assert.ok(z.hp<hp);assert.equal(z.poisons.length,1);b.poison(z,b.plants[0].id,20);assert.equal(z.poisons.length,1);});
 test('star 3 launches the migrated sky firework and poisons all 63 cells and newly placed enemies',()=>{const b=lab('bloom',3);run(b,.5);assert.equal(b.projectiles[0].mode,'firework');assert.equal(b.zones.length,0);run(b,.75);assert.equal(b.zones[0].cells.length,63);assert.equal(b.zones[0].global,true);assert.ok(b.zombies.every(z=>z.poisons.length===1));const z=b.addUnit('zombies','shield',1,0,0);b.step(.02);assert.equal(z.poisons.length,1);const hp=z.hp;run(b,.5);assert.ok(z.hp<hp);});
-test('pea enchantment on a zombie fires real enemy-filtered bullets without changing its body or stats',()=>{const b=lab('pea',5,'normal'),u=b.zombies.find(u=>u.invulnerable),hp=u.hp,kind=u.type;run(b,.6);assert.equal(u.type,kind);assert.equal(u.abilityId,'pea');assert.ok(b.projectiles.some(p=>p.source===u.id&&p.team==='zombies'));assert.ok(b.plants.some(p=>p.hp<3000));assert.equal(u.hp,hp);});
+test('pea enchantment on a zombie uses its own faction and preserves the host body',()=>{
+ const b=lab('pea',5,'normal'),u=b.demoHost,hp=u.hp,kind=u.type,targets=b.plants.map(p=>p.id);
+ for(let i=0;i<348;i++)b.step(1/60);
+ assert.equal(u.type,kind);
+ assert.equal(u.abilityId,'pea');
+ assert.equal(u.hp,hp);
+ const verdict=b.events.find(e=>e.type==='plantOffenseVerdict');
+ assert.deepEqual(verdict.victims.map(p=>p.id),targets);
+ assert.equal(b.plants.length,0);
+});
 test('frost wave seals enemy columns in the direction of either faction',()=>{for(const host of ['native','normal']){const b=lab('frost',5,host),u=b.demoHost;run(b,1.99);assert.equal(u.skill.phase,'charge');assert.equal(b.frostFields.length,0);run(b,.15);assert.equal(u.skill.phase,'exhale');assert.equal(b.frostFields.length,0);run(b,.35);const wave=b.frostFields[0],first=u.direction>0?0:6;assert.equal(wave.cells.length,63);assert.equal(wave.cells[0].col,first);assert.equal(b.enemies(u).filter(z=>z.frostPrison).every(z=>z.col===first),true);run(b,1.2);assert.ok(b.enemies(u).every(z=>z.frostPrison));assert.equal(u.frostPrison,undefined);}});
 test('all registered skills run on a zombie host, preserving body identity and team',()=>{for(const kind of ['pea','frost','bloom','nut','woodland-mushroom','umber-mushroom','snapping-vine','classic-doom-shroom']){const b=lab(kind,5,'normal'),u=b.demoHost;run(b,2);assert.equal(b.demoHost,u);assert.equal(u.team,'zombies');assert.equal(u.type,'normal');assert.equal(u.abilityId,kind);assert.ok(b.events.some(e=>['fire','skillStart'].includes(e.type)),kind);}});
 test('enchantment action validates ownership and charges once; does not change native class',()=>{const b=new Duel({ai:false}),u=b.zombies[0];assert.equal(b.enchant('plants',u.id,'pea').ok,false);assert.equal(b.enchant('zombies',u.id,'pea').ok,true);assert.equal(u.type,'normal');assert.equal(u.nativeAbility,'bite');assert.equal(b.economy.zombies,27);});
-test('rooms assign opposite seats, require two ready players and never accept a third',()=>{const rooms=new Rooms(),a=rooms.create('zombies'),c=rooms.join(a.code);assert.equal(c.team,'plants');assert.throws(()=>rooms.join(a.code));rooms.action(a.code,a.token,{type:'ready'});assert.equal(rooms.rooms.get(a.code).battle.phase,'prep');rooms.action(a.code,c.token,{type:'ready'});assert.equal(rooms.rooms.get(a.code).battle.phase,'combat');});
-test('rooms reject forged unit ownership and show each seat only its own face-up cards',()=>{const rooms=new Rooms(),a=rooms.create('plants'),c=rooms.join(a.code),r=rooms.rooms.get(a.code);assert.throws(()=>rooms.member(a.code,'bad'));const result=rooms.action(a.code,a.token,{type:'move',id:r.battle.zombies[0].id,lane:0,col:0});assert.equal(result.result.ok,false);assert.equal(result.state.shops.plants[0].unit,'pea');assert.equal(result.state.shops.zombies,undefined);assert.equal(c.state.shops.zombies[0].unit,'normal');assert.equal(c.state.shops.plants,undefined);});
-test('room simulation is authoritative, events are replayable for both clients and revisions increase',()=>{const rooms=new Rooms(),a=rooms.create('plants'),c=rooms.join(a.code);rooms.action(a.code,a.token,{type:'ready'});rooms.action(a.code,c.token,{type:'ready'});const r=rooms.rooms.get(a.code),v=r.revision;for(let i=0;i<30;i++)rooms.tick(1/30);assert.ok(r.battle.time>.99);assert.ok(r.revision>v);const s=rooms.state(r,'plants'),t=rooms.state(r,'zombies');assert.equal(s.time,t.time);assert.deepEqual(s.events,t.events);assert.equal(rooms.state(r,'plants',s.seq).events.length,0);});
+test('rooms wait for two players, then only the host can draw opposite sides exactly once',()=>{
+ for(const draw of [0,1]){
+  let drawings=0;
+  const rooms=new Rooms(()=>{drawings++;return draw;}),a=rooms.create();
+  assert.equal(a.state.playerTeam,null);
+  assert.equal(a.state.room.host,true);
+  assert.deepEqual(a.state.shops,{});
+  assert.equal(rooms.action(a.code,a.token,{type:'start'}).result.ok,false);
+  assert.equal(rooms.action(a.code,a.token,{type:'place',index:0,lane:4,col:3}).result.ok,false);
+  const c=rooms.join(a.code),r=rooms.rooms.get(a.code);
+  assert.equal(c.state.playerTeam,null);
+  assert.equal(c.state.room.host,false);
+  assert.throws(()=>rooms.join(a.code));
+  assert.equal(rooms.action(a.code,c.token,{type:'start'}).result.ok,false);
+  assert.equal(drawings,0);
+  const started=rooms.action(a.code,a.token,{type:'start'});
+  assert.equal(started.result.ok,true);
+  assert.equal(started.state.phase,'combat');
+  assert.equal(started.state.playerTeam,draw?'zombies':'plants');
+  assert.notEqual(rooms.state(r,'guest').playerTeam,started.state.playerTeam);
+  assert.equal(rooms.action(a.code,a.token,{type:'start'}).result.ok,false);
+  assert.equal(drawings,1);
+  assert.equal(started.state.units.length,0);
+ }
+});
+
+test('room actions enforce ownership, private shops, and use every column for both teams',()=>{
+ const rooms=new Rooms(()=>0),a=rooms.create(),c=rooms.join(a.code),r=rooms.rooms.get(a.code);
+ assert.throws(()=>rooms.member(a.code,'bad'));
+ rooms.action(a.code,a.token,{type:'start'});
+ const place=(p,lane,col)=>rooms.action(a.code,p.token,{type:'place',index:0,lane,col});
+ const placed=place(a,4,6),other=place(c,4,0);
+ assert.equal(placed.result.ok,true);
+ assert.equal(other.result.ok,true);
+ assert.equal(placed.state.fullBoard,true);
+ assert.equal(placed.state.shops.zombies,undefined);
+ assert.equal(other.state.shops.plants,undefined);
+ assert.equal(other.state.units.find(u=>u.id===placed.result.id).col,6);
+ const coins=r.battle.economy.zombies;
+ assert.match(place(c,4,6).result.message,/敌方/);
+ assert.equal(place(c,1,7).result.ok,false);
+ assert.equal(r.battle.economy.zombies,coins);
+ assert.equal(rooms.action(a.code,c.token,{type:'move',id:placed.result.id,lane:4,col:3}).result.ok,false);
+ assert.equal(rooms.action(a.code,a.token,{type:'move',id:placed.result.id,lane:4,col:3}).result.ok,true);
+ const first=r.battle.units.find(u=>u.id===placed.result.id),second=r.battle.units.find(u=>u.id===other.result.id);
+ run(r.battle,1);
+ assert.equal(first.direction,-1);
+ assert.equal(second.direction,1);
+ assert.ok(r.battle.events.some(e=>e.type==='fire'&&e.source===first.id&&e.direction===-1));
+});
+
+test('rooms run a shared clock after start and an explicit leave closes or forfeits the room',()=>{
+ const rooms=new Rooms(()=>1),a=rooms.create(),firstGuest=rooms.join(a.code);
+ rooms.tick(1);
+ assert.equal(rooms.rooms.get(a.code).battle,null);
+ rooms.leave(a.code,firstGuest.token);
+ const c=rooms.join(a.code),r=rooms.rooms.get(a.code);
+ rooms.action(a.code,a.token,{type:'start'});
+ const revision=r.revision;
+ for(let i=0;i<31;i++)rooms.tick(1/30);
+ const s=rooms.state(r,'host'),t=rooms.state(r,'guest');
+ assert.equal(s.time,t.time);
+ assert.deepEqual(s.economy,{plants:34,zombies:34});
+ assert.deepEqual(s.events,t.events);
+ assert.ok(s.revision>revision);
+ assert.equal(rooms.state(r,'host',s.seq).events.length,0);
+ rooms.leave(a.code,a.token);
+ const final=rooms.state(r,'guest',t.seq);
+ assert.equal(final.phase,'finished');
+ assert.equal(final.winner,'plants');
+ assert.equal(final.events.filter(e=>e.type==='matchEnd').length,1);
+ rooms.leave(a.code,c.token);
+ assert.equal(rooms.rooms.has(a.code),false);
+});
 
 test('malformed card slots and inherited skill keys are rejected without altering money',()=>{const b=new Duel({ai:false});for(const index of ['__proto__','constructor',-1,4,.5,null])assert.equal(b.place('plants',index,0,0).ok,false);assert.equal(b.enchant('plants',b.plants[0].id,'__proto__').ok,false);assert.equal(b.economy.plants,30);});
 
-test('remote snapshots do not replay history or double-deliver effects and cannot roll back revisions',async()=>{const {Remote}=await import('../remote.js');let delivered=null,view=null;const r=new Remote((b,e)=>{view=b;delivered=e;},()=>{});const b=new Duel({ai:false});b.time=10;r.accept({...b.snapshot('plants'),revision:5,seq:12,events:[{type:'hit',at:1},{type:'hit',at:9.8}]});assert.equal(delivered.length,1);assert.equal(view.drain().length,0);assert.equal(r.seq,12);r.accept({...b.snapshot('plants'),revision:4,seq:1,events:[]});assert.equal(r.seq,12);assert.equal(delivered.length,1);});
+test('remote snapshots do not replay history or double-deliver effects and cannot roll back revisions',async()=>{
+ const {Remote}=await import('../remote.js');
+ const updates=[];
+ const r=new Remote((b,e)=>updates.push([b,e]),()=>{});
+ const b=new Duel({ai:false,fullBoard:true});b.time=10;
+ const first={...b.snapshot('plants'),revision:5,seq:12,events:[{type:'hit',at:1,seq:11},{type:'hit',at:9.8,seq:12}]};
+ r.accept(first);
+ assert.deepEqual(updates.at(-1)[1].map(event=>event.seq),[12]);
+ assert.equal(r.team,'plants');
+ assert.equal(updates.at(-1)[0].drain().length,0);
+ r.accept(first);
+ assert.deepEqual(updates.at(-1)[1],[]);
+ assert.equal(updates.at(-1)[0].fullBoard,true);
+ r.accept({...b.snapshot('zombies'),revision:4,seq:13});
+ assert.equal(r.seq,12);
+ assert.equal(r.team,'plants');
+ r.closed=true;
+ r.accept({...first,revision:6,seq:14});
+ assert.equal(updates.length,2);
+});

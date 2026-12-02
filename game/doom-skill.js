@@ -5,7 +5,8 @@ import {skillStrike} from './plant-skill-projectiles.js';
 
 const EPS=1e-8,TAU=2*Math.PI;
 const CRATER_TIME=3,DEEP_CRATER_TIME=5,POISON_PER_SECOND=7;
-const IGNITION_TIME=.32,BLAST_PEAK=.46;
+const NUKE_CHARGE=3,IGNITION_TIME=.32,BLAST_PEAK=.46;
+const nukeBeats=[.69,1.39,2.06,2.61];
 
 export const DOOM_SKILL_BASE=80;
 export const DOOM_STARS=[
@@ -22,6 +23,15 @@ export const DOOM_STARS=[
     fault:2,faultHit:1,faultReach:2.05,faults:12,islands:6,crystals:44,
     cataclysm:8,stun:3,corrosion:.60,burn:{duration:5,power:1,apply:'cataclysm',budget:'cataclysm'},
     pulses:[.16,.38,.63],scale:5.65,particles:360}
+];
+
+const [blast,fission,magma,cataclysm]=DOOM_STARS;
+const doomStages=[
+  blast.pulses.map(at=>['pulse',at]),
+  [['launch',fission.launch]],
+  [['gather',magma.collapse]],
+  [...cataclysm.pulses.map(at=>['pulse',at]),['materialize',cataclysm.materialize],
+    ['rain',cataclysm.rain],['collapse',cataclysm.collapse],['embers',cataclysm.embers]]
 ];
 
 export function doomSkillInfo(star){
@@ -145,6 +155,10 @@ function wipeBoard(b,nuke){
   nuke.until=b.doomCraters[0].until;
 }
 
+function emitStage(b,cast,cue,index=0){
+  b.emit('doomStage',{id:cast.source??cast.id,castId:cast.id,star:cast.star,x:cast.x,lane:cast.lane,cue,index});
+}
+
 function tickDoomFive(b,u){
   const skill=u.skill;
   if(skill){
@@ -153,14 +167,20 @@ function tickDoomFive(b,u){
       if(due(b.time,skill.until)&&!b.doomNuke)startBlast(b,u);
       return;
     }
-    if(due(b.time,skill.until))u.skill={...skill,phase:'ignite',start:b.time,until:b.time+IGNITION_TIME};
+    if(due(b.time,skill.until)){
+      u.skill={...skill,phase:'ignite',start:b.time,until:b.time+IGNITION_TIME};
+      emitStage(b,u,'ignition');
+    }else{
+      while(nukeBeats[skill.beat]!==undefined&&due(b.time-skill.start,nukeBeats[skill.beat]))
+        emitStage(b,u,'pulse',skill.beat++);
+    }
     return;
   }
   const attack=b.attackContext(u),cells=doomRegion(u);
   if(!b.targets(attack).some(target=>cells.some(cell=>coversCell(target,cell))))return;
   b.beginAbility(u);
-  u.skill={kind:DOOM_SHROOM,phase:'charge',start:b.time,until:b.time+3,attack,direction:u.direction};
-  b.emit('skillStart',{id:u.id,kind:DOOM_SHROOM,x:u.x,lane:u.lane,star:5,duration:3});
+  u.skill={kind:DOOM_SHROOM,phase:'charge',start:b.time,until:b.time+NUKE_CHARGE,attack,direction:u.direction,beat:0};
+  b.emit('skillStart',{id:u.id,kind:DOOM_SHROOM,x:u.x,lane:u.lane,star:5,duration:NUKE_CHARGE});
 }
 
 export function tickDoom(b,u){
@@ -171,7 +191,7 @@ export function tickDoom(b,u){
   if(!b.targets(attack).some(target=>inRange(cast,target)))return;
   b.beginAbility(u);
   Object.assign(cast,{id:b.nextId++,phase:'charge',power:b.balance.attackValue(DOOM_SKILL_BASE),
-    start:b.time,until:b.time+s.consume,end:b.time+s.duration+s.afterglow,consumed:false,cursor:0,paid:{}});
+    start:b.time,until:b.time+s.consume,end:b.time+s.duration+s.afterglow,consumed:false,cursor:0,stage:0,paid:{}});
   cast.timeline=timeline(cast,s);
   u.doomSpent=true;
   u.skill=cast;
@@ -222,11 +242,19 @@ export function syncDoomCraters(b){
 
 export function stepDoom(b){
   if(b.doomNuke&&!b.doomNuke.wiped&&due(b.time,b.doomNuke.wipeAt))wipeBoard(b,b.doomNuke);
-  if(b.doomNuke&&due(b.time,b.doomNuke.until))b.doomNuke=null;
+  if(b.doomNuke&&due(b.time,b.doomNuke.until)){
+    const nuke=b.doomNuke;
+    emitStage(b,{...nuke,star:5},'restore');
+    b.doomNuke=null;
+  }
   b.doomCasts=b.doomCasts.filter(cast=>{
     const u=b.units.find(unit=>unit.id===cast.source);
     if(!cast.consumed&&(!u||u.hp<=0||u.skill!==cast||u.team!==cast.team))return false;
-    const s=DOOM_STARS[cast.star-1],age=b.time-cast.start;
+    const s=DOOM_STARS[cast.star-1],age=b.time-cast.start,stages=doomStages[cast.star-1];
+    while(stages[cast.stage]&&due(age,stages[cast.stage][1])){
+      const index=cast.stage++;
+      emitStage(b,cast,stages[index][0],index);
+    }
     while(cast.cursor<cast.timeline.length&&due(age,cast.timeline[cast.cursor].at)){
       const mark=cast.timeline[cast.cursor++];
       if(!cast.consumed&&due(mark.at,s.consume)){

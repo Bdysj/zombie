@@ -40,6 +40,12 @@ const dist=(p,t)=>Math.hypot(xDistance(t,p.x)/RULES.cell,laneDistance(t,p.lane))
 const across=(p,t)=>laneDistance(t,p.lane)<=1.08;
 const boundLane=lane=>Math.max(0,Math.min(RULES.lanes-1,lane));
 
+export const amberPlateSpeed=index=>1.13+(.5+.5*Math.sin(index*83.519+10.4))*.32;
+const amberFinale=FORTRESS_STARS[AMBER_NUT][4];
+const amberLandings=Array.from({length:amberFinale.plates},(_,plate)=>({
+  plate,age:amberFinale.fall+(amberFinale.verdict-amberFinale.fall)/amberPlateSpeed(plate)
+})).sort((a,b)=>a.age-b.age).filter((_,index,plates)=>index===0||index===Math.floor((plates.length-1)/2)||index===plates.length-1);
+
 export function fortressPhase(kind,age){
   const s=FORTRESS_STARS[kind][4];
   const amber=kind===AMBER_NUT;
@@ -132,7 +138,12 @@ function prepareLink(b,u,cast,s){
 }
 
 export function recordFortressBlock(b,t,barrier,source,team,amount){
-  if(barrier.feedback!=='amberLink'||team===t.team)return;
+  if(team===t.team)return;
+  if(barrier.feedback==='amberWard'||barrier.feedback==='amberLife'){
+    b.emit('fortressBlock',{id:t.id,owner:barrier.source,x:t.x,lane:t.lane,amount,kind:AMBER_NUT});
+    return;
+  }
+  if(barrier.feedback!=='amberLink')return;
   const field=b.plantFields.find(node=>node.type==='amberLink'&&node.id===barrier.source);
   if(!field)return;
   const s=FORTRESS_STARS[AMBER_NUT][2],attacker=b.units.find(u=>u.id===source&&u.team!==t.team&&u.hp>0);
@@ -178,7 +189,7 @@ export function stepFortressFields(b){
 function startFinale(b,u,cast,s,targets){
   const rite={id:b.nextId++,kind:cast.kind,source:u.id,team:u.team,x:u.x,lane:u.lane,direction:u.direction,
     start:b.time,end:cast.end,verdict:b.time+s.verdict,stage:0,minimumHealth:true,
-    lockStatus:s.mark,allowsAttack:cast.kind===AMBER_NUT};
+    lockStatus:s.mark,allowsAttack:cast.kind===AMBER_NUT,landed:0};
   cast.rite=rite.id;
   b.fortressRites.push(rite);
   lockFinale(b,rite,targets,s.verdict);
@@ -207,18 +218,29 @@ export function fortressTargetPose(rite,mark,age){
 
 export function stepFortressRites(b){
   for(const rite of b.fortressRites){
-    if(rite.resolved||rite.cancelled)continue;
-    const owner=b.units.find(u=>u.id===rite.source&&u.hp>0),amber=rite.kind===AMBER_NUT;
+    if(rite.cancelled)continue;
+    const amber=rite.kind===AMBER_NUT,s=FORTRESS_STARS[rite.kind][4],age=b.time-rite.start;
+    if(rite.resolved){
+      if(amber&&!rite.recalled&&due(age,s.rest)){
+        rite.recalled=true;
+        b.emit('fortressRecall',{id:rite.id,kind:rite.kind,x:rite.x,lane:rite.lane});
+      }
+      continue;
+    }
+    const owner=b.units.find(u=>u.id===rite.source&&u.hp>0);
     if(!owner||owner.skill?.rite!==rite.id||!b.canAttack(owner)){
       if(owner?.skill?.rite===rite.id)cancelFortress(b,owner);
       else releaseRite(b,rite);
       continue;
     }
-    const s=FORTRESS_STARS[rite.kind][4],age=b.time-rite.start;
     const milestones=[s.rise,s.absorb,s.reverse,s.hold,s.fall];
     while(rite.stage<milestones.length&&due(age,milestones[rite.stage])){
       b.emit('fortressRiteBeat',{id:rite.id,kind:rite.kind,x:BOARD_X,lane:BOARD_ROW,stage:++rite.stage});
       if(!amber&&rite.stage===2)for(const t of b.units)if(t.finaleLock?.rite===rite.id)t.finaleLock.lifted=true;
+    }
+    while(amber&&amberLandings[rite.landed]&&due(age,amberLandings[rite.landed].age)){
+      const index=rite.landed++,landing=amberLandings[index],target=rite.targets[landing.plate%rite.targets.length];
+      b.emit('fortressRiteLand',{id:rite.id,kind:rite.kind,index,x:target?.x??BOARD_X,lane:target?.lane??BOARD_ROW});
     }
     if(!due(b.time,rite.verdict)){anchorFinale(b,rite);continue;}
     rite.resolved=true;
@@ -251,6 +273,14 @@ export function fortressShieldPath(cast,index,s=FORTRESS_STARS[AMBER_NUT][1]){
 }
 
 function flyShields(b,cast,s,age){
+  while(cast.index<s.count&&due(age,s.launch+cast.index*s.spacing)){
+    const index=cast.index++;
+    emit(b,cast,'fortressShieldLaunch',{index});
+  }
+  while(cast.phase<s.count&&due(age,s.launch+cast.phase*s.spacing+s.travel)){
+    const index=cast.phase++;
+    emit(b,cast,'fortressShieldReturn',{index});
+  }
   const reach=s.radius*fortressEase((age-s.launch)/.37);
   for(let i=0;i<s.count;i++){
     const at=s.launch+i*s.spacing;
@@ -306,6 +336,11 @@ function hitBeats(b,cast,times,power,feedback,age,type){
 
 function fourStar(b,u,cast,s,age){
   const amber=cast.kind===AMBER_NUT;
+  if(amber){
+    const milestones=[s.storm,s.close];
+    while(cast.peak<milestones.length&&due(age,milestones[cast.peak]))
+      emit(b,cast,'fortressFormation',{stage:++cast.peak});
+  }
   while(cast.index<s.count&&due(age,s.volley+cast.index*s.spacing)){
     const index=cast.index++,lane=boundLane(cast.lane+[0,-1,1][index%3]);
     const x=cellX((index*3+1)%RULES.cols);

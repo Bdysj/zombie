@@ -68,7 +68,7 @@ export function reflectSteelDomain(b,shot){
   const u=b.units.find(t=>t.hp>0&&t.team!==shot.team&&t.meleeCast?.kind==='shield'&&t.meleeCast.star===5&&!statusOf(t,'timeStop',b.time)&&
     ready(b.time-t.meleeCast.started,s.orbitStart)&&!ready(b.time-t.meleeCast.started,s.compress));
   if(!u)return false;
-  emitMelee(b,u.meleeCast,'reflect',{x:shot.x,lane:shot.lane});
+  emitMelee(b,u.meleeCast,'reflect',{x:shot.x,lane:shot.lane,projectileId:shot.id,projectileZ:shot.z});
   return true;
 }
 

@@ -125,7 +125,7 @@ class MeleeScreen{
         }`,depthTest:false,depthWrite:false,toneMapped:false}));
     this.quad.frustumCulled=false;this.scene.add(this.quad);
   }
-  render(renderer,scene,camera,age,reduced,shell){
+  render(renderer,scene,camera,age,reduced,shell,flashScale){
     if(age===undefined&&!shell)return false;
     const u=this.quad.material.uniforms;
     u.aim.value.set(.50,.48);
@@ -148,6 +148,7 @@ class MeleeScreen{
       u.bend.value=reduced?0:(smooth(age,s.compress,s.hold)*(1-smooth(age,s.impact,s.impact+.16))*.058+
         smooth(age,s.orbitStart,s.orbitStart+.21)*(1-smooth(age,s.compress,s.compress+.18))*.012);
     }
+    u.dim.value*=flashScale;u.gray.value*=flashScale;u.bend.value*=flashScale;
     if(u.dim.value+u.bend.value+u.gray.value<=.001)return false;
     renderer.getDrawingBufferSize(this.size);
     if(this.target.width!==this.size.x||this.target.height!==this.size.y)this.target.setSize(this.size.x,this.size.y);
@@ -300,10 +301,18 @@ export class ZombieMeleeVFX{
             height:.21,life:.27+(i%3)*.03,rotation:i*1.1,delay:i*.019,strength:.72});
         }
         break;
-      case 'reflect':
-        this.surface(x,lane,at,'rift',GOLD,{air:true,y:.88,width:1.20,height:.25,rotation:x*.6,
+      case 'reflect':{
+        const projectile=this.world.actors.shots.get(e.projectileId);
+        const pos=projectile?.root.position;
+        const origin=this.surface(x,lane,at,'rift',GOLD,{air:true,y:pos?.y??.88,width:1.20,height:.25,rotation:x*.6,
           strength:.77,life:.33});
+        origin.position.z=e.projectileZ??origin.position.z;
+        if(pos){
+          origin.position.x+=pos.x-projectile.simX;
+          origin.position.z+=pos.z-projectile.simZ;
+        }
         break;
+      }
       case 'compress':
         wave(GOLD,3.0,{height:2.2,life:.48,strength:.42});
         this.splinters.burst(groundPoint(0,4,1.8),at,{color:GOLD,count:Math.ceil(128*quality),speed:4.1,life:1.80,
@@ -344,9 +353,11 @@ export class ZombieMeleeVFX{
   }
   shatter(mark,time,kind,quality){
     const {x,lane}=mark,[style,color,delay,count]=DEATHS[kind];
-    this.surface(x,lane,time,style,color,{air:true,y:.57,width:.67,height:.63,life:.49,delay:delay*.66,strength:.69});
-    this.flares.set('victim:'+mark.id,{position:groundPoint(x,lane,.54),time:time+delay,color,
-      count:Math.ceil(count*quality),stone:kind==='earth'});
+    const position=groundPoint(x,lane,.54),stone=kind==='earth',total=Math.ceil(count*quality);
+    const first=Math.max(1,Math.ceil(total*.4));
+    this.surface(x,lane,time,style,color,{air:true,y:.57,width:.67,height:.63,life:.49,strength:.69});
+    this.splinters.burst(position,time,{color,count:first,speed:stone?3.35:2.8,life:.49,size:stone?.095:.075,trail:stone});
+    this.flares.set('victim:'+mark.id,{position,time:time+delay,color,count:total-first,stone});
   }
   update(b,reduced){
     const live=new Set(),locked=new Set();
@@ -419,7 +430,7 @@ export class ZombieMeleeVFX{
       }else{
         if(air){mesh.quaternion.copy(this.world.camera.quaternion);mesh.rotateZ(rotation*(this.world.mirrored?-1:1));}
         else mesh.rotation.set(-Math.PI/2,0,rotation);
-        setEnergy(mesh,{width,height,age:clamp(t,0,1),strength:fade*strength});
+        setEnergy(mesh,{width,height,age:clamp(t,0,1),strength:fade*strength*this.world.flashScale});
       }
       return true;
     });

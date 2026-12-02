@@ -158,6 +158,7 @@ test('a giant takes ranged hits through the outer lanes of its footprint', () =>
   const {battle, charger} = fixture(5);
   const shooter = battle.addUnit('plants', 'pea', 1, 3, 0);
   const outside = battle.addUnit('plants', 'pea', 1, 2, 0);
+  shooter.offenseReadyAt=outside.offenseReadyAt=Infinity;
   charger.speed = 0;
   charger.chargeReadyAt = Infinity;
   until(battle, () => charger.hp < charger.maxHp);

@@ -157,7 +157,7 @@ export function amplifyPea(b,shot,fromX,toX){
     u.lane===shot.lane&&b.canAttack(u)&&isAirborne(u,b.time)===Boolean(shot.lifted)&&
     u.x>=Math.min(fromX,toX)&&u.x<=Math.max(fromX,toX));
   if(!torch)return;
-  shot.damage*=1.5;
+  shot.damage*=b.torchPeaMultiplier(torch,shot);
   shot.ignited=true;
   action(b,torch);
   b.emit('classicPeaIgnite',{x:torch.x,lane:torch.lane});

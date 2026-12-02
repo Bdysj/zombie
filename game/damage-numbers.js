@@ -1,6 +1,7 @@
 import {Vector3} from './three.js';
 import {laneZ} from './config.js';
 import {STATUS_TYPES} from './statuses.js';
+import {ROSTER_VERDICT} from './final-roster-cards.js';
 
 const LIFETIME = .88;
 const CRITICAL_LIFETIME = 1.4;
@@ -9,7 +10,8 @@ const RAPID_HITS={diggerPulse:.65,gatlingVolley:.82,dancerBeat:.96,threepeater:.
   splitSweep:.77,splitShot:.67,puffShot:.66,puffRain:.77,puffShared:.77,puffDeath:.63,puffPoison:.77,puffFog:.76,
   snorkelBubble:.72,snorkelJet:1.25,jackLaser:1.45,jackBomb:.56,seaZap:.67,seaPressure:.67,flagBlood:1.12,flagArmy:.91,
   starBlade:.62,starMeteor:.66,starSweep:.70,chompChain:.62,gloomStorm:.68,gloomBomb:.80,gloomFog:.62,gloomWave:.56,gloomPoison:.58,cobImpact:.84,garlicScent:.68,
-  pumpkinSkill:.82,pumpkinReflect:.50,spikeSkill:.82,spikeCounter:.54,'classic-ducky-tubeSkill':.45,'classic-cone-duckySkill':1.18,'classic-bucket-duckySkill':1.18};
+  pumpkinSkill:.82,pumpkinReflect:.50,spikeSkill:.82,spikeCounter:.54,cabbageSkill:.41,cabbagePrelude:.54,supportPrelude:.54,yetiSkill:1.17,
+  'classic-ducky-tubeSkill':.45,'classic-cone-duckySkill':1.18,'classic-bucket-duckySkill':1.18};
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 function formatAmount(amount) {
@@ -47,10 +49,14 @@ export class DamageNumbers {
   }
 
   event(event) {
+    if(['supportAid','economyPlantAid'].includes(event.type)&&event.heal>0){
+      this.add({...event,id:event.target,sourceTeam:'plants',feedback:'soilHeal',damageAmount:event.heal});
+      return;
+    }
     if (!['hit', 'plantHit', 'damageNumber'].includes(event.type)) return;
     if(['seaVerdict','flagVerdict','starVerdict','chompVerdict','gloomVerdict','amberVerdict','mountainVerdict','melonVerdict','glacierVerdict','steelVerdict',
       'undeadVerdict','earthVerdict','danceVerdict','kingVerdict','bloomVerdict','coneVerdict','bucketVerdict','duckVerdict',
-      'damVerdict','shipVerdict','sledVerdict','diggerVerdict','yetiVerdict','balloonVerdict','pogoVerdict','bungeeVerdict','cobVerdict','garlicVerdict','garlicSpent','thornVerdict','bedrockVerdict','pumpkinVerdict','kernelVerdict'].includes(event.feedback))return;
+      'damVerdict','shipVerdict','sledVerdict','diggerVerdict','balloonVerdict','pogoVerdict','bungeeVerdict','cobVerdict','garlicVerdict','garlicSpent','thornVerdict','bedrockVerdict','pumpkinVerdict','kernelVerdict','plantOffenseVerdict','economyPlantVerdict',ROSTER_VERDICT].includes(event.feedback))return;
     if (event.seq !== undefined) {
       if (event.seq <= this.lastSequence) return;
       this.lastSequence = event.seq;
@@ -73,6 +79,10 @@ export class DamageNumbers {
     if (!labels) {
       labels = [];
       this.targets.set(event.id, labels);
+    }
+    if(['cabbageVerdict','planternVerdict','soilVerdict'].includes(event.feedback))for(let i=labels.length-1;i>=0;i--){
+      if(!['cabbagePrelude','supportPrelude'].includes(labels[i].group)||labels[i].source!==event.source)continue;
+      labels[i].element.remove();labels.splice(i,1);
     }
 
     // Combine repeated damage from one source within the display window.
@@ -100,12 +110,14 @@ export class DamageNumbers {
     element.className = 'damage-number';
     element.dataset.kind = kind;
     element.dataset.team = team;
+    if(event.feedback==='yetiVerdict')element.style.color='#dfffff';
     element.toggleAttribute('data-critical', critical);
     if (statusColor) {
       element.dataset.status = event.damageStatus;
       element.style.setProperty('--damage-color', statusColor);
     }
-    element.textContent = formatAmount(amount);
+    element.textContent = event.feedback==='soilHeal'?'+'+formatAmount(amount):formatAmount(amount);
+    if(event.feedback==='soilHeal')element.style.setProperty('--damage-color','#c4ff9a');
     this.layer.append(element);
 
     const actor = this.world.actors.entries.get(event.id);
@@ -115,7 +127,7 @@ export class DamageNumbers {
     while (labels.some(label => label.slot === slot)) slot++;
     labels.push({
       element, x: event.x, z: laneZ(event.lane), height, slot, age: 0,
-      amount, at: event.at, source: event.source, group, vertical:/^(puff|gloom|spike|pumpkin|classic-(?:cone|bucket)-ducky)/.test(event.feedback??''),
+      amount, at: event.at, source: event.source, group, vertical:/^(puff|gloom|spike|pumpkin|yeti|classic-(?:cone|bucket)-ducky)/.test(event.feedback??''),
       life: kind === 'critical' ? CRITICAL_LIFETIME : event.feedback==='threepeater' ? .77 : LIFETIME
     });
   }

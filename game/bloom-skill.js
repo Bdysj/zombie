@@ -6,6 +6,11 @@ import {EFFECTS,statusOf} from './statuses.js';
 
 export const BLOOM='bloom';
 export const FIREWORK=Object.freeze({name:'万象毒烟花',launch:1.2,zone:3,poisonTime:3,poisonRate:.2,cooldown:8});
+export const FIREWORK_SPRAY=Object.freeze({height:4.2,ground:.16,gravity:.6,slow:1.2,fast:2.7});
+export function fireworkSplashDelay(speed=FIREWORK_SPRAY.fast){
+  const {height,ground,gravity}=FIREWORK_SPRAY;
+  return 2*(height-ground)/(speed+Math.sqrt(speed*speed+2*gravity*(height-ground)));
+}
 const migratedLimit=(FIREWORK.zone+FIREWORK.poisonTime)*FIREWORK.poisonRate;
 export const BLOOM_STARS=[
   {name:'剧毒爆弹',duration:1,cooldown:5,reach:3,radius:1,launch:.38,impact:.83,spin:720,
@@ -129,8 +134,27 @@ function finishBomb(b,cast,s,age){
     spend(b,cast,s,t,'Bomb',limit,limit);
 }
 
+function advanceBallistics(b,cast,s,age){
+  if(!cast.launched&&ready(age,s.launch)){
+    cast.launched=true;
+    emit(b,cast,'launch');
+  }
+  if(cast.star===1)return;
+  if(!cast.split&&ready(age,s.split)){
+    cast.split=true;
+    const x=clampBoardX(cast.x+cast.direction*RULES.cell*1.33);
+    emit(b,cast,'split',{x,lane:cast.lane});
+  }
+  while(cast.sites[cast.landed]&&ready(age,cast.sites[cast.landed].land))
+    emit(b,cast,'land',cast.sites[cast.landed++]);
+}
+
 function detonateSites(b,cast,s,age){
   const chain=cast.star===4;
+  if(chain){
+    while(cast.sites[cast.grown]&&ready(age,cast.sites[cast.grown].grow))
+      emit(b,cast,'grow',cast.sites[cast.grown++]);
+  }
   const poisonShare=chain?1-s.podShare-s.finalShare:s.poisonShare;
   const limit=s.limit*(chain?s.podShare:1-poisonShare);
   const dose=s.limit*(chain?s.podHitShare:(1-poisonShare)*.56);
@@ -199,6 +223,8 @@ export function tickBloom(b,u){
       index:0,hits:{},aimX:clampBoardX(wanted[0].x)};
     u.bloomReadyAt=cast.end+s.cooldown;
     if(u.star===2||u.star===4)cast.sites=bloomSites(cast);
+    if(u.star===2)cast.landed=0;
+    if(u.star===4)cast.grown=0;
     if(u.star===5){
       cast.rite={id:cast.id,source:u.id,team:u.team,minimumHealth:true,mark:'bloomInfection'};
       lockFinale(b,cast.rite,wanted);
@@ -208,6 +234,7 @@ export function tickBloom(b,u){
     b.emit('skillStart',{id:u.id,x:u.x,lane:u.lane,kind:BLOOM,duration:s.duration,star:u.star});
   }
   const age=b.time-cast.start;
+  if(cast.star<=2)advanceBallistics(b,cast,s,age);
   if(cast.star===1)finishBomb(b,cast,s,age);
   else if(cast.star===5)advanceFinale(b,cast,s,age);
   else detonateSites(b,cast,s,age);

@@ -295,7 +295,7 @@ export class MechanicalKingdom{
     this.tornado.update((u,v)=>v.set(x+2.76+Math.cos(whirl+u*TAU*2.15)*(1.38-u*.83),.25+u*3.19,
       z+Math.sin(whirl+u*TAU*2.15)*(1.38-u*.83)),u=>.10+.32*Math.sin(u*Math.PI),t,bind*.91);
     this.flash.position.set(x,2.06,z);this.flash.scale.setScalar(.75+impact*4.6);
-    this.flash.material.opacity=impact*q.flash*(.73-.58*trim);
+    this.flash.material.opacity=impact*q.flash*(.73-.58*trim)*this.world.flashScale;
     this.waves.forEach((wave,i)=>{
       const start=s.collision+.09+i*.068,f=p(age,start,s.judge),r=.25+f*(5.63+i*.89);
       wave.visible=f>0&&age<s.recall+.06;wave.position.set(x,.15,z);wave.rotation.y=t*(i%2?-2.9:2.9);
@@ -305,7 +305,7 @@ export class MechanicalKingdom{
     this.columns.forEach((jet,i)=>{
       jet.position.x=x+(i-2)*1.04;jet.position.z=z+(i-2)*RULES.laneGap;
       const at=s.collision+.147+i*.052;jet.material.uniforms.t.value=t;
-      jet.material.uniforms.alpha.value=arc(age,at,at+.075,s.recall)*(.79-trim*.42)*q.flash;
+      jet.material.uniforms.alpha.value=arc(age,at,at+.075,s.recall)*(.79-trim*.42)*q.flash*this.world.flashScale;
     });
     this.drawSand(entry,cast,s,age,t,q,head,{x,z,surround,gather,bind,fallout,recall});
   }

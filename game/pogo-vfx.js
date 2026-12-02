@@ -1,9 +1,10 @@
 import * as T from './three.js';
 import {laneZ,seededRandom} from './config.js';
 import {POGO,POGO_STARS,POGO_VERDICT,POGO_NORMAL_HEIGHT} from './pogo-skill.js';
-import {AirInstances,AirRibbon} from './balloon-air.js';
+import {AirInstances,AirRibbon,airborneShatter} from './balloon-air.js';
 import {PogoMachines,MechanicalInstances,BLUE,VIOLET,PINK,STEEL,GOLD,INK,WHITE} from './pogo-machines.js';
 import {TAU,ease,part,envelope,elastic,mix,pogoMotion,ghostMotion} from './pogo-motion.js';
+import {stageTopOffset} from './stage-effects.js';
 
 export const POGO_QUALITY={
  full:{platforms:28,balls:240,gears:90,springs:170,sparks:440,steam:47,trail:72,ghostTrails:32},
@@ -12,6 +13,10 @@ export const POGO_QUALITY={
 };
 const PALETTE=[PINK,BLUE,GOLD,0xe9d1ff,0x7a97be,VIOLET,0x989084,0x97a960,0xfcd1ab,WHITE];
 const vector=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const upperDiscBounds=new T.Box3(vector(-5.05,-.19,-5.05),vector(5.05,.20,5.05));
+const springCoreBounds=new T.Box3(vector(-1.12,-1.12,-1.12),vector(1.12,1.12,1.12));
+const railBounds=new T.Box3(vector(-4.39,-.10,-3.32),vector(4.39,4.24,3.32));
+const springStageZ=center=>laneZ(T.MathUtils.clamp(center,3.45,5.25));
 const jitter=t=>Math.sin(t*8.79+Math.cos(t*4.36+4.1)*5.2);
 
 export class PogoVFX{
@@ -97,17 +102,17 @@ export class PogoVFX{
  attachBody(parent,source,ghost){
   const material=new T.MeshBasicMaterial({map:source.material.map,transparent:true,alphaTest:.05,depthWrite:false,
    side:T.DoubleSide,toneMapped:false,color:ghost?0xc7beff:0xffffff,fog:false});
-  const light={value:0};
+  const light={value:0},shatterCut={value:0};
   material.onBeforeCompile=shader=>{
-   shader.uniforms.pogoTint=light;
-   shader.fragmentShader='uniform float pogoTint;\n'+shader.fragmentShader.replace('#include <map_fragment>',
-    '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.65,1.),pogoTint);');
+   Object.assign(shader.uniforms,{pogoTint:light,shatterCut});
+   shader.fragmentShader='uniform float pogoTint,shatterCut;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+    `#include <map_fragment>\n${airborneShatter}\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.65,1.),pogoTint);`);
   };
   material.customProgramCacheKey=()=> 'pogo-spectral-body';
   const sprite=new T.Mesh(source.geometry.clone(),material);
   sprite.userData.disposeMaterial=true;sprite.userData.disposeGeometry=true;
   sprite.renderOrder=ghost?5:6;parent.add(sprite);
-  return {sprite,light};
+  return {sprite,light,shatterCut};
  }
  copyBody(body,template){
   const {sprite}=body;
@@ -248,9 +253,10 @@ export class PogoVFX{
   root.visible=alpha>.002;
   if(root.visible){
    const apex=ease(t,begin,up),fall=part(t,up,hit)**2.45,roll=part(t,begin,hit-.095)*TAU*3;
-   const y=apex*(1-fall)*(five?5.70:4.4);
-   root.position.set(c.focus.x+.41*(1-fall)*Math.sin(t*19),.12+y,laneZ(c.center)+(five?1.30:.47));
-   root.scale.setScalar((five?2.82:2.02)*mix(.80,1.25,fall));
+   const y=apex*(1-fall)*(five?3.15:4.4);
+   const z=five?mix(springStageZ(c.center)+.62,laneZ(c.center)+1.30,fall):laneZ(c.center)+.47;
+   root.position.set(c.focus.x+.41*(1-fall)*Math.sin(t*19),.12+y,z);
+   root.scale.setScalar((five?2.12:2.02)*mix(.80,1.25,fall));
    const h=this.machines.setSpring(spring,1+.49*apex*(1-fall)-.68*ease(t,hit-.04,hit+.06),.45*Math.sin(t*32),.98);
    spring.root.rotation.z=-(this.world.mirrored?-1:1)*roll;
    this.copyBody(body,s);
@@ -260,15 +266,22 @@ export class PogoVFX{
    sprite.position.x+=Math.sin(roll)*h*.7;
    sprite.quaternion.copy(base.quaternion);sprite.rotateZ(roll*(this.world.mirrored?1:-1));
    sprite.scale.copy(base.scale);
+   if(five){
+    const geometry=sprite.geometry;
+    if(!geometry.boundingBox)geometry.computeBoundingBox();
+    root.position.y-=stageTopOffset(this.world.camera,sprite,geometry.boundingBox,.86);
+   }
    sprite.material.opacity=alpha*.99;body.light.value=.31;
   }
  }
  stage(e,t){
-  const {c}=e,five=c.star===5,z=laneZ(c.center);
+  const {c}=e,five=c.star===5;
+  const edge=five?Math.abs(c.center-4)/4:0;
+  const z=five?springStageZ(c.center):laneZ(c.center);
   const time=five?Math.min(t,5.7):t;
   const show=five?envelope(t,.97,1.96,7.14,7.8):envelope(t,.01,.77,4.13,4.50);
   const change=five?ease(t,3.8,4.30)*(1-ease(t,5.07,5.65)):0;
-  const compress=five?ease(t,4.92,5.72):ease(t,3.50,3.95);
+  const compress=five?ease(t,4.92,5.7):ease(t,3.50,3.95);
   const release=five?part(t,6,7.07):part(t,4.13,4.57);
   const rebound=five?envelope(t,6,6.13,6.28,6.77):envelope(t,4.07,4.18,4.22,4.51);
   const heat=(compress*.82+rebound*.73)*(1-release*.56);
@@ -336,10 +349,14 @@ export class PogoVFX{
    rail.scale.set(show*(1-.48*compress)+rebound*.29,show*(1-.74*compress)+rebound*.71,show*(1-.47*compress)+rebound*.29);
    rail.rotation.set(change*.61+release*1.64,time*(i?-.18:.16)+release*.81,change*.14+release*.69);
    rail.visible=show>.002;
+   if(five&&rail.visible){
+    rail.scale.y*=.82;
+    rail.position.y-=stageTopOffset(this.world.camera,rail,railBounds,.95);
+   }
   }
   const coreShow=five?envelope(t,1.19,1.99,6.76,7.24):envelope(t,2.16,2.96,4.14,4.39);
-  const coreRadius=five?.41+compress*.74+rebound*.42:.26+coreShow*.58;
-  const coreY=five?1.90+change*1.56+rebound*2.55:1.1+2.54*Math.sin(part(t,2.2,4.13)*Math.PI);
+  const coreRadius=five?.41+compress*.61+rebound*.30:.26+coreShow*.58;
+  const coreY=five?1.68+change*1.22+rebound*1.24:1.1+2.54*Math.sin(part(t,2.2,4.13)*Math.PI);
   e.core.visible=coreShow>.001;
   e.core.position.set(.48*Math.sin(time*5)*(1-compress),coreY,z+.28);
   if(!five&&e.big?.root.visible&&t>=3.55&&t<=4.13){
@@ -348,8 +365,9 @@ export class PogoVFX{
   }
   e.core.rotation.set(time*3.87,time*6.2,time*4.2);
   e.core.scale.set(coreRadius*coreShow*(1+.30*compress),coreRadius*coreShow*(1-.40*compress),coreRadius*coreShow);
+  if(five&&e.core.visible)e.core.position.y-=stageTopOffset(this.world.camera,e.core,springCoreBounds,.85);
   const discShow=five?envelope(t,4.66,5.22,6.81,7.52):envelope(t,3.37,3.61,4.13,4.46);
-  const top=five?mix(5.24,3.10,compress)+rebound*3.16-release*.61:mix(2.51,1.30,compress)+rebound*1.48;
+  let top=five?mix(3.82,2.78,compress)+rebound*1.50-release*.61:mix(2.51,1.30,compress)+rebound*1.48;
   const bottom=five?mix(-.38,.19,compress)-rebound+.24*release:.13;
   for(const [i,disc] of e.launchers.entries()){
    const {root}=disc;
@@ -358,7 +376,12 @@ export class PogoVFX{
    root.position.set(five?.15+shift:0,i?top:bottom,z+shift*.23);
    root.rotation.set(release*(five?.61:.32)*(i?1:-1),time*(i?1:-1)*.76+release*.35,
     .030*Math.sin(time*43)*compress+release*(i?1:-1)*.28);
-   root.scale.setScalar(discShow*(1-release*.30));
+   const size=i&&five?.81-.12*edge:1-.14*edge;
+   root.scale.setScalar(discShow*(1-release*.30)*size);
+   if(i&&five&&root.visible){
+    top-=stageTopOffset(this.world.camera,root,upperDiscBounds,.87);
+    root.position.y=top;
+   }
   }
   for(const [i,coil] of e.cage.entries()){
    const a=i/e.cage.length*TAU+time*.74,r=five?3.50:1.05;
@@ -369,7 +392,8 @@ export class PogoVFX{
     (compress*.22+rebound*.74)*Math.sin(a*3+time*7),heat);
   }
   const ancient=five?envelope(t,1.15,2.15,6.95,7.57):discShow;
-  const tall=five?mix(4.45,2.42,compress)+rebound*4.22:mix(.74,1.76,ease(t,3.47,3.77))-.67*compress+rebound*2.87;
+  const tall=five?Math.min(mix(3.36,2.20,compress)+rebound*1.52,Math.max(.7,top-.20)):
+   mix(.74,1.76,ease(t,3.47,3.77))-.67*compress+rebound*2.87;
   e.giant.mesh.visible=ancient>.001;
   e.giant.mesh.position.set(0,five?mix(1.04,.30,compress):.22,z);
   e.giant.mesh.rotation.y=-time*1.46+release*3.2;
@@ -477,11 +501,11 @@ export class PogoVFX{
    if(!copy)continue;
    const {root,body,seal,coil}=copy;
    const phase=i*.97,z=laneZ(mark.lane),hold=envelope(t,2.28,2.65,6.32,POGO_VERDICT);
-   const fall=part(t,6.48,POGO_VERDICT),ash=part(t,POGO_VERDICT,7.29);
+   const fall=part(t,6.48,POGO_VERDICT),ash=part(t,POGO_VERDICT,7.29),broken=c.executed&&t+1e-8>=POGO_VERDICT;
    const bounce=.23+.24*Math.abs(Math.sin(time*11+phase))+
     .81*envelope(t,3.8,4.30,5.37,5.69)*Math.pow(Math.abs(Math.sin(time*4.82+phase)),1.23);
    const y=hold*(bounce+ripple*.37)*(1-fall);
-   root.visible=locked&&hold>.012||c.executed&&ash<1&&t>=POGO_VERDICT;
+   root.visible=locked&&hold>.012||broken&&ash<1;
    root.position.set(mark.x+.095*Math.sin(time*9+phase)*hold+ash*Math.cos(phase)*.79,
     .11+y+4*ash*(1-ash)*1.18,z+ash*Math.sin(phase)*.84);
    this.field(seal,mark.x,z,.76+hold*.38,.73*envelope(t,.11,.49,6.80,6.97),time+phase,fall);
@@ -498,6 +522,7 @@ export class PogoVFX{
     this.hidden.add(source);source.visible=false;
    }
    body.light.value=Math.max(ripple*.58,ease(t,6.69,6.83));
+   body.shatterCut.value=broken?.12+.88*ash:0;
    body.sprite.material.opacity=1-ash;
   }
  }

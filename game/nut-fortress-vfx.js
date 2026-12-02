@@ -1,6 +1,6 @@
 import * as T from './three.js';
 import {RULES,cellX,laneZ} from './config.js';
-import {AMBER_NUT,FORTRESS_PLANTS,FORTRESS_STARS,BOARD_X,BOARD_ROW,fortressEase,fortressShieldPath,fortressTargetPose} from './nut-fortress-skill.js';
+import {AMBER_NUT,FORTRESS_PLANTS,FORTRESS_STARS,BOARD_X,BOARD_ROW,amberPlateSpeed,fortressEase,fortressShieldPath,fortressTargetPose} from './nut-fortress-skill.js';
 import {StageBursts,TAU,captureStageFragments,fieldMesh,luminous,releaseStage,updateStageFragments} from './stage-effects.js';
 import {makeGlow} from './visuals.js';
 
@@ -514,7 +514,7 @@ export class FortressVFX{
         }
       }
       if(rise>.03){
-        const drop=clamp(release*(1.13+rand(i)*.32))**2.24;
+        const drop=clamp(release*amberPlateSpeed(i))**2.24;
         const sweep=approach.clone().lerp(spot,drop);
         if(i%6===1||i%6===5)sweep.x+=Math.sin(drop*Math.PI)*1.6;
         else sweep.y+=Math.sin(drop*Math.PI)*1.22;

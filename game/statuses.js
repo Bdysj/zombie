@@ -12,6 +12,7 @@ export const STATUS_TYPES = Object.freeze({
   suffocation: {name: '窒息',blocksBasicAttack:true},
   barrier: {name: '能量护盾',positive:true},
   damageReduction: {name: '堡垒护卫',positive:true},
+  projectileGuard: {name: '叶伞护卫',positive:true},
   bind: {name: '束缚', blocksMove: true},
   butter: {name: '黄油黏附', blocksMove: true, damageColor: '#ffe1a0'},
   slow: {name: '减速', speedFactor: .10},
@@ -38,6 +39,7 @@ export const STATUS_TYPES = Object.freeze({
   bleed: {name: '出血', dot: true, damageColor: '#f991b1'},
   poison: {name: '中毒', dot: true, damageColor: '#d99bff'},
   blind: {name: '失明'},
+  planternLight:{name:'灯冠强化',positive:true},
   weightless: {name: '失重', advanced: true, blocksMove: true},
   frenzy: {name: '亢奋', positive: true},
   lastStand: {name: '破釜沉舟', positive: true},
@@ -61,22 +63,27 @@ export function blocksAction(unit, action, time) {
 
 export const canMove = (unit, time) => !unit.knockFlight && !unit.chargeHeldBy && !blocksAction(unit, 'blocksMove', time);
 export const canAttack = (unit, time) => !unit.knockFlight && !unit.chargeHeldBy && !blocksAction(unit, 'blocksAttack', time);
-export const normalAccuracy = (unit,time) => 1-strongest(unit,'blind','missChance',time);
-export const isAirborne = (unit, time) => Boolean(unit.finaleLock?.lifted||unit.almanacFlying||(unit.knockFlight && unit.knockFlight.airborne !== false) ||
+export const normalAccuracy = (unit,time) => Math.min(1,1-strongest(unit,'blind','missChance',time)+strongest(unit,'planternLight','accuracy',time));
+export const isAirborne = (unit, time) => !(unit.groundedUntil>time)&&Boolean(unit.finaleLock?.lifted||unit.almanacFlying||(unit.knockFlight && unit.knockFlight.airborne !== false) ||
   unit.redAscend?.landAt > time || unit.impAction?.ground || unit.pixelCast?.kind==='jump'||unit.dolphinAirborne||
   statusOf(unit,'weightless',time)||statusOf(unit,'buoyancy',time));
 
-function strongest(unit,kind,key,time){
+function strongest(unit,kind,key,time,match){
   let value=0;
   for(const effect of unit.statuses??[]){
-    if(effect.kind===kind&&effect.started<=time&&effect.until>time+EPSILON)value=Math.max(value,effect[key]??0);
+    if(effect.kind===kind&&effect.started<=time&&effect.until>time+EPSILON&&(!match||match(effect)))value=Math.max(value,effect[key]??0);
   }
   return value;
 }
 
-export function attackRate(unit,time){
+const primaryAttackBuff=status=>status.frenzyStyle==='sunrise'||status.frenzyStyle==='coffee';
+const otherFrenzy=status=>!primaryAttackBuff(status);
+export function attackRate(unit,time,includePrimaryAttackBuff=true){
   const slow=strongest(unit,'attackSlow','attackRate',time);
-  return (1+strongest(unit,'frenzy','attackRate',time))*(1-Math.max(slow,statusOf(unit,'shock',time)?.attackRate??0));
+  const haste=Math.max(strongest(unit,'planternLight','attackRate',time),
+    includePrimaryAttackBuff?strongest(unit,'frenzy','attackRate',time,primaryAttackBuff):0);
+  return (1+strongest(unit,'frenzy','attackRate',time,otherFrenzy))*(1+haste)*
+    (1-Math.max(slow,statusOf(unit,'shock',time)?.attackRate??0));
 }
 
 export const defenseFactor = (unit,time) => 1 - strongest(unit,'corrosion','defenseReduction',time);
@@ -121,7 +128,8 @@ export class StatusManager {
     return factor*(1+Math.max(strongest(unit,'moveHaste','moveRate',time),strongest(unit,'frenzy','moveRate',time)));
   }
 
-  damageFactor(unit,time){return 1-strongest(unit,'damageReduction','reduction',time);}
+  damageFactor(unit,time,projectile=false){return 1-Math.max(strongest(unit,'damageReduction','reduction',time),
+    projectile?strongest(unit,'projectileGuard','reduction',time):0);}
 
   absorbBarrier(unit,amount,factor,onBlock){
     let remaining=amount;
@@ -147,13 +155,13 @@ export class StatusManager {
     return now-(motion.moveDelay??0);
   }
 
-  apply(unit, {kind, duration, source = null, damagePerSecond, attackBonus = 0, attackRate=0, speedFactor, defenseReduction, attackReduction,
-    moveRate=0, capacity=0, reduction, missChance, frenzyStyle, then, danceBeat=false, extend = false, stack = false, feedback,echo=true,fixedDps=false}) {
+  apply(unit, {kind, duration, source = null, damagePerSecond, attackBonus = 0, attackRate=0, accuracy=0, speedFactor, defenseReduction, attackReduction,
+    moveRate=0, capacity=0, reduction, missChance, frenzyStyle, then, danceBeat=false, extend = false, stack = false, feedback,echo=true,fixedDps=false,capTick=false}) {
     const spec = Object.hasOwn(STATUS_TYPES, kind) && STATUS_TYPES[kind];
     if (!spec || !unit || unit.hp <= 0 || !Number.isFinite(duration) || duration <= 0 ||
-        !finiteNonnegative(attackBonus) || !finiteNonnegative(attackRate) || (kind==='attackSlow'&&attackRate>1) ||
+        !finiteNonnegative(attackBonus) || !finiteNonnegative(attackRate) || !finiteNonnegative(accuracy) || accuracy>1 || (kind==='attackSlow'&&attackRate>1) ||
         !finiteNonnegative(moveRate)||!finiteNonnegative(capacity)||(kind==='barrier'&&!capacity)||
-        (reduction!==undefined&&(kind!=='damageReduction'||!finiteNonnegative(reduction)||reduction>1)) ||
+        (reduction!==undefined&&(!['damageReduction','projectileGuard'].includes(kind)||!finiteNonnegative(reduction)||reduction>1)) ||
         (speedFactor!==undefined&&(kind!=='slow'||!finiteNonnegative(speedFactor)||speedFactor>1)) ||
         (defenseReduction!==undefined&&(kind!=='corrosion'||!finiteNonnegative(defenseReduction)||defenseReduction>1)) ||
         (attackReduction!==undefined&&(kind!=='weakness'||!finiteNonnegative(attackReduction)||attackReduction>1)) ||
@@ -164,7 +172,7 @@ export class StatusManager {
     const now = this.battle.time;
     const statuses = unit.statuses ??= [];
     const stacked = spec.dot && stack;
-    const distinct=spec.dot||['frenzy','attackSlow','moveHaste','corrosion','weakness','damageReduction','foundation','wet','buoyancy','magnetized','steelBind','warMark'].includes(kind)||speedFactor!==undefined;
+    const distinct=spec.dot||['frenzy','attackSlow','moveHaste','corrosion','weakness','damageReduction','projectileGuard','foundation','wet','buoyancy','magnetized','steelBind','warMark','planternLight'].includes(kind)||speedFactor!==undefined;
     const sameBarrier=status=>kind!=='barrier'||(!feedback&&!status.feedback)||
       feedback===status.feedback&&status.source===source;
     const previous = !stacked && statuses.find(status => status.kind === kind &&
@@ -175,6 +183,7 @@ export class StatusManager {
       previous.until = extend ? Math.max(previous.until, now) + duration : Math.max(previous.until, now + duration);
       previous.attackBonus = Math.max(previous.attackBonus, attackBonus);
       if(attackRate)previous.attackRate=Math.max(previous.attackRate??0,attackRate);
+      if(accuracy)previous.accuracy=Math.max(previous.accuracy??0,accuracy);
       if(moveRate)previous.moveRate=Math.max(previous.moveRate??0,moveRate);
       if(reduction!==undefined)previous.reduction=Math.max(previous.reduction??0,reduction);
       if(capacity)previous.capacity=Math.max(previous.capacity??0,capacity);
@@ -184,6 +193,8 @@ export class StatusManager {
       if (damagePerSecond !== undefined) {
         previous.damagePerSecond = Math.max(previous.damagePerSecond ?? 0, damagePerSecond);
       }
+      if(capTick)previous.capTick=true;
+      if(!echo&&capTick)previous.echo=false;
       return true;
     }
 
@@ -193,6 +204,7 @@ export class StatusManager {
     if(attackReduction!==undefined)status.attackReduction=attackReduction;
     if(missChance!==undefined)status.missChance=missChance;
     if(attackRate)status.attackRate=attackRate;
+    if(accuracy)status.accuracy=accuracy;
     if(moveRate)status.moveRate=moveRate;
     if(capacity)status.capacity=capacity;
     if(reduction!==undefined)status.reduction=reduction;
@@ -202,20 +214,22 @@ export class StatusManager {
     if (spec.dot) status.lastTick = now;
     if (feedback) status.feedback = feedback;
     if (!echo) status.echo=false;
+    if (capTick) status.capTick=true;
     if (stacked) status.stacked = true;
     if (kind === 'lastStand') {
       status.deferred = 0;
       status.deferredFront = 0;
     }
     statuses.push(status);
-    this.battle.emit('statusStart', {id: unit.id, status: kind, x: unit.x, lane: unit.lane, source});
+    this.battle.emit('statusStart', {id: unit.id, status: kind, x: unit.x, lane: unit.lane, source, ...(feedback&&{feedback})});
     return true;
   }
 
   damage(unit) {
     const time=this.battle.time;
     return this.battle.balance.attackPower(unit.damage,strongest(unit,'frenzy','attackBonus',time),
-      statusOf(unit,'lastStand',time)?.attackBonus)*(1-strongest(unit,'weakness','attackReduction',time));
+      statusOf(unit,'lastStand',time)?.attackBonus)*(1-strongest(unit,'weakness','attackReduction',time))*
+      (1+strongest(unit,'planternLight','attackBonus',time));
   }
 
   remove(unit,kind,source,expected) {
@@ -260,7 +274,8 @@ export class StatusManager {
       if (tick) {
         const amount = (at - due.lastTick) * due.damagePerSecond;
         due.lastTick = at;
-        const damage = {source: due.source, damageStatus: due.kind, front: false, at, ...(due.feedback&&{feedback:due.feedback})};
+        const damage = {source: due.source, damageStatus: due.kind, front: false, at,
+          ...(due.feedback&&{feedback:due.feedback}),...(due.capTick&&{critical:false,damageCap:amount,damageMode:'fixed'})};
         if (this.battle.hit(unit, amount, damage) && due.source !== null) {
           const caster = this.battle.units.find(actor => actor.id === due.source);
           if (caster&&due.echo!==false) this.battle.echoStrike(caster, unit, amount, damage);

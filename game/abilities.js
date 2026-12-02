@@ -1,7 +1,13 @@
 import {KERNEL,kernelInfo,startKernel} from './kernel-skill.js';
+import {CABBAGE,cabbageInfo,startCabbage} from './cabbage-skill.js';
+import {SUPPORT_PLANTS,supportInfo,startSupportPlant} from './support-plants.js';
+import {SPECIAL_PLANTS,specialInfo} from './plant-special-specs.js';
+import {startSpecialPlant} from './plant-special.js';
+import {OFFENSE_PLANTS,offenseInfo,startPlantOffense} from './plant-offense.js';
+import {ECONOMY_PLANTS,economyInfo,startEconomyPlant} from './economy-plants.js';
 import {PUMPKIN,pumpkinInfo,startPumpkin} from './pumpkin-skill.js';
 import {BLOOM,bloomSkillInfo,tickBloom} from './bloom-skill.js';
-import {RULES,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,laneZ,statsFor} from './config.js';
+import {RULES,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,statsFor} from './config.js';
 import {tickMireZombie} from './mire-zombie-skill.js';
 import {tickNewspaperZombie} from './newspaper-zombie-skill.js';
 import {tickPoleZombie} from './pole-zombie-skill.js';
@@ -12,6 +18,7 @@ import {BALLOON,tickBalloon} from './balloon-skill.js';
 import {POGO} from './pogo-skill.js';
 import {BUNGEE,tickBungee} from './bungee-skill.js';
 import {YETI,tickYeti} from './yeti-skill.js';
+import {tryFinalRoster} from './final-roster-skill.js';
 import {DIGGER,tickDigger} from './digger-skill.js';
 import {BOBSLED,tickBobsled} from './bobsled-skill.js';
 import {driveZomboni} from './zomboni-zombie-skill.js';
@@ -33,7 +40,7 @@ import {potatoSkillInfo,tickPotato} from './potato-skill.js';
 import {REPEATER,repeaterSkillInfo,tickRepeater} from './repeater-skill.js';
 import {GATLING,gatlingSkillInfo,tickGatling} from './gatling-skill.js';
 import {attackRate} from './statuses.js';
-import {THREEPEATER,mouthTiming} from './shooter-mouth.js';
+import {THREEPEATER} from './shooter-mouth.js';
 import {threepeaterSkillInfo,tickThreepeater} from './threepeater-skill.js';
 import {CHOMPER,GLOOM_SHROOM,PUFF_SHROOM,SEA_SHROOM,SPLIT_PEA,STARFRUIT} from './plant-skill-projectiles.js';
 import {splitSkillInfo,tickSplitPea} from './split-pea-skill.js';
@@ -52,7 +59,12 @@ export const ABILITIES={
  pea:{name:'豌豆射手',five:'万向豌豆风暴',clip:'pea'},frost:{name:'寒冰射手',five:'极寒冰封',clip:'frost'},bloom:{name:'爆裂菇',five:'万毒创生·灭世孢灾',clip:'bloom'},nut:{name:'坚果守卫',five:'永恒守护·万壳天陨',clip:'nut'}
 };
 export function abilityInfo(id,star,balance){
+ if(SPECIAL_PLANTS.includes(id))return specialInfo(id,star);
+ if(ECONOMY_PLANTS.includes(id))return economyInfo(id,star);
+ if(OFFENSE_PLANTS.includes(id))return offenseInfo(id,star);
  if(id===KERNEL)return kernelInfo(star);
+ if(id===CABBAGE)return cabbageInfo(star);
+ if(SUPPORT_PLANTS.includes(id))return supportInfo(id,star);
  if(id===PUMPKIN)return pumpkinInfo(star,balance);
  if(SPIKE_PLANTS.includes(id))return spikeInfo(id,star,balance);
  if(FORTRESS_PLANTS.includes(id))return fortressInfo(id,star);
@@ -131,13 +143,26 @@ function tickMelee(b,u,card,walks,dt){
 
 // The runtime knows only hosts and combat services; no plant/zombie class imports.
 export function runAbility(b,u,dt){
+ if(tryFinalRoster(b,u))return;
  if(u.type==='charger'&&u.abilityId==='bite'){tickChargerZombie(b,u,dt);return;}
  if(u.type===ZOMBONI_ZOMBIE&&u.abilityId==='crush'){driveZomboni(b,u,dt);return;}
  const id=u.abilityId,star=u.star;
+ if(SPECIAL_PLANTS.includes(id)){startSpecialPlant(b,u);return;}
  if(id===GARLIC)return;
- if(id!==DOOM_SHROOM||star===5)u.cooldown-=dt*attackRate(u,b.time);
+ const producer=ECONOMY_PLANTS.includes(id);
+ if(id!==DOOM_SHROOM||star===5)u.cooldown-=dt*attackRate(u,b.time,!producer);
  if(id===KERNEL){const wasSkill=Boolean(u.skill?.kind===KERNEL);const started=startKernel(b,u);if(wasSkill||!started)tickAlmanacPlant(b,u);return;}
+ if(id===CABBAGE){if(!startCabbage(b,u))tickAlmanacPlant(b,u);return;}
+ if(SUPPORT_PLANTS.includes(id)){startSupportPlant(b,u);return;}
  if(u.rebirthLeft>0||!b.canAttack(u))return;
+ if(producer){
+  startEconomyPlant(b,u);
+  const classic=CLASSIC_PLANTS[id];
+  if(classic)tickClassicPlant(b,u,classic.behavior);
+  else tickAlmanacPlant(b,u);
+  return;
+ }
+ if(OFFENSE_PLANTS.includes(id)&&startPlantOffense(b,u))return;
  if(id===BLOOM){tickBloom(b,u);return;}
  const meleeCard=id===ZOMBIE_MELEE?MELEE_ZOMBIES[u.type]:MELEE_PLANTS[id];
  if(meleeCard){tickMelee(b,u,meleeCard,id===ZOMBIE_MELEE,dt);return;}
@@ -188,25 +213,6 @@ export function runAbility(b,u,dt){
  if(id===DOOM_SHROOM){tickDoom(b,u);return;}
  const melee=id==='nut'||id==='bite',attack=b.attackContext(u,melee);
  const enemies=b.targets(attack),forward=z=>attack.blindOrigin||(z.x-u.x)*u.direction>=-.25-(footprintRadius(u)+footprintRadius(z))*RULES.cell;
- if(star===5&&id==='pea'){
-  if(!u.skill){if(u.cooldown>1e-8||attack.blindOrigin&&!enemies.length)return;
-   b.beginAbility(u);
-   const s={kind:id,age:0,tick:0,duration:2};
-   u.skill=s;b.emit('skillStart',{id:u.id,kind:id,x:u.x,lane:u.lane,duration:s.duration});
-  }
-  const s=u.skill;s.age+=dt;
-  while(s.tick<20&&s.tick*.1<=s.age+1e-8){
-   const damage=b.damage(u)*.14;
-   const critDecision=b.rollCritical();
-   u.mouthAttackAt=b.time;
-   const primary=(Math.round((u.direction>0?0:12)-s.tick*.19*12/Math.PI)+24)%24;
-   const release=mouthTiming(id,b.time,false,true);
-   for(let i=0;i<24;i++){const a=i/24*Math.PI*2+s.tick*.19;b.projectiles.push({id:b.nextId++,source:u.id,team:u.team,direction:u.direction,attack,kind:id,star,mode:'radial',lane:u.lane,startLane:u.lane,startX:u.x,x:u.x,z:laneZ(u.lane),vx:Math.cos(a)*12,vz:Math.sin(a)*12,t:0,duration:2,damage,
-    critDecision,mouthPrimary:i===primary,...release});}
-   s.tick++;b.emit('radialPulse',{id:u.id,x:u.x,lane:u.lane,tick:s.tick});
-  }
-  if(s.age>=s.duration-1e-8){u.skill=null;u.cooldown=1;}return;
- }
  if(u.cooldown>1e-8)return;
  if(!b.canBasicAttack(u))return;
  const pool=id==='pea'?b.basicProjectileTargets(attack):enemies;

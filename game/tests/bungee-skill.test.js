@@ -11,6 +11,16 @@ function setup(star){
 function plant(b,lane,col,kind='pea'){return Object.assign(b.addUnit('plants',kind,1,lane,col),{damage:0,speed:0,range:0,abilityId:'bite',hp:5000,maxHp:5000});}
 function advance(b,frames){for(let i=0;i<frames;i++)b.step(1/60);}
 
+test('一星图鉴的默认靶位能触发抓取和命中',()=>{
+ const b=new Duel({starter:false,ai:false});
+ b.configureLab({kind:BUNGEE,star:1,catalog:'zombies'});
+ const target=b.units.find(unit=>unit.team==='plants');
+ advance(b,60);
+ assert.ok(b.events.some(event=>event.type==='bungeeStart'&&event.id===b.demoHost.id));
+ assert.ok(target.hp<target.maxHp);
+ assert.ok(statusOf(target,'bind',b.time));
+});
+
 for(const [i,total] of [200,400,700,1200].entries()){
  const star=i+1,s=BUNGEE_STARS[i];
  test(`蹦极僵尸 ${star} 星按抓取预算结算并在收招后离场`,()=>{

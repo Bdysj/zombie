@@ -4,6 +4,9 @@ import {PLANTS,laneZ,seededRandom} from './config.js';
 import {COMPLETED_PLANT_HEIGHTS,FLAME_PEA_COLOR} from './classic-plants.js';
 import {CACTUS} from './cactus-skill.js';
 import {MELON_PLANTS} from './melon-skill.js';
+import {ProjectileAudio} from './projectile-audio.js';
+import {PlantAudio} from './plant-audio.js';
+import {CATAPULT,GIANT,LADDER,MECH,ROSTER_VERDICT} from './final-roster-cards.js';
 import {makeGlow,ring,labelTexture} from './visuals.js';
 export class Effects{
  constructor(world){this.world=world;this.scene=world.scene;this.particles=[];this.active=[];this.shake=0;this.rng=seededRandom(183);this.dot=new T.IcosahedronGeometry(1,0);this.shared=new Set([this.dot]);this.colors=new Map();this.quality='full';this.reduced=false;this.sound=false;this.lastTone=0;}
@@ -51,19 +54,41 @@ export class Effects{
  }
  event(e,b){
   if(e.cactusAsh)this.cactusAsh(e);
+  if(this.sound){
+   this.projectileAudio?.event(e,this.world.mirrored);
+   this.plantAudio?.event(e,b,this.world.mirrored);
+  }
   switch(e.type){
+   case 'rosterGroundHit':
+   case ROSTER_VERDICT:{
+    const shake=this.reduced?0:e.shake*(this.quality==='full'?1:.51);
+    this.shake=Math.max(this.shake,shake);
+    this.tone([GIANT,CATAPULT,LADDER,MECH].includes(e.kind)?'boom':'break');
+    if(e.kind===MECH)this.metalTone(e.type===ROSTER_VERDICT?.93:.65);
+    break;
+   }
+   case 'rosterImpact':
+    if(e.kind===GIANT||e.kind===CATAPULT||e.kind===MECH){
+     this.tone(e.cue==='iceRound'?'ice':'boom');
+     if(!this.reduced&&e.star>=3)this.shake=Math.max(this.shake,(this.quality==='full'?.062:.032)*(e.star-2));
+    }else this.tone(e.kind===LADDER?'break':'shot');
+    break;
+   case 'rosterLaunch':
+    this.tone(e.cue==='iceRound'?'ice':'shot');
+    break;
    case 'fire':
     if(e.mode==='almanacArc'){
      const melon=MELON_PLANTS.includes(e.kind);
      const socket=melon?this.world.actors.melonSocket(e.source,e.kind):null;
      if(!melon||socket)this.flash(e.startX,e.startLane,PLANTS[e.kind]?.color??0xff9864,melon?.24:.38,socket);
-     this.tone('shot');break;
+     break;
     }
-    if(e.mouthUntil!==undefined||e.kind===CACTUS)break;
-   case 'mouthRelease':this.flash(e.startX,e.lane,PLANTS[e.kind].color,.22,this.world.actors.shotSocket(e.source,e.kind,e.direction,e.shotLane-e.lane));this.tone('shot');break;
-   case 'almanacGold':this.number(e.x,e.lane,'+1 金币','#f6d878');this.burst(e.x,e.lane,0xf6d878,10,.45);break;
+    if(e.mouthUntil!==undefined||e.kind===CACTUS||e.kind==='pea')break;
+   case 'mouthRelease':this.flash(e.startX,e.lane,PLANTS[e.kind].color,.22,this.world.actors.shotSocket(e.source,e.kind,e.direction,e.shotLane-e.lane));break;
+   case 'almanacGold':
+   case 'economyGold':this.number(e.x,e.lane,'+'+e.amount+' 金币','#f6d878');this.burst(e.x,e.lane,0xf6d878,10,.45);break;
    case 'attack':
-    if(e.kind===CACTUS){this.flash(e.x,e.lane,0xd9ab55,e.star===5?.48:.26,this.world.actors.cactusSocket(e.id,true));this.tone('shot');}
+    if(e.kind===CACTUS)this.flash(e.x,e.lane,0xd9ab55,e.star===5?.48:.26,this.world.actors.cactusSocket(e.id,true));
     break;
    case 'cactusShatter':this.burst(e.x,e.lane,0xe2d798,23,.8);this.tone('break');break;
    case 'classicPlantAction':{
@@ -128,7 +153,7 @@ export class Effects{
     break;
    case 'enchant':this.pulse(e.x,e.lane,0xc29aff,2,.8);this.burst(e.x,e.lane,0xd6b0ff,30,1);break;
    case 'toxicZone':this.pulse(e.x,e.lane,0xb65cf0,2,.6);break;
-   case 'toxicFirework':this.flash(e.x,e.lane,0xdba5ff,5);this.shake=Math.max(this.shake,.05);this.tone('boom');break;
+   case 'toxicFirework':this.flash(e.x,e.lane,0xdba5ff,5);this.shake=Math.max(this.shake,.05);break;
    case 'explosion':this.burst(e.x,e.lane,0xffba6a,e.five?75:30,e.five?1.7:1);this.flash(e.x,e.lane,0xffd7a4,e.five?4:2);this.pulse(e.x,e.lane,0xffc27c,e.five?3.2:1.7,e.five?.8:.5);if(e.five)this.pulse(e.x,e.lane,0xfff4c9,2.4,.55);this.shake=Math.max(this.shake,e.five?.075:.025);this.tone('boom');break;
    case 'frost':this.burst(e.x,e.lane,0xa5eaff,e.five?45:12,1);this.pulse(e.x,e.lane,0x7ae5ff,e.five?2.6:.8,e.five?.8:.3);this.crystals(e.x,e.lane,e.five);if(e.five){this.flash(e.x,e.lane,0xc0f4ff,3);this.shake=Math.max(this.shake,.035);}this.tone('ice');break;
    case 'slam':this.burst(e.x,e.lane,0xf7d18d,e.five?45:12,1);this.pulse(e.x,e.lane,0xffd894,e.five?2.6:.7,e.five?.7:.3);this.shake=Math.max(this.shake,e.five?.065:.01);break;
@@ -145,13 +170,11 @@ export class Effects{
    case 'threepeaterMuzzle':{
     const position=this.world.actors.shotSocket(e.id,'classic-threepeater',undefined,e.head);
     this.flash(e.x,e.lane,e.color,.44,position);
-    if(e.head===0)this.tone('shot');
     break;
    }
    case 'threepeaterFusion':
     this.flash(e.x,e.lane,0xe5ff91,1.6);this.pulse(e.x,e.lane,0x91fb57,1.25,.36);
     this.burst(e.x,e.lane,0xb3f567,15,.7);this.tone('break');break;
-   case 'threepeaterBeam':this.tone(e.star===5?'merge':'shot');break;
    case 'threepeaterImpact':{
     const color=e.color;
     this.burst(e.x,e.lane,color,e.final?11:e.star>=4?3:8,e.final?.97:.54);
@@ -191,7 +214,6 @@ export class Effects{
    case 'puffFinale':
     this.flash(e.x,e.lane,0xf2c8ff,3.7);this.pulse(e.x,e.lane,0xdd92ff,3.5,.65);this.tone('merge');break;
    case 'seaBubblePop':this.tone('shot');break;
-   case 'seaPressureFire':this.tone('ice');break;
    case 'seaPressureEnd':case 'seaJellyBlast':this.tone('break');break;
    case 'seaMawGrab':this.tone('ice');break;
    case 'seaMawBlast':this.shake=Math.max(this.shake,.046);this.tone('boom');break;
@@ -201,8 +223,6 @@ export class Effects{
     break;
    case 'seaRiteVerdict':
     this.flash(e.x,e.lane,0xc9f6ff,7.8);this.shake=Math.max(this.shake,.115);this.seaTone(true);break;
-   case 'starScatter':this.tone('shot');break;
-   case 'starMeteorLaunch':this.tone('merge');break;
    case 'starMeteorLand':this.shake=Math.max(this.shake,.012);this.tone('shot');break;
    case 'starArrayBlast':this.shake=Math.max(this.shake,.066);this.seaTone(true);break;
    case 'starRiteBeat':
@@ -221,7 +241,6 @@ export class Effects{
     if(e.stage===5)this.metalTone(.14);
     break;
    case 'chompVerdict':this.shake=Math.max(this.shake,.145);this.seaTone(true);this.metalTone(1);break;
-   case 'gloomWave':this.tone(e.star===3?'merge':'shot');break;
    case 'gloomToxicBlast':case 'gloomResonanceBlast':this.tone('break');break;
    case 'gloomBomb':this.shake=Math.max(this.shake,.023);this.tone('boom');break;
    case 'gloomImplosion':this.shake=Math.max(this.shake,.073);this.seaTone(true);break;
@@ -233,12 +252,31 @@ export class Effects{
    case 'umberGrab':this.pulse(e.x,e.lane,0xb76754,.8,.26);break;
    case 'umberBackstab':this.burst(e.x,e.lane,0xffce91,e.star===5?24:12,1);this.tone('break');break;
    case 'fortressImpact':case 'fortressPeak':case 'fortressPillar':case 'fortressShieldLand':
-    this.shake=Math.max(this.shake,e.type==='fortressPeak'?.093:.023);this.metalTone(e.type==='fortressPeak'?.63:.23);break;
+    this.shake=Math.max(this.shake,e.type==='fortressPeak'?.093:.023);if(e.kind!=='nut')this.metalTone(e.type==='fortressPeak'?.63:.23);break;
    case 'fortressRiteBeat':
-    if(e.stage===1)this.engineRev();
-    if(e.stage===4)this.seaTone(false);
+    if(e.kind!=='nut'){
+     if(e.stage===1)this.engineRev();
+     if(e.stage===4)this.seaTone(false);
+    }
     break;
-   case 'fortressVerdict':this.shake=Math.max(this.shake,e.kind==='nut'?.152:.19);this.seaTone(true);this.metalTone(.94);break;
+   case 'fortressVerdict':
+    this.shake=Math.max(this.shake,e.kind==='nut'?.152:.19);
+    if(e.kind!=='nut'){this.seaTone(true);this.metalTone(.94);}
+    break;
+   case 'supportStart':
+    this.tone(e.kind==='classic-plantern'?'ice':'break');break;
+   case 'supportContact':
+    if(e.index===3){this.shake=Math.max(this.shake,.028);this.tone(e.kind==='classic-plantern'?'ice':'break');}
+    break;
+   case 'planternVerdict':case 'soilVerdict':
+    this.shake=Math.max(this.shake,e.type==='soilVerdict'?.115:.064);
+    this.metalTone(e.type==='soilVerdict'?.77:.48);this.tone(e.type==='soilVerdict'?'boom':'ice');break;
+   case 'cabbageImpact':
+    if(['hammer','core','rain'].includes(e.style)){this.shake=Math.max(this.shake,.07);this.tone('boom');}
+    else if(!['basic','prelude'].includes(e.style))this.tone('break');
+    break;
+   case 'cabbageVerdict':
+    this.shake=Math.max(this.shake,.145);this.tone('boom');this.metalTone(.55);break;
    case 'melonImpact':
     if(e.style==='split')this.tone(e.kind==='classic-winter-melon'?'ice':'break');
     else if(e.style==='heavy'){this.shake=Math.max(this.shake,.074);this.tone(e.kind==='classic-winter-melon'?'ice':'boom');}
@@ -256,7 +294,7 @@ export class Effects{
    case 'melonVerdict':
     this.shake=Math.max(this.shake,.16);this.seaTone(true);this.tone(e.kind==='classic-winter-melon'?'ice':'boom');break;
    case 'cobLaunch':
-    this.shake=Math.max(this.shake,e.star>=4?.085:.04);this.metalTone(.52);this.tone('boom');break;
+    this.shake=Math.max(this.shake,e.star>=4?.085:.04);break;
    case 'cobBlast':
     if(['heavy','drill','final','orbital','secondary'].includes(e.style)){
      this.shake=Math.max(this.shake,e.star>=4?.13:.071);this.tone('boom');
@@ -344,7 +382,7 @@ export class Effects{
    case 'gatlingLoad':this.pulse(e.x,e.lane,0x95eedc,1.4,.48);break;
    case 'gatlingSpin':this.pulse(e.x,e.lane,0xd3f99b,1.7,.40);break;
    case 'gatlingStop':this.pulse(e.x,e.lane,0x8ff6ef,4.9,.48);this.flash(e.x,e.lane,0x97fff2,6.1);this.shake=Math.max(this.shake,.035);this.tone('ice');break;
-   case 'gatlingRelease':this.flash(e.x,e.lane,0xb9fff9,4.2);this.tone('shot');break;
+   case 'gatlingRelease':this.flash(e.x,e.lane,0xb9fff9,4.2);break;
    case 'gatlingConverge':this.tone('merge');break;
    case 'gatlingCollapse':this.flash(e.x,e.lane,0xe7fffb,7.1);this.burst(e.x,e.lane,0x73eaff,68,2.58);this.shake=Math.max(this.shake,.105);this.tone('boom');break;
    case 'dancerStart':if(e.star>=4)this.tone('merge');break;
@@ -383,9 +421,9 @@ export class Effects{
   for(const p of this.particles){p.age+=dt;p.v.y-=dt*(p.gravity??5);p.mesh.position.addScaledVector(p.v,dt);p.mesh.rotation.x+=dt*3;p.mesh.rotation.z+=dt*2;p.mesh.scale.setScalar(p.size*Math.max(0,1-p.age/p.life));if(p.age>=p.life)this.scene.remove(p.mesh);}this.particles=this.particles.filter(p=>p.age<p.life);
   for(const e of this.active){e.age+=dt;const t=e.age/e.life;
    if(e.kind==='meteor'){e.cracks.material.opacity=(1-t)*.9;e.plume.scale.set(1+t*2,Math.max(.01,1-t*1.4),1+t*2);e.plume.material.opacity=(1-t)*.22;}
-   if(e.kind==='pulse'){e.wave.scale.setScalar(this.reduced?e.size:.4+t*e.size);e.wave.material.opacity=(1-t)*.8;e.glow.scale.setScalar(this.reduced?e.size:.3+e.size*t);e.glow.material.opacity=(1-t)*.45;}
+   if(e.kind==='pulse'){e.wave.scale.setScalar(this.reduced?e.size:.4+t*e.size);e.wave.material.opacity=(1-t)*.8;e.glow.scale.setScalar(this.reduced?e.size:.3+e.size*t);e.glow.material.opacity=(1-t)*.45*this.world.flashScale;}
    if(e.kind==='number'){e.group.material.side=T.DoubleSide;e.group.position.y+=this.reduced?0:dt*.65;e.group.material.opacity=Math.min(1,(1-t)*2);}
-   if(e.kind==='flash'){e.group.material.opacity=(1-t)*.8;e.group.scale.setScalar(e.size*(this.reduced?1:1+t*.5));}
+   if(e.kind==='flash'){e.group.material.opacity=(1-t)*.8*this.world.flashScale;e.group.scale.setScalar(e.size*(this.reduced?1:1+t*.5));}
    if(e.kind==='woodlandCross'){
     const actor=this.world.actors.entries.get(e.unitId);
     if(actor){e.group.position.copy(actor.root.position);e.group.position.y+=e.height*.53;}
@@ -402,9 +440,11 @@ export class Effects{
  setSound(enabled){this.sound=enabled;if(enabled){
   this.audio??=new (window.AudioContext||window.webkitAudioContext)();
   if(!this.audioBus){this.audioBus=this.audio.createGain();this.audioBus.connect(this.audio.destination);}
+  this.projectileAudio??=new ProjectileAudio(this.audio,this.audioBus);
+  this.plantAudio??=new PlantAudio(this.audio,this.audioBus);
   this.audioBus.gain.value=this.quietLevel??1;
   this.audio.resume();
- }}
+ }else{this.projectileAudio?.clear();this.plantAudio?.clear();}}
  quiet(enabled,level=.035){
   const gain=enabled?level:1;
   if(this.quietened===enabled&&this.quietLevel===gain)return;
@@ -415,7 +455,7 @@ export class Effects{
  garlicBreath(style){
   if(!this.sound||!this.audio)return;
   const audio=this.audio,t=audio.currentTime,inhale=style==='inhale',sneeze=style==='sneeze';
-  const life=sneeze?.53:inhale?.29:style==='grow'?.26:.15;
+  const puff=style==='puff',life=sneeze?.53:inhale?.29:style==='grow'?.26:.19;
   const count=Math.ceil(audio.sampleRate*life),buffer=audio.createBuffer(1,count,audio.sampleRate);
   const data=buffer.getChannelData(0),rng=seededRandom(8754);
   for(let i=0;i<count;i++){
@@ -424,20 +464,20 @@ export class Effects{
   }
   const sound=audio.createBufferSource(),filter=audio.createBiquadFilter(),volume=audio.createGain();
   filter.type='bandpass';
-  filter.Q.value=sneeze?1.55:.75;
-  filter.frequency.setValueAtTime(inhale?440:sneeze?1380:630,t);
-  filter.frequency.exponentialRampToValueAtTime(inhale?980:sneeze?490:980,t+life*.8);
+  filter.Q.value=sneeze?.92:.75;
+  filter.frequency.setValueAtTime(inhale?440:sneeze?830:puff?540:630,t);
+  filter.frequency.exponentialRampToValueAtTime(inhale?980:sneeze?280:puff?220:980,t+life*.8);
   volume.gain.setValueAtTime(.001,t);
-  volume.gain.linearRampToValueAtTime(sneeze?.31:inhale?.19:.10,t+life*(inhale?.76:sneeze?.10:.28));
+  volume.gain.linearRampToValueAtTime(sneeze?.37:inhale?.19:puff?.15:.10,t+life*(inhale?.76:sneeze?.10:.21));
   volume.gain.exponentialRampToValueAtTime(.001,t+life);
   sound.buffer=buffer;
   sound.connect(filter).connect(volume).connect(inhale||sneeze?audio.destination:this.audioBus);
   sound.start(t);
   if(sneeze){
    const osc=audio.createOscillator(),voice=audio.createGain();
-   osc.type='triangle';osc.frequency.setValueAtTime(210,t);
-   osc.frequency.linearRampToValueAtTime(370,t+.082);
-   osc.frequency.exponentialRampToValueAtTime(119,t+.31);
+   osc.type='triangle';osc.frequency.setValueAtTime(151,t);
+   osc.frequency.linearRampToValueAtTime(210,t+.067);
+   osc.frequency.exponentialRampToValueAtTime(75,t+.31);
    voice.gain.setValueAtTime(.001,t);voice.gain.linearRampToValueAtTime(.092,t+.065);
    voice.gain.exponentialRampToValueAtTime(.001,t+.37);
    osc.connect(voice).connect(audio.destination);osc.start(t);osc.stop(t+.38);
@@ -486,7 +526,7 @@ export class Effects{
  }
  kernelAudio(beat){
   if(!this.sound||!this.audio)return;
-  const map={start:[172,.25,.026],beat:[246,.16,.028],hit:[420,.12,.023],verdict:[58,.93,.067]};
+  const map={start:[117,.25,.026],beat:[137,.18,.035],hit:[420,.12,.023],verdict:[58,.93,.067]};
   const [frequency,length,volume]=map[beat]??map.hit,a=this.audio,t=a.currentTime;
   const osc=a.createOscillator(),gain=a.createGain();
   osc.type=beat==='verdict'?'triangle':'sine';osc.frequency.setValueAtTime(frequency,t);
@@ -576,7 +616,7 @@ export class Effects{
  }
  yetiTone(kind){
   if(!this.sound||!this.audio)return;
-  const spec={start:[188,82,.43,.045],hit:[420,105,.25,.055],roar:[46,29,.92,.09],hold:[41,37,.24,.025]}[kind],audio=this.audio,t=audio.currentTime;
+  const spec={start:[188,82,.43,.045],hit:[420,105,.25,.055],roar:[46,29,.92,.09],crack:[597,52,.43,.072],hold:[41,37,.24,.025]}[kind],audio=this.audio,t=audio.currentTime;
   const osc=audio.createOscillator(),gain=audio.createGain();osc.type='triangle';osc.frequency.setValueAtTime(spec[0],t);osc.frequency.exponentialRampToValueAtTime(spec[1],t+spec[2]*.82);gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(spec[3],t+.04);gain.gain.exponentialRampToValueAtTime(.0001,t+spec[2]);osc.connect(gain).connect(kind==='roar'?audio.destination:this.audioBus);osc.start(t);osc.stop(t+spec[2]+.01);
  }
  mineTone(kind){
@@ -682,5 +722,5 @@ export class Effects{
  }
  tone(kind){if(!this.sound||!this.audio)return;const t=this.audio.currentTime;if(kind==='shot'&&t-this.lastTone<.08)return;this.lastTone=t;const osc=this.audio.createOscillator(),gain=this.audio.createGain(),horn=kind==='warHorn';osc.type=kind==='boom'||horn?'triangle':'sine';const f=horn?110:kind==='circusBeat'?58:kind==='boom'?95:kind==='ice'?850:kind==='merge'?520:kind==='break'?230:430;const length=horn?.56:.18;osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(Math.max(30,f*(horn?.72:.35)),t+length*.78);gain.gain.setValueAtTime(horn?.012:.035,t);if(horn)gain.gain.linearRampToValueAtTime(.055,t+.08);gain.gain.exponentialRampToValueAtTime(.0001,t+length);osc.connect(gain).connect(this.audioBus);osc.start(t);osc.stop(t+length+.01);}
  dispose(){this.clear();this.brushCross?.dispose();this.shared.forEach(g=>g.dispose());this.colors.forEach(m=>m.dispose());if(this.audio)this.audio.close();}
- clear(){for(const p of this.particles)this.scene.remove(p.mesh);this.particles=[];for(const e of this.active)this.remove(e);this.active=[];this.shake=0;}
+ clear(){for(const p of this.particles)this.scene.remove(p.mesh);this.particles=[];for(const e of this.active)this.remove(e);this.active=[];this.shake=0;this.projectileAudio?.clear();this.plantAudio?.clear();}
 }

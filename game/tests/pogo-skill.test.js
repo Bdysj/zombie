@@ -103,8 +103,13 @@ test('高坚果挡住常规越障，磁力菇夺取弹簧后仍可施法但无�
  u.pogoReadyAt=5;
  u.speed=0;
  advance(battle,1);
+ assert.equal(magnet.skill?.kind,magnet.kind);
+ assert.ok(!u.pogoDisarmed);
+ advance(battle,19);
  assert.equal(u.pogoDisarmed,true);
- assert.equal(battle.events.find(e=>e.type==='pogoDisarmed').receiver,magnet.id);
+ const disarms=()=>battle.events.filter(e=>e.type==='pogoDisarmed'&&e.id===u.id);
+ assert.equal(disarms().length,1);
+ assert.equal(disarms()[0].receiver,magnet.id);
  const front=plant(battle,4,3);
  front.x=u.x-.76;
  advance(battle,1);
@@ -117,6 +122,7 @@ test('高坚果挡住常规越障，磁力菇夺取弹簧后仍可施法但无�
  advance(battle,60);
  assert.equal(u.pogoCast,undefined);
  assert.equal(u.pogoDisarmed,true);
+ assert.equal(disarms().length,1);
  assert.equal(isAirborne(u,battle.time),false);
  assert.equal(u.x,cellX(4));
  assert.ok(u.col<RULES.cols);

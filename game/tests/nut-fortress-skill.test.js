@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
 import {RULES,cellX} from '../config.js';
-import {AMBER_NUT,TALL_NUT,FORTRESS_STARS,fortressTargetPose} from '../nut-fortress-skill.js';
+import {AMBER_NUT,TALL_NUT,FORTRESS_STARS,amberPlateSpeed,fortressTargetPose} from '../nut-fortress-skill.js';
 import {EFFECTS,defenseFactor,isAirborne,statusOf} from '../statuses.js';
 
 const FRAME=1/60;
@@ -43,8 +43,19 @@ test('four amber shields are capped per target and grant a 20% temporary ward',(
   const guard=statusOf(u,'barrier',b.time);
   close(guard.capacity,u.maxHp*.2);
   close(guard.until-guard.started,5);
+  b.hit(u,12,{source:near.id,damageMode:'fixed'});
+  assert.equal(b.events.find(e=>e.type==='fortressBlock'&&e.id===u.id).at,b.time);
   until(b,1.95);
   assert.equal(hits(b,near,'amberShield').length,3);
+  const s=FORTRESS_STARS[AMBER_NUT][1];
+  for(const [type,travel] of [['fortressShieldLaunch',0],['fortressShieldReturn',s.travel]]){
+    const cues=b.events.filter(e=>e.type===type);
+    assert.equal(cues.length,s.count);
+    for(const [index,cue] of cues.entries()){
+      assert.equal(cue.index,index);
+      assert.ok(Math.abs(cue.at-u.skill.start-s.launch-index*s.spacing-travel)<FRAME+1e-8);
+    }
+  }
   close(near.maxHp-near.hp,u.damage*4);
   assert.equal(far.hp,far.maxHp);
 });
@@ -91,6 +102,7 @@ test('the rotating amber bastion deals at most 1200% across three rows and buffs
   close(b.statuses.damageFactor(ally,b.time),.4);
   assert.equal(b.statuses.damageFactor(off,b.time),1);
   assert.equal(b.events.filter(e=>e.type==='fortressShieldLand').length,12);
+  assert.deepEqual(b.events.filter(e=>e.type==='fortressFormation').map(e=>e.stage),[1,2]);
 });
 
 test('stone ridge shoots five columns forward and knocks targets airborne',()=>{
@@ -188,8 +200,21 @@ for(const kind of [AMBER_NUT,TALL_NUT]){
       const guard=statusOf(ally,'barrier',b.time);
       close(guard.capacity,ally.maxHp*.50);
       close(guard.until-guard.started,10);
+      const landings=b.events.filter(e=>e.type==='fortressRiteLand');
+      assert.equal(landings.length,3);
+      const arrivals=Array.from({length:s.plates},(_,i)=>rite.start+s.fall+(s.verdict-s.fall)/amberPlateSpeed(i));
+      for(const event of landings){
+        assert.ok(arrivals.some(at=>event.at>=at-1e-8&&event.at<at+FRAME+1e-8));
+        assert.ok(event.at<rite.verdict);
+      }
+      assert.ok(b.events.filter(e=>e.type==='fortressRenew').every(e=>Math.abs(e.at-rite.verdict)<1e-8));
     }
     until(b,rite.end);
+    const recalls=b.events.filter(e=>e.type==='fortressRecall');
+    if(kind===AMBER_NUT){
+      assert.equal(recalls.length,1);
+      close(recalls[0].at-rite.start,s.rest);
+    }else assert.equal(recalls.length,0);
     assert.equal(u.x,cellX(2));
     assert.equal(u.skill,null);
   });

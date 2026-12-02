@@ -199,6 +199,10 @@ function impact(b,u,cast,s,flight){
 
 function resolveFlights(b,u,cast,s,age){
   for(const flight of cast.flights){
+    if(flight.fromCaster&&!flight.launched&&due(age,flight.start)){
+      flight.launched=true;
+      emit(b,cast,'melonLaunch',{x:flight.from.x,lane:flight.from.lane,index:flight.index});
+    }
     if(flight.done||!due(age,flight.end))continue;
     flight.done=true;
     impact(b,u,cast,s,flight);

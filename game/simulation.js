@@ -1,6 +1,7 @@
 import {skillStep} from './skills.js';
 import {RULES,PLANTS,LANE_IDS,cellX,statsFor,seededRandom,priceFor,laneZ,sourceLane} from './config.js';
 import {directDamage,areaDamage} from './combat.js';
+import {reportProjectileContact} from './projectile-flight.js';
 export class Battle{
  constructor(source,{seed=7351,training=false,starter=true}={}){
   this.source=source;this.tuning={};this.laneCounts=[0,0,0];this.rng=seededRandom(seed);this.training=training;this.phase=training?'combat':'prep';this.wave=training?10:0;this.time=0;this.waveTime=0;this.coins=RULES.initialCoins;this.defense=RULES.maxDefense;this.kills=0;this.nextId=1;this.plants=[];this.zombies=[];this.projectiles=[];this.events=[];this.spawnIndex=0;this.incomeClock=0;this.warned=new Set();this.trialClock=0;
@@ -48,10 +49,13 @@ export class Battle{
   const center={x:z?.x??s.targetX,lane:s.lane};
   if(s.kind==='bloom'){areaDamage(this,center,s.star===5?1.85:1.1,s.damage,s.source);this.emit('explosion',{...center,five:s.star===5});}
   else if(s.kind==='frost'&&s.star===5){areaDamage(this,center,1.4,s.damage,s.source,{freeze:1.2});this.emit('frost',{...center,five:true});}
-  else if(z?.hp>0){directDamage(this,z,s.damage,{source:s.source});if(s.kind==='frost'){z.slowUntil=this.time+2;this.emit('frost',{...center,five:false});}}
+  else if(z?.hp>0){reportProjectileContact(this,s,{surface:z.shield>0?'armor':'body'});directDamage(this,z,s.damage,{source:s.source});if(s.kind==='frost'){z.slowUntil=this.time+2;this.emit('frost',{...center,five:false});}}
  }
  updateProjectiles(dt){for(const s of this.projectiles){s.t+=dt;
-  if(s.mode==='radial'){const ox=s.x,oz=s.z;s.x+=s.vx*dt;s.z+=s.vz*dt;const dx=s.x-ox,dz=s.z-oz,len=dx*dx+dz*dz;const hits=this.zombies.filter(z=>{if(z.hp<=0)return false;const t=Math.max(0,Math.min(1,((z.x-ox)*dx+(laneZ(z.lane)-oz)*dz)/len));return Math.hypot(z.x-ox-t*dx,laneZ(z.lane)-oz-t*dz)<.3;}).sort((a,b)=>Math.hypot(a.x-ox,laneZ(a.lane)-oz)-Math.hypot(b.x-ox,laneZ(b.lane)-oz));if(hits[0]){directDamage(this,hits[0],s.damage,{source:s.source,front:s.vx>0});s.done=true;}if(s.t>2||Math.abs(s.x)>8||Math.abs(s.z)>6)s.done=true;
+  if(s.mode==='radial'){const ox=s.x,oz=s.z;s.x+=s.vx*dt;s.z+=s.vz*dt;const dx=s.x-ox,dz=s.z-oz,len=dx*dx+dz*dz;const hits=this.zombies.filter(z=>{if(z.hp<=0)return false;const t=Math.max(0,Math.min(1,((z.x-ox)*dx+(laneZ(z.lane)-oz)*dz)/len));return Math.hypot(z.x-ox-t*dx,laneZ(z.lane)-oz-t*dz)<.3;}).sort((a,b)=>Math.hypot(a.x-ox,laneZ(a.lane)-oz)-Math.hypot(b.x-ox,laneZ(b.lane)-oz));
+   const target=hits[0],front=s.vx>0;
+   if(target){reportProjectileContact(this,s,{lane:target.lane,surface:front&&target.shield>0?'armor':'body'});directDamage(this,target,s.damage,{source:s.source,front});s.done=true;}
+   if(s.t>2||Math.abs(s.x)>8||Math.abs(s.z)>6)s.done=true;
   }else if(s.mode==='bolt'){
    const old=s.x;s.x+=9.5*dt;const z=this.zombies.filter(z=>z.hp>0&&z.lane===s.lane&&z.x+.28>=old&&z.x-.28<=s.x).sort((a,b)=>a.x-b.x)[0];
    if(z){this.impact(s,z);s.done=true;}else if(s.x>RULES.spawnX+1)s.done=true;

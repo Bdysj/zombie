@@ -367,7 +367,8 @@ export class BobsledVFX{
    obj.updateMatrix();cloud.setMatrixAt(count++,obj.matrix);
   }
   cloud.count=entry*settle>.015?count:0;cloud.instanceMatrix.needsUpdate=cloud.count>0;
-  cloud.material.uniforms.fade.value=.71*entry*settle;
+  const reveal=sledEase(age,6.08,6.36)*(1-sledEase(age,6.54,6.94));
+  cloud.material.uniforms.fade.value=.71*entry*settle*(1-.60*reveal);
   cloud.material.uniforms.time.value=flow;
   const ahead=sledEase(age,2.27,2.57)*(1-sledEase(age,3.58,3.89));
   const finish=sledEase(age,5.80,6.01)*(1-sledEase(age,6.42,6.65));

@@ -17,6 +17,20 @@ export function startKnock(battle, caster, target, landing, {
     toLane, toCol: columnAt(toX), airborne, duration});
 }
 
+export function slideOnBoard(battle,caster,target,dx,{kind,duration=.24}){
+  if(!dx||target.hp<=0||target.knockFlight||target.finaleLock||!battle.canMove(target)||
+    battle.blocksMobility(target)||target.mireCast||target.mireSink?.full)return;
+  const lane=Math.round(target.lane),radius=footprintRadius(target);
+  const end=clampBoardX(target.x+dx,radius),steps=Math.ceil(Math.abs(end-target.x)/.12);
+  let x=target.x;
+  for(let i=1;i<=steps;i++){
+    const next=target.x+(end-target.x)*i/steps;
+    if(battle.placementBlockers(target,lane,columnAt(next)).length)break;
+    x=next;
+  }
+  if(Math.abs(x-target.x)>.06)startKnock(battle,caster,target,{x,lane},{kind,duration,airborne:false});
+}
+
 export function tickKnockFlight(battle, unit, alternateLanding){
   const flight=unit.knockFlight;
   if(!flight||unit.hp<=0)return;

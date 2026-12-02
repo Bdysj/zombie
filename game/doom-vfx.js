@@ -88,7 +88,6 @@ export class DoomVFX{
     const events=this.world.effects;
     this.cataclysm.event(e);
     if(e.type==='doomDetonate'){
-      events.tone('boom');
       if(!this.world.reduced)events.shake=Math.max(events.shake,.10);
     }else if(e.type==='doomWipe'){
       if(!this.world.reduced)events.shake=Math.max(events.shake,.26);

@@ -4,6 +4,21 @@ import {makeGlow,ring} from './visuals.js';
 
 export const TAU=Math.PI*2;
 
+const screenCorner=new T.Vector3();
+
+export function stageTopOffset(camera,object,bounds,limit){
+  camera.updateWorldMatrix(true,false);
+  object.updateWorldMatrix(true,false);
+  const {min,max}=bounds;
+  let top=-Infinity;
+  for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
+    const point=screenCorner.set(x,y,z).applyMatrix4(object.matrixWorld).project(camera);
+    top=Math.max(top,point.y);
+  }
+  const screenUnitsPerHeight=camera.projectionMatrix.elements[5]*camera.matrixWorld.elements[5];
+  return Math.max(0,top-limit)/screenUnitsPerHeight;
+}
+
 export function luminous(color,opacity=1,blending=T.AdditiveBlending){
   return new T.MeshBasicMaterial({color,opacity,blending,depthWrite:false,toneMapped:false,transparent:true,side:T.DoubleSide});
 }
@@ -44,7 +59,7 @@ export function captureStageFragments(world,event,shards,bursts,{
   for(const mark of event.victims){
     const actor=world.actors.entries.get(mark.id);
     if(!actor?.sprite.material.map)continue;
-    const source=actor.sprite,fade={value:0};
+    const source=actor.sprite,initialCut=immediateShatter?.09:0,fade={value:initialCut};
     const material=luminous(color,.96,T.NormalBlending);
     material.map=source.material.map;material.alphaTest=.05;
     material.onBeforeCompile=shader=>{
@@ -66,7 +81,7 @@ export function captureStageFragments(world,event,shards,bursts,{
     if(poseFromMark)root.position.set(mark.x,mark.y,mark.z);
     else root.position.copy(actor.root.position);
     mesh.position.copy(source.position);mesh.quaternion.copy(source.quaternion);mesh.scale.copy(source.scale);
-    root.add(mesh);world.scene.add(root);shards.push({root,fade,start:event.at,hold:linger?.085:0});
+    root.add(mesh);world.scene.add(root);shards.push({root,fade,initialCut,start:event.at,hold:linger?.085:0});
     bursts.spawn({...event,id:mark.id,x:mark.x,lane:mark.lane,at:event.at+(linger?.09:0)},
       {color,count:reduced?3:Math.round(13*burstScale),radius:.94*burstScale,life:.54,rings:false,blades:true});
     if(crystal)bursts.spawn({...event,id:mark.id,x:mark.x,lane:mark.lane,at:event.at+.13},
@@ -75,13 +90,93 @@ export function captureStageFragments(world,event,shards,bursts,{
 }
 
 export function updateStageFragments(shards,time){
-  return shards.filter(({root,fade,start,hold=0})=>{
+  return shards.filter(({root,fade,start,initialCut=0,hold=0})=>{
     const age=time-start-hold,t=Math.max(0,age/.55);
     if(t>=1){releaseStage(root);return false;}
-    fade.value=t**1.31;
+    fade.value=initialCut+(1-initialCut)*t**1.31;
     root.scale.set(1+.13*t,1+.27*t,1);
     return true;
   });
+}
+
+const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const up=vec(0,1);
+const floorShader=`
+  float noise(vec2 p){return fract(sin(dot(p,vec2(9.8,73.6)))*43758.54);}
+  void main(){
+    vec2 p=q*2.-1.;float a=atan(p.y,p.x), r=length(p);
+    float wave=sin(r*32.-t*5.+sin(a*7.+t)*2.1);
+    float threads=pow(.5+.5*sin(a*12.+3.*sin(r*13.-t)),7.);
+    float fade=1.-smoothstep(.16,.99,r+.07*sin(a*7.+t)+.045*sin(a*17.));
+    float fleck=noise(floor(p*32.));
+    gl_FragColor=vec4(tint,alpha*fade*(.10+.36*threads+.40*pow(max(0.,wave),6.))*(.68+.32*fleck));
+  }`;
+const lightShader=`
+  void main(){
+    float rim=.48+.52*sin(q.x*3.14159);
+    float profile=sin(q.y*3.14159);
+    float breakUp=.55+.45*pow(.5+.5*sin(q.y*41.-t*13.+q.x*19.),2.);
+    gl_FragColor=vec4(tint,alpha*rim*profile*breakUp);
+  }`;
+export class StageScene{
+  nodes=new Map();
+  constructor(world){this.world=world;this.root=new T.Group();world.scene.add(this.root);}
+  use(key,create){
+    if(!this.nodes.has(key)){const node=create();this.nodes.set(key,node);this.root.add(node);}
+    const node=this.nodes.get(key);node.visible=true;return node;
+  }
+  reset(){for(const node of this.nodes.values())node.visible=false;}
+  halo(key,p,scale,color,alpha){
+    const node=this.use(key,()=>makeGlow(this.world.glow,color,scale,alpha));
+    node.position.copy(p);node.scale.set(scale,scale,1);node.material.opacity=alpha;return node;
+  }
+  field(key,p,w,d,t,color,alpha){
+    const node=this.use(key,()=>fieldMesh(new T.PlaneGeometry(2,2),floorShader,{color}));
+    node.position.copy(p).setY(.15);node.rotation.x=-Math.PI/2;node.scale.set(w,d,1);
+    node.material.uniforms.t.value=t;node.material.uniforms.alpha.value=alpha;node.renderOrder=-4;
+  }
+  beam(key,a,b,width,t,color,alpha){
+    const node=this.use(key,()=>fieldMesh(new T.CylinderGeometry(.64,1,1,7,1,true),lightShader,{color}));
+    const dir=b.clone().sub(a);node.position.copy(a).lerp(b,.5);
+    node.scale.set(width,Math.max(.015,dir.length()),width);node.quaternion.setFromUnitVectors(up,dir.normalize());
+    const u=node.material.uniforms;u.t.value=t;u.alpha.value=alpha;return node;
+  }
+  ribbon(key,points,t,color,alpha,width){
+    const node=this.use(key,()=>{
+      const geom=new T.BufferGeometry();
+      geom.setAttribute('position',new T.BufferAttribute(new Float32Array(1800),3).setUsage(T.DynamicDrawUsage));
+      const mesh=new T.Mesh(geom,luminous(color,alpha));mesh.frustumCulled=false;return mesh;
+    });
+    const attr=node.geometry.getAttribute('position');
+    let count=0;
+    for(let i=1;i<points.length&&count+6<=attr.count;i++){
+      const a=points[i-1],b=points[i],d=b.clone().sub(a);
+      const n=vec(-d.z,.16*Math.sin(t+i*.5),d.x).normalize().multiplyScalar(width);
+      const a1=a.clone().add(n),a2=a.clone().sub(n),b1=b.clone().add(n),b2=b.clone().sub(n);
+      for(const p of [a1,a2,b1,b1,a2,b2])attr.setXYZ(count++,p.x,p.y,p.z);
+    }
+    attr.needsUpdate=true;node.geometry.setDrawRange(0,count);node.material.opacity=alpha;
+    return node;
+  }
+  trace(key,points,progress,t,color,alpha,width,trail=1){
+    const last=points.length-1,head=Math.max(0,Math.min(1,progress))*last;
+    const index=Math.floor(head),tip=points[index].clone().lerp(points[Math.min(index+1,last)],head-index);
+    const start=Math.max(0,Math.floor(head-last*trail));
+    this.ribbon(key,[...points.slice(start,index+1),tip],t,color,alpha,width);
+    return tip;
+  }
+  orb(key,p,size,t,color,opacity=1){
+    const node=this.use(key,()=>new T.Mesh(new T.IcosahedronGeometry(1,1),luminous(color,opacity,T.NormalBlending)));
+    node.position.copy(p);node.rotation.set(t*.76,t*1.51,t*.6);
+    node.scale.set(size*.82,size,size*.85);node.material.opacity=opacity;return node;
+  }
+  orbit(key,p,r,height,t,color,alpha,tilt=0){
+    const points=Array.from({length:29},(_,i)=>{
+      const a=i*TAU/28;return p.clone().add(vec(Math.cos(a)*r,Math.sin(a)*height,Math.sin(a)*r*.65+Math.cos(a)*tilt));
+    });
+    this.ribbon(key,points,t,color,alpha,.029);
+  }
+  dispose(){releaseStage(this.root);}
 }
 
 export class StageBursts{
@@ -140,12 +235,12 @@ export class StageBursts{
       if(!e.root.visible)return true;
       const elapsed=Math.max(0,time-e.start),age=elapsed-.65*Math.min(elapsed,e.slowFor),p=age/e.life;
       if(p>=1){releaseStage(e.root);return false;}
-      const fade=(1-p)**1.65;
+      const fade=(1-p)**1.65,flash=fade*this.world.flashScale;
       e.wave.scale.setScalar(.14+e.radius*(1-(1-p)**2));e.wave.material.opacity=fade;
-      e.echo.scale.setScalar(.11+e.radius*.73*p);e.echo.material.opacity=fade*.69;
-      e.glow.material.opacity=fade*.63;
-      if(e.beam){e.beam.material.uniforms.alpha.value=fade*.86;e.beam.material.uniforms.t.value=age;}
-      if(e.bolt){e.bolt.rotation.y=age*8;e.bolt.material.opacity=fade*(.34+.66*Math.cos(age*36)**2);}
+      e.echo.scale.setScalar(.11+e.radius*.73*p);e.echo.material.opacity=flash*.69;
+      e.glow.material.opacity=flash*.63;
+      if(e.beam){e.beam.material.uniforms.alpha.value=flash*.86;e.beam.material.uniforms.t.value=age;}
+      if(e.bolt){e.bolt.rotation.y=age*8;e.bolt.material.opacity=flash*(.34+.66*Math.cos(age*36)**2);}
       e.scatter.material.opacity=fade;
       e.shards.forEach((v,i)=>{
         const speed=e.blades?1.19:.72;

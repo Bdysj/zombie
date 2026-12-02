@@ -1,4 +1,6 @@
 import {PLANTS,RULES,statsFor} from './config.js';
+import {CABBAGE,CABBAGE_STARS,CABBAGE_THROW} from './cabbage-skill.js';
+import {collectMarkedGold} from './economy-plants.js';
 import {ALMANAC_PLANTS,ALMANAC_ZOMBIES} from './almanac-cards.js';
 import {columnAt,freeBoardCell,laneGap,xDistance,xGap} from './board-occupancy.js';
 import {EFFECTS,isAirborne} from './statuses.js';
@@ -12,7 +14,7 @@ import {KERNEL as KERNEL_SKILL,kernelAmmo} from './kernel-skill.js';
 
 const EPS=1e-8;
 const card=slug=>'classic-'+slug;
-const CABBAGE=card('cabbage-pult'),KERNEL=card('kernel-pult'),MELON=card('melon-pult');
+const KERNEL=card('kernel-pult'),MELON=card('melon-pult');
 const WINTER=card('winter-melon'),CATTAIL=card('cattail');
 const MAGNET=card('magnet-shroom'),UMBRELLA=card('umbrella-leaf'),MARIGOLD=card('marigold');
 const GOLD=card('gold-magnet'),IMITATER=card('imitater');
@@ -70,21 +72,30 @@ function shoot(b,u,kind,attack){
   if(MELON_PLANTS.includes(kind))delete u.reserveActionAt;
   return;
  }
- const butter=kind===KERNEL_SKILL?kernelAmmo(b,u).butter:((u.almanacShots=(u.almanacShots??0)+1)%3===0);
+ const butter=kind===KERNEL_SKILL?kernelAmmo(b,u).butter:kind!==CABBAGE&&((u.almanacShots=(u.almanacShots??0)+1)%3===0);
+ const jade=kind===CABBAGE&&u.cabbageBoostUntil>b.time+EPS;
  b.launch(u,target,'almanacArc',attack,{kind,lane:target.lane,announce:false,butter,
-  damage:b.damage(u)*(butter?.7:1)});
+  cabbageJade:jade,damage:b.damage(u)*(butter?.7:jade?CABBAGE_STARS[4].basic:1)});
+}
+
+export const hasMagnetEquipment=z=>hasDiggerPick(z)||hasPogoSpring(z)||
+ metalGuards.has(z.type)&&faces.some(face=>shieldValue(z,face)>0);
+
+export function stripMagnetEquipment(b,u,target){
+ if(stripDiggerPick(b,target,u.id)||stripPogoSpring(b,target,u))return true;
+ if(!metalGuards.has(target.type))return false;
+ const face=faces.slice().sort((a,c)=>shieldValue(target,c)-shieldValue(target,a))[0];
+ const amount=absorbShield(target,face,shieldValue(target,face));
+ if(!amount)return false;
+ b.emit('shieldBreak',{id:target.id,x:target.x,lane:target.lane,face,source:u.id,amount});
+ return true;
 }
 
 function stripArmor(b,u,attack){
- const enemies=b.targets(attack).filter(z=>distance(u,z)<=u.range&&(hasDiggerPick(z)||hasPogoSpring(z)||
-  metalGuards.has(z.type)&&faces.some(face=>shieldValue(z,face)>0)));
+ const enemies=b.targets(attack).filter(z=>distance(u,z)<=u.range&&hasMagnetEquipment(z));
  const target=nearest(u,enemies);
- if(!target)return;
- if(stripDiggerPick(b,target,u.id)||stripPogoSpring(b,target,u)){begin(b,u,MAGNET);impact(b,u,MAGNET,target.x,target.lane);return;}
- const face=faces.slice().sort((a,c)=>shieldValue(target,c)-shieldValue(target,a))[0];
- const amount=absorbShield(target,face,shieldValue(target,face));
+ if(!target||!stripMagnetEquipment(b,u,target))return;
  begin(b,u,MAGNET);
- b.emit('shieldBreak',{id:target.id,x:target.x,lane:target.lane,face,source:u.id,amount});
  impact(b,u,MAGNET,target.x,target.lane);
 }
 
@@ -130,28 +141,23 @@ export function tickAlmanacPlant(b,u){
   return;
  }
  const target=aimPlant(b,u,kind,attack);
- if(target)cast(b,u,kind,target,MELON_PLANTS.includes(kind)?MELON_THROW_TIME:.55);
+ if(target)cast(b,u,kind,target,MELON_PLANTS.includes(kind)?MELON_THROW_TIME:kind===CABBAGE?CABBAGE_THROW:.55);
 }
 
 export function interceptPlantLob(b,shot,target){
- if(shot.mode!=='lob'&&shot.mode!=='almanacArc')return false;
- const center={x:target?.x??shot.targetX,lane:target?.lane??shot.lane};
- const umbrella=nearest(center,b.units.filter(u=>u.abilityId===UMBRELLA&&u.team===shot.attack.targetTeam&&
-  u.team!==shot.team&&b.canAttack(u)&&u.hp>0&&u.rebirthLeft<=0&&u.cooldown<=EPS&&inArea(center,u)));
- if(!umbrella)return false;
- begin(b,umbrella,UMBRELLA);
- impact(b,umbrella,UMBRELLA,center.x,center.lane);
- return true;
+ return b.reflectPlantProjectile(shot,target);
 }
 
-export function collectAlmanacGold(b,defeated,sourceTeam){
- if(b.phase!=='combat'||b.rush||!sourceTeam||defeated.team===sourceTeam)return;
+export function collectAlmanacGold(b,defeated,sourceTeam,source){
+ if(b.phase!=='combat'||b.rush||!sourceTeam||defeated.team===sourceTeam||defeated.goldCollected)return;
  const magnet=nearest(defeated,b.units.filter(u=>u.abilityId===GOLD&&u.team===sourceTeam&&u.hp>0&&
   u.cooldown<=EPS&&u.rebirthLeft<=0&&b.canAttack(u)&&distance(u,defeated)<=u.range));
- if(!magnet)return;
+ if(!magnet){collectMarkedGold(b,defeated,sourceTeam,source);return;}
+ defeated.goldCollected=true;
  begin(b,magnet,GOLD);
  b.economy[sourceTeam]++;
- b.emit('almanacGold',{id:magnet.id,x:magnet.x,lane:magnet.lane,amount:1});
+ b.emit('almanacGold',{id:magnet.id,kind:GOLD,x:magnet.x,lane:magnet.lane,amount:1,
+  defeatId:defeated.id,fromX:defeated.x,fromLane:defeated.lane});
 }
 
 export function impactAlmanacShot(b,shot,u,target,canHit=()=>true){
@@ -161,9 +167,11 @@ export function impactAlmanacShot(b,shot,u,target,canHit=()=>true){
  for(const z of hit){
   const damage=shot.damage*(z===target?1:ratio);
   const status=shot.butter?EFFECTS.stun(1.4):shot.kind===BOSS?EFFECTS.burn(2,{damagePerSecond:damage*.14}):undefined;
-  b.strike(u,z,damage,{regularCritical:shot.normalAttack,shieldFace:'top',status,slow:shot.kind===WINTER?2.5:0,sourceTeam:shot.team});
+  b.strike(u,z,damage,{regularCritical:shot.normalAttack,shieldFace:'top',projectile:true,status,slow:shot.kind===WINTER?2.5:0,sourceTeam:shot.team});
  }
  if(ratio)b.emit('reserveImpact',{id:shot.source,kind:shot.kind,...center});
+ if(shot.kind===CABBAGE&&target)b.emit('cabbageImpact',{id:shot.source,castId:shot.id,kind:CABBAGE,...center,
+  style:shot.cabbageJade?'jade':'basic',index:0,size:shot.cabbageJade?.94:.57});
 }
 
 function landingPast(b,u,target){
@@ -174,8 +182,8 @@ function landingPast(b,u,target){
 }
 
 function cross(b,u,target,kind){
- if(!b.canMove(u)||b.blocksMobility(u)||u.almanacRouteAt>b.time||(kind===LADDER&&!u.shield)||
-    (kind===POGO&&(!hasPogoSpring(u)||target.kind===TALL_NUT)))return false;
+ if(!b.canMove(u)||b.blocksMobility(u)||u.almanacRouteAt>b.time||target.kind===TALL_NUT||
+    (kind===LADDER&&!u.shield)||(kind===POGO&&!hasPogoSpring(u)))return false;
  const landing=landingPast(b,u,target);
  if(!landing)return false;
  begin(b,u,kind);

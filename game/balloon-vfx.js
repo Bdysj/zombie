@@ -1,7 +1,7 @@
 import * as T from './three.js';
 import {RULES,laneZ,seededRandom} from './config.js';
 import {BALLOON_STARS,BALLOON_VERDICT} from './balloon-skill.js';
-import {AIR_COLORS,AIR_QUALITY,AirInstances,AirRibbon,PressureScreen} from './balloon-air.js';
+import {AIR_COLORS,AIR_QUALITY,AirInstances,AirRibbon,PressureScreen,airborneShatter} from './balloon-air.js';
 import {BalloonModels} from './balloon-models.js';
 
 const TAU=Math.PI*2;
@@ -424,6 +424,7 @@ export class BalloonVFX{
   const liftoff=peak(t,.27,1.16,3.90,5.65),building=peak(t,.73,2.6,5.79,6.06);
   const released=peak(t,6.015,6.16,6.58,7.10);
   const collapse=clip(t,6.01,6.88);
+  const clearTargets=peak(t,6.28,6.61,BALLOON_VERDICT+.19,7.38);
   for(let i=0;i<9;i++){
    const trail=e.ribbons[i],height=(i%3)*1.36;
    trail.trace((p,out)=>{
@@ -441,7 +442,8 @@ export class BalloonVFX{
    const z=(axis-1)*.77;
    const wind=peak(t,2.44,3.02,5.68,6.1);
    const sinking=peak(t,6.10+axis*.12,6.24+axis*.12,6.71,6.99);
-   this.funnel(trail,x,z,t>=6?t:locked,(4.63+gather*.77)*(1-.87*retreat),r,k/3+axis*.25,wind*.64+sinking*.86);
+   this.funnel(trail,x,z,t>=6?t:locked,(4.63+gather*.77)*(1-.87*retreat),r,k/3+axis*.25,
+    wind*.64+sinking*.66*(1-.68*clearTargets));
   }
   for(let i=18;i<24;i++){
    const trail=e.ribbons[i],index=i-18,cone=index>2;
@@ -450,9 +452,11 @@ export class BalloonVFX{
     const a=p*TAU*(cone?1.05:2.83)+index*TAU/6-(t-6)*15.2;
     const r=cone?(.65+impact*5.65)*(1+.20*Math.sin(p*TAU)):
      .14+p*(.62+impact*.81)+.14*Math.sin(a*1.9);
-    out.set(Math.cos(a)*r,cone?lerp(centerY,.19,impact)+Math.sin(a)*.52:
+    const descent=lerp(lerp(centerY,.19,impact),.16,clearTargets);
+    out.set(Math.cos(a)*r,cone?descent+Math.sin(a)*lerp(.52,.07,clearTargets):
      centerY+.59+p*(7.3+index*.57)*(1-.70*collapse),Math.sin(a)*r*.69-.34);
-   },cone?.22+impact*.14:.23,released*(cone?Math.sin(Math.PI*impact):1),t,cone?.47:.20);
+   },lerp(cone?.22+impact*.14:.23,cone?.061:.13,clearTargets),
+   released*(cone?Math.sin(Math.PI*impact):1)*(1-.80*clearTargets)*this.world.flashScale,t,cone?.32:.20);
   }
   for(let i=24;i<27;i++){
    const trail=e.ribbons[i],phase=i-24,crack=peak(t,4.2+i%3*.15,5.66,6.12,6.43);
@@ -471,11 +475,13 @@ export class BalloonVFX{
     if(wall){
      const x=(p-.5)*17*lerp(.55,1.06,band);
      const swell=Math.cos(Math.PI*x/17)*Math.sin(band*Math.PI);
-     out.set(x,lerp(4.8,.18,band)+swell*.72,Math.sin(x*.31+phase)*.69+lerp(-1.0,2.5,band));return;
+     out.set(x,lerp(lerp(4.8,.18,band)+swell*.72,.15+swell*.09,clearTargets),
+      Math.sin(x*.31+phase)*.69+lerp(-1.0,2.5,band));return;
     }
     const distance=1.5+p*(2.3+branch),zig=Math.sin(Math.floor(p*17)*3.38+n)*.25;
     out.set(Math.cos(phase)*distance+zig,3.5+p*Math.sin(phase)*1.7+zig,Math.sin(phase)*distance*.88+p*.82);
-   },wall?.28:.023,surge*(wall?1:.83),locked,wall?.46:.18);
+   },wall?lerp(.28,.057,clearTargets):.023,
+   surge*(wall?(1-.75*clearTargets)*this.world.flashScale:.83),locked,wall?.29:.18);
   }
   for(const [i,field] of e.fields.entries()){
    const wave=clip(t,BALLOON_VERDICT+i*.027,7.52+i*.021);
@@ -519,11 +525,11 @@ export class BalloonVFX{
     const source=actor.sprite,material=new T.MeshBasicMaterial({
      map:source.material.map,transparent:true,alphaTest:.06,side:T.DoubleSide,depthWrite:false,fog:false,toneMapped:false
     });
-    const whiteout={value:0};
+    const whiteout={value:0},shatterCut={value:0};
     material.onBeforeCompile=shader=>{
-     shader.uniforms.whiteout=whiteout;
-     shader.fragmentShader='uniform float whiteout;\n'+shader.fragmentShader.replace('#include <map_fragment>',
-      '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.96,1.),whiteout);');
+     Object.assign(shader.uniforms,{whiteout,shatterCut});
+     shader.fragmentShader='uniform float whiteout,shatterCut;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>\n${airborneShatter}\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.96,1.),whiteout);`);
     };
     material.customProgramCacheKey=()=> 'floating-plant';
     const sprite=new T.Mesh(source.geometry.clone(),material);root.add(sprite);sprite.renderOrder=5;
@@ -531,16 +537,17 @@ export class BalloonVFX{
     const seal=this.models.field(e.root,ice);seal.position.z=laneZ(mark.lane);
     const line=five?new AirRibbon(ice,22):null;
     if(line){e.root.add(line);line.userData.uniqueMaterial=true;line.userData.uniqueGeometry=true;}
-    copy={root,bubble,sprite,whiteout,seal,line,height:actor.height};e.targets.set(mark.id,copy);
+    copy={root,bubble,sprite,whiteout,shatterCut,seal,line,height:actor.height};e.targets.set(mark.id,copy);
    }
    if(!copy)continue;
-   const {root,bubble,sprite,whiteout,seal,line,height}=copy;
+   const {root,bubble,sprite,whiteout,shatterCut,seal,line,height}=copy;
    const phase=i*.86,lift=five?ease(t,2.44,3.71):fleet?ease(t,1.28,1.72):ease(t,.52+i*.012,.92+i*.019);
    const drop=five?ease(t,6.50,until):ease(t,fleet?3.79:2.15,until);
    const leave=clip(t,until,until+(five?.51:.23));
+   const broken=five&&e.cast.executed&&t+1e-8>=until;
    const above=lift*(1-drop)*(five?1.10+.38*Math.sin(phase):fleet?.82+.24*Math.sin(phase):1.58+.35*Math.sin(phase));
    const x=(five?mark.x:unit?.x??mark.x),z=laneZ(five?mark.lane:unit?.lane??mark.lane);
-   root.visible=(locked&&lift>.012)||(five&&leave>0&&leave<1);
+   root.visible=locked&&lift>.012||broken&&leave<1;
    this.field(seal,x,z,.62+lift*.32,(1-drop)*(five?.57*ease(t,0,.47):lift*.49),wobbleTime+phase,drop);
    root.position.set(x+above*Math.sin(wobbleTime*5+phase)*.12,.10+above+leave*.92,z);
    const joltAt=e.jolts.get(mark.id)??-100,jolt=1-clip(b.time,joltAt,joltAt+.28);
@@ -556,12 +563,13 @@ export class BalloonVFX{
    const squeeze=peak(t,until-.25,until-.04,until-.013,until+.09);
    bubble.position.y=height*.49;
    bubble.scale.set(r*(1+.47*squeeze),r*(1.18-.69*squeeze),r*(1+.38*squeeze));
-   bubble.visible=leave<=0;
+   bubble.visible=!broken&&leave<=0;
    const strain=five?peak(t,3.89,5.66,6.69,until):lift;
    bubble.material.uniforms.clock.value=wobbleTime;
-   bubble.material.uniforms.alpha.value=lift*(.78+.19*squeeze);
+   bubble.material.uniforms.alpha.value=lift*(.78+.19*squeeze)*(five?1-.48*ease(t,6.52,until):1);
    bubble.material.uniforms.stress.value=strain+squeeze;
-   whiteout.value=five?Math.max(ease(t,until-.10,until+.07),jolt*.66):.13*lift;
+   whiteout.value=(five?Math.max(.42*ease(t,until-.09,until+.07),jolt*.56):.13*lift)*this.world.flashScale;
+   shatterCut.value=broken?.12+.88*leave:0;
    sprite.material.opacity=1-leave;
    if(five&&line){
     const grip=peak(t,4.0,4.86,6.51,until);
@@ -578,6 +586,7 @@ export class BalloonVFX{
   const now=five?Math.min(t,5.7):t;
   const rupture=five?6:3.5;
   const fade=1-ease(t,five?7.25:4.02,five?8:4.5);
+  const reveal=five?peak(t,6.35,6.67,6.84,7.21):0;
   cloud.count=0;bubbles.count=0;debris.count=0;
   for(let i=0;i<Math.min(cloud.limit,q.clouds);i++){
    const [r,a,h,s,b,f]=random[i+16];
@@ -592,7 +601,8 @@ export class BalloonVFX{
     const cz=z+Math.sin(angle)*radius*(five?.67:.40);
     const y=lerp((h*h)*4.5+.74,.10,surge**1.43);
     const size=(1.23+s*(five?2.18:1.73))*(.73+.41*sink);
-    cloud.put(cx,y,cz,size,size*(.37+h*.15),1,b<.31?0xb5c7eb:white,fade*(.32*change+.71*sink),-.59,surge*.34,f*.64-.32);
+    cloud.put(cx,y,cz,size,size*(.37+h*.15),1,b<.31?0xb5c7eb:white,
+     fade*(.32*change+.71*sink)*(1-.60*reveal),-.59,surge*.34,f*.64-.32);
    }else{
     const hits=BALLOON_STARS[star-1].hits,pair=hits[i%hits.length],mark=cast.targets[i%cast.targets.length];
     const age=clip(t,pair[0]+a*.10,pair[0]+.65+b*.10);

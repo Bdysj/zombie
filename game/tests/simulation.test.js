@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {Battle} from '../simulation.js';
 import {directDamage,areaDamage} from '../combat.js';
 import {RULES} from '../config.js';
-const source=JSON.parse(readFileSync(new URL('../../design/zombies/zombies-and-waves.json',import.meta.url)));
+const source=JSON.parse(readFileSync(new URL('./fixtures/legacy-zombies-and-waves.json',import.meta.url)));
 const blank=()=>new Battle(source,{starter:false});
 function run(b,seconds){for(let t=0;t<seconds;t+=1/60){b.step(1/60);b.drain();}}
 test('source campaign retains all 10 waves and 42 timed spawns',()=>{assert.equal(source.waves.length,10);assert.equal(source.waves.reduce((n,w)=>n+w.spawns.length,0),42);});

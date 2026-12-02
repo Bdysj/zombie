@@ -245,7 +245,7 @@ export function tickChomper(b,u){
     u.classicActionAt=b.time;
     b.emit('classicPlantAction',{id:u.id,kind:CHOMPER,x:u.x,lane:u.lane});
     if(star===2)cast.target=targets[0].id;
-    if(star===3)cast.acid=acidLandings(cast,s,targets);
+    if(star===3){cast.acid=acidLandings(cast,s,targets);cast.launched=0;}
     if(star===5)startRite(b,u,cast,s,targets);
   }
   const age=b.time-cast.start;
@@ -256,6 +256,10 @@ export function tickChomper(b,u){
     b.emit('chompBite',{id:u.id,x:target?.x??u.x+u.direction*.85,lane:u.lane,star});
   }else if(star===2)tickTongue(b,u,cast,s,age);
   else if(star===3){
+    while(cast.acid[cast.launched]&&attained(age,cast.acid[cast.launched].launch)){
+      const index=cast.launched++;
+      b.emit('chompAcidLaunch',{id:u.id,x:cast.x,lane:cast.lane,index,star});
+    }
     while(cast.acid[cast.index]&&attained(age,cast.acid[cast.index].impact)){
       const {x,lane}=cast.acid[cast.index++];
       // All three pools share this cast's target budget, including after their caster returns to idle.

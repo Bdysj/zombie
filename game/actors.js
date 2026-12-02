@@ -15,7 +15,14 @@ import {chompActorPose} from './chomper-skill.js';
 import {gloomActorPose} from './gloom-shroom-skill.js';
 import {AMBER_NUT,FORTRESS_PLANTS,fortressActorPose} from './nut-fortress-skill.js';
 import {MELON_PLANTS,WINTER_MELON,MELON_RECOVERY,MELON_RELEASE_PIXEL,MELON_THROW_TIME,melonActorPose,melonThrowFrame} from './melon-skill.js';
+import {CABBAGE,CABBAGE_THROW,cabbageActorFrame} from './cabbage-skill.js';
+import {OFFENSE_PLANTS,OFFENSE_VERDICT,offenseMouth,offensePose,PEA,SCAREDY} from './plant-offense.js';
+import {specialPose} from './plant-special-vfx.js';
+import {ICE,SPECIAL_SPECS} from './plant-special-specs.js';
+import {ECONOMY_PLANTS,ECONOMY_VERDICT,SUN_SHROOM,economyPose,sunShroomSize} from './economy-plants.js';
 import {YETI,YETI_STARS} from './yeti-skill.js';
+import {finalRosterPose} from './final-roster-pose.js';
+import {LADDER,ROSTER_VERDICT} from './final-roster-cards.js';
 import {DIGGER} from './digger-skill.js';
 import {DIGGER_ACTIONS,diggerClip,diggerPose} from './digger-pose.js';
 import {BALLOON} from './balloon-skill.js';
@@ -63,7 +70,7 @@ import {armoredDucky,bareDuckyClip} from './armored-ducky-skill.js';
 import {armoredDuckPose} from './armored-ducky-vfx.js';
 import {DANCE_KING} from './dance-king-skill.js';
 import {kingPose,riderPose} from './rider-and-king-pose.js';
-import {clampBoardX,clampBoardZ,footprintRadius} from './board-occupancy.js';
+import {clampBoardX,clampBoardZ,columnAt,footprintRadius} from './board-occupancy.js';
 import {WOODLAND_STARS,woodlandPosition} from './woodland-mushroom-skill.js';
 import {woodlandActorPose} from './woodland-assassin-vfx.js';
 import {umberAttackProgress,umberPosition} from './umber-mushroom-skill.js';
@@ -151,7 +158,7 @@ function makeStar(){
 }
 export class Actors{
  mouthPose=new MouthPose();
- scheduledCatalogPacks=new Set();
+ catalogPackLoads=new Map();
  constructor(world){this.world=world;this.scene=world.scene;this.entries=new Map();this.shots=new Map();this.textures={};this.meta={};this.shadowGeometry=new T.CircleGeometry(.55,24);this.sphereGeometry=new T.SphereGeometry(1,10,8);this.iceGeometry=new T.OctahedronGeometry(1);this.shared=new Set([this.shadowGeometry,this.sphereGeometry,this.iceGeometry]);this.radials=new T.InstancedMesh(this.sphereGeometry,new T.MeshBasicMaterial({color:0xd3ff79,toneMapped:false}),900);this.radials.instanceMatrix.setUsage(T.DynamicDrawUsage);this.radials.count=0;this.radials.frustumCulled=false;this.scene.add(this.radials);this.dummy=new T.Object3D();this.fireworkPose=new FireworkPose(this);this.frostPose=new FrostPose(this);this.vinePose=new VinePose(this);this.statusVfx=new StatusVFX(world);}
  async loadTexture(path,pixelArt=false){const tex=await new T.TextureLoader().loadAsync(path);tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;tex.minFilter=tex.magFilter=pixelArt?T.NearestFilter:T.LinearFilter;return tex;}
  async load(){const r=await fetch('./game/assets/atlases.json');if(!r.ok)throw Error('角色图集清单加载失败');this.meta=await r.json();
@@ -180,7 +187,7 @@ export class Actors{
   for(const [i,key] of clips.entries()){this.meta[key]=viewport?{...index[key],...viewport}:index[key];this.textures[key]=textures[i];}
  }
  ensureCatalogPack(kind){
-  if(this.scheduledCatalogPacks.has(kind))return;
+  if(this.catalogPackLoads.has(kind))return this.catalogPackLoads.get(kind);
   const pack=supplementalClips[kind];
   const card=BATTLE_CARDS[kind]??MELEE_PLANTS[kind];
   let load;
@@ -190,8 +197,9 @@ export class Actors{
    const keys=['idle','attack','death','battle-attack','hide'].map(action=>plantKey(kind,action));
    load=this.catalogClips().then(index=>this.loadCatalogClips(keys.filter(key=>index[key])));
   }else return;
-  this.scheduledCatalogPacks.add(kind);
-  load.catch(error=>console.warn(error));
+  const tracked=load.catch(error=>console.warn(error));
+  this.catalogPackLoads.set(kind,tracked);
+  return tracked;
  }
  plane(clip,height=1.55){const geo=new T.PlaneGeometry(1,1);geo.translate(0,.5,0);const mat=new T.MeshBasicMaterial({map:this.textures[clip],transparent:true,alphaTest:.045,depthWrite:false,side:T.DoubleSide});const a=new T.Mesh(geo,mat);a.scale.set(height*this.meta[clip].width/this.meta[clip].height,height,1);a.quaternion.copy(this.world.camera.quaternion);return a;}
  frame(sprite,clip,ms,oneShot=false){const m=this.meta[clip];if(!m)return;let t=oneShot?Math.min(ms,m.totalMs-1):ms%m.totalMs,index=0;while(index<m.frameCount-1&&t>=m.durations[index]){t-=m.durations[index++];}
@@ -205,10 +213,12 @@ export class Actors{
  }
  create(entity,plant){
   const root=new T.Group();this.scene.add(root);const preview=BATTLE_PREVIEWS[entity.type];const clip=plant?(this.meta[PLANTS[entity.kind].clip]?PLANTS[entity.kind].clip:'bloom'):preview?.idle??(entity.type==='charger'?'charger-walk':entity.type==='shield'?'shield-walk':'normal-walk');const height=plant?(entity.kind==='nut'?.8:1):(preview?.height??1.1);
-  const sprite=this.plane(clip,height);root.add(sprite);const shadow=new T.Mesh(this.shadowGeometry,new T.MeshBasicMaterial({color:0x061a12,transparent:true,opacity:.3,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;shadow.scale.set(1,.55,1);root.add(shadow);
+  const mount=plant?new T.Group():root;
+  if(plant){mount.name=plantSlot(entity);root.add(mount);}
+  const sprite=this.plane(clip,height);mount.add(sprite);const shadow=new T.Mesh(this.shadowGeometry,new T.MeshBasicMaterial({color:0x061a12,transparent:true,opacity:.3,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;shadow.scale.set(1,.55,1);root.add(shadow);
   const bars=new T.Group();bars.position.y=plant?1.15:1.32;bars.quaternion.copy(this.world.camera.quaternion);root.add(bars);const back=new T.Mesh(new T.PlaneGeometry(.76,.055),new T.MeshBasicMaterial({color:0x172a20,transparent:true,opacity:.85,depthWrite:false}));bars.add(back);const hp=new T.Mesh(new T.PlaneGeometry(.72,.033),new T.MeshBasicMaterial({color:plant?0xc4ed80:0xf3b08c,depthWrite:false}));hp.position.z=.005;bars.add(hp);const shield=new T.Mesh(new T.PlaneGeometry(.72,.024),new T.MeshBasicMaterial({color:0x9ce6fb,depthWrite:false}));shield.position.set(0,-.053,.006);bars.add(shield);for(const [i,v] of [back,hp,shield].entries()){v.material.depthTest=false;v.material.depthWrite=false;v.material.transparent=true;v.material.toneMapped=false;v.renderOrder=20+i;}
   const aura=makeGlow(this.world.glow,plant?PLANTS[entity.kind].color:0xc4d1a0,1.5,.3);aura.position.y=.3;root.add(aura);const level=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false}));level.position.y=plant?1.34:1.5;level.material.toneMapped=false;level.scale.set(1,.25,1);root.add(level);
-  const e={root,sprite,shadow,height,hp,shield,bars,aura,level,plant,clip,phase:entity.id*31,flash:0,attackAt:-100,dead:false};
+  const e={root,mount,sprite,shadow,height,hp,shield,bars,aura,level,plant,clip,phase:entity.id*31,attackAt:-100,dead:false};
   this.statusVfx.prepare(e);
   if(entity.type===BALLOON)e.balloonMask=prepareBalloonAtlas(e.sprite.material);
   if(entity.type===JACK)e.jackProp=prepareJackBody(e.sprite.material);
@@ -267,7 +277,8 @@ export class Actors{
    }
    if(!e)e=this.create(entity,plant);
    delete e.stasisVisualTime;
-   e.data=entity;e.root.position.set(entity.x,.08,laneZ(entity.lane));e.flash=Math.max(0,e.flash-dt);this.mouthPose.hide(e);
+   e.data=entity;e.root.position.set(entity.x,.08,laneZ(entity.lane));this.mouthPose.hide(e);
+   if(plant)e.sprite.position.z=0;
    const pumpkinLocked=entity.finaleLock?.mark===PUMPKIN_VERDICT;
    const skillLocked=pumpkinLocked||SPIKE_VERDICTS.includes(entity.finaleLock?.mark);
    const movable=canMove(entity,b.time)&&!(entity.frozenUntil>b.time);
@@ -297,6 +308,10 @@ export class Actors{
    e.duckClip.value=(entity.type===DUCKY||armorSwim)&&choreography?1:0;
    if(e.jackProp)e.jackProp.value=entity.jackCast?1:0;
    const reserveAge=b.time-(entity.reserveActionAt??-Infinity);
+   const cabbageCast=entity.skill?.kind===CABBAGE?entity.skill:null;
+   const cabbageFrame=cabbageCast?cabbageActorFrame(cabbageCast,b.time-cabbageCast.start):
+    entity.abilityId===CABBAGE&&reserveAge>=0&&reserveAge<CABBAGE_THROW+.22?
+     reserveAge<CABBAGE_THROW?.56*reserveAge/CABBAGE_THROW:.56+.44*(reserveAge-CABBAGE_THROW)/.22:null;
    const melonCast=MELON_PLANTS.includes(entity.skill?.kind)?entity.skill:null;
    const melonPose=melonCast?melonActorPose(melonCast,b.time-melonCast.start):null;
    const melonKind=melonCast?.kind??(MELON_PLANTS.includes(entity.abilityId)?entity.abilityId:null);
@@ -318,7 +333,7 @@ export class Actors{
     const specialCast=cast?.kind==='classic-imitater'||cast?.kind==='classic-bungee-zombie';
     const duration=cast&&(!almanac||specialCast)?cast.until-cast.started:
      Math.min(entity.interval,(this.meta[reserve.clips.attack]?.totalMs??0)/1000);
-    if(!melonKind&&entity.abilityId!==COB&&reserveAge>=0&&reserveAge<duration){
+    if(!melonKind&&entity.abilityId!==COB&&entity.abilityId!==CABBAGE&&reserveAge>=0&&reserveAge<duration){
      clip=reserve.clips.attack;
      oneShotFrame=reserveAge/duration;
      if(cast?.kind==='classic-squash')e.root.position.x=T.MathUtils.lerp(entity.x,cast.x,oneShotFrame);
@@ -337,6 +352,9 @@ export class Actors{
    if(plantFrame!==null&&plant&&entity.kind===entity.abilityId&&actionAtlas){
     clip=plantAtlas;
     oneShotFrame=atlasFrameProgress(actionAtlas,plantFrame);
+   }
+   if(cabbageFrame!==null&&plant&&entity.kind===CABBAGE&&this.meta[reserve?.clips.attack]){
+    clip=reserve.clips.attack;oneShotFrame=cabbageFrame;
    }
    const yetiCast=entity.type===YETI?entity.yetiCast:null;
    const yetiAge=yetiCast?b.time-yetiCast.start:null;
@@ -360,8 +378,20 @@ export class Actors{
     clip=choreography||entity.shield<=0?bareDuckyClip(swimming):reserveZombie.clips[swimming];
     if(choreography)oneShotFrame=choreography.frame??null;
    }
-   if(entity.almanacFlying)e.root.position.y+=.32;
+   if(entity.almanacFlying&&!(entity.groundedUntil>b.time))e.root.position.y+=.32;
    let pending=mouthShots.get(entity.id);
+   const offense=entity.skill?.offense?entity.skill:null,offenseAge=offense?b.time-offense.start:0;
+   const chargeMouth=offense&&offenseMouth(offense,offenseAge);
+   if(chargeMouth)pending=[chargeMouth];
+   const offenseMotion=offense&&offensePose(offense,offenseAge);
+   const offenseClip=offenseMotion&&(offense.kind===SCAREDY?plantKey(offense.kind,offenseMotion.hide?'hide':'attack'):PLANTS[offense.kind]?.clips?.attack);
+   const economy=entity.skill?.economyPlant?entity.skill:null;
+   const economyMotion=economy&&economyPose(economy,b.time-economy.start);
+   const special=entity.skill?.specialPlant?entity.skill:null;
+   const specialMotion=special&&specialPose(special,b.time-special.start);
+   const specialClip=specialMotion&&(special.kind===ICE?PLANTS[ICE].clip:
+    PLANTS[special.kind]?.clips?.attack??plantKey(special.kind,'attack'));
+   const economyClip=economyMotion&&(PLANTS[economy.kind]?.clips?.attack??plantKey(economy.kind,'attack'));
    if(entity.skill?.kind===GATLING&&entity.skill.mode==='field'){
     const field=b.gatlingFields?.find(zone=>zone.id===entity.skill.fieldId);
     const firing=field?.rounds.findLast(round=>round.start<=b.time&&b.time<round.start+.075);
@@ -393,6 +423,18 @@ export class Actors{
    }
    if(entity.kind===GARLIC&&garlicPose&&this.meta[garlicClip]){
     clip=garlicClip;oneShotFrame=garlicPose.frame;
+   }
+   if(offenseMotion?.frame!==undefined&&entity.kind===offense.kind&&this.meta[offenseClip]){
+    clip=offenseClip;oneShotFrame=offenseMotion.frame;
+   }
+   if(specialMotion&&entity.kind===special.kind&&this.meta[specialClip]){clip=specialClip;oneShotFrame=specialMotion.frame;}
+   const hypnoAge=b.time-(entity.reserveCharm?.attackAt??-Infinity);
+   const hypnoClip=reserveZombie?.clips.attack??'normal-bite';
+   if(hypnoAge>=0&&hypnoAge<.32&&this.meta[hypnoClip]){
+    clip=hypnoClip;oneShotFrame=.56+hypnoAge/.32*.43;
+   }
+   if(entity.kind===economy?.kind&&this.meta[economyClip]){
+    clip=economyClip;oneShotFrame=economyMotion.frame;
    }
    if(!plant&&entity.knockFlight?.kind==='garlicFlee'){
     const walk=reserveZombie?.clips.walk??'normal-walk';
@@ -504,6 +546,12 @@ export class Actors{
    const attackingWithAtlas=attackPhase!==null&&entity.kind===atlasSkill.kind&&!!this.meta[attackClip];
    if(attackingWithAtlas)clip=attackClip;
    if(zombieMelee){clip=zombieMelee.clip;oneShotFrame=zombieMelee.frame;}
+   const rosterPose=finalRosterPose(entity,b.time);
+   const emptyLadder=entity.type===LADDER&&entity.shield<=0&&!entity.knockFlight;
+   const bareLadder=rosterPose?.action==='attack'||entity.mode==='bite'?'normal-bite':'normal-walk';
+   if(emptyLadder)clip=bareLadder;
+   const rosterAtlas=rosterPose&&(emptyLadder?bareLadder:reserveZombie?.clips[rosterPose.action]??battlePreview?.[rosterPose.action]);
+   if(rosterAtlas&&this.meta[rosterAtlas]){clip=rosterAtlas;oneShotFrame=rosterPose.step;}
    if(entity.pogoCast&&almanac&&this.meta[almanac.clips.walk]){
     clip=almanac.clips.walk;oneShotFrame=null;
     e.sprite.position.z=0;
@@ -537,7 +585,7 @@ export class Actors{
    else if(!reduced&&!plant&&entity.type!==ZOMBONI_ZOMBIE&&entity.mode==='walk'&&movable&&!pole)e.sprite.position.y=Math.sin(e.phase*.015)*.035;else e.sprite.position.y=0;
    e.sprite.scale.x*=plant?(attackingWithAtlas?atlasSkill.direction:entity.direction??1):-(entity.direction??-1);
    const animationPhase=!plant&&entity.mode==='bite'?e.phase*this.meta[clip].totalMs/(1000*(entity.interval||1)):entity.mode==='charge'?e.phase*2.5:e.phase;
-   const clipTime=oneShotFrame!==null?(reduced&&!melonKind&&!garlicPose&&!cobCast&&!excavating&&!zombieMelee&&!armorSwim&&![CONE,BUCKET,DUCKY].includes(entity.type)&&clip!==CACTUS_ATTACK&&clip!==faceClip&&bloomPose===null?.32:oneShotFrame)*this.meta[clip].totalMs:
+   const clipTime=oneShotFrame!==null?(reduced&&cabbageFrame===null&&!melonKind&&!garlicPose&&!cobCast&&!excavating&&!zombieMelee&&!rosterPose&&!specialMotion&&!offenseMotion&&!economyMotion&&!armorSwim&&![CONE,BUCKET,DUCKY].includes(entity.type)&&clip!==CACTUS_ATTACK&&clip!==faceClip&&bloomPose===null?.32:oneShotFrame)*this.meta[clip].totalMs:
     attackingWithAtlas?(reduced?.53:attackPhase)*this.meta[clip].totalMs:windup?this.meta[clip].totalMs*.5:holding||reduced?0:animationPhase;
    this.frame(e.sprite,clip,clipTime,attackingWithAtlas||oneShotFrame!==null);
    if(windup){
@@ -557,6 +605,13 @@ export class Actors{
     e.sprite.scale.y*=1-excavating.crouch;
    }
    if(zombieMelee)applyMeleePose(e,entity,zombieMelee,b.time,this.world.mirrored,reduced);
+   if(rosterPose){
+    const strength=reduced?.65:1,dir=(this.world.mirrored?-1:1)*(entity.direction??-1);
+    e.sprite.position.x+=rosterPose.x*strength;
+    e.sprite.position.y+=rosterPose.lift*strength;
+    e.sprite.scale.y*=1+(rosterPose.stretch-1)*strength;
+    e.sprite.rotateZ(-dir*rosterPose.tilt*strength);
+   }
    const contact=e.meleeContact;
    if(contact&&b.time-contact.at<.24){
     const t=(b.time-contact.at)/.24;
@@ -616,7 +671,7 @@ export class Actors{
     }
    }
    const enchant=entity.abilityId!==entity.nativeAbility&&this.meta[PLANTS[entity.abilityId]?.clip]?entity.abilityId:null;
-   if(e.ghostKind!==enchant){if(e.ghost){this.mouthPose.remove(e,e.ghost);e.root.remove(e.ghost);e.ghost.geometry.dispose();e.ghost.material.dispose();if(e.ghost.firework){const h=e.ghost.firework.head;e.root.remove(h);h.geometry.dispose();h.material.dispose();}e.ghost=null;}if(enchant){e.ghost=this.plane(PLANTS[enchant].clip,.83);e.ghost.material.opacity=.38;e.ghost.material.depthWrite=false;e.ghost.material.toneMapped=false;e.ghost.position.set(-(entity.direction??1)*.18,.62,-.03);e.ghost.renderOrder=3;e.root.add(e.ghost);}e.ghostKind=enchant;}
+   if(e.ghostKind!==enchant){if(e.ghost){this.mouthPose.remove(e,e.ghost);e.mount.remove(e.ghost);e.ghost.geometry.dispose();e.ghost.material.dispose();if(e.ghost.firework){const h=e.ghost.firework.head;e.root.remove(h);h.geometry.dispose();h.material.dispose();}e.ghost=null;}if(enchant){e.ghost=this.plane(PLANTS[enchant].clip,.83);e.ghost.material.opacity=.38;e.ghost.material.depthWrite=false;e.ghost.material.toneMapped=false;e.ghost.position.set(-(entity.direction??1)*.18,.62,-.03);e.ghost.renderOrder=3;e.mount.add(e.ghost);}e.ghostKind=enchant;}
    if(e.ghost){
     const skillAttack=attackPhase!==null&&enchant===atlasSkill.kind&&!!this.meta[attackClip];
     const meleeAttack=this.meta[meleePlantAttack];
@@ -625,6 +680,11 @@ export class Actors{
     e.ghost.quaternion.copy(this.world.camera.quaternion);
     e.ghost.scale.x=Math.abs(e.ghost.scale.x)*(skillAttack?atlasSkill.direction:entity.direction??1);
     this.frame(e.ghost,clip,phase===null?(holding||reduced?0:e.phase):(reduced?.53:phase)*this.meta[clip].totalMs,phase!==null);
+    if(SPECIAL_SPECS[enchant]||ECONOMY_PLANTS.includes(enchant)||(enchant!==PEA&&OFFENSE_PLANTS.includes(enchant))){
+     const info=this.meta[specialClip]??this.meta[economyClip]??this.meta[offenseClip]??this.meta[clip];
+     e.ghost.position.set(-entity.direction*.18,.62,-.03);
+     e.ghost.scale.set(entity.direction*.83*info.width/info.height,.83,1);
+    }
    }
    if(enchant===CACTUS&&cactusFrame!==null)this.frame(e.ghost,CACTUS_ATTACK,cactusFrame/CACTUS_FRAMES*this.meta[CACTUS_ATTACK].totalMs,true);
    const trioGhost=[THREEPEATER,...SKILL_PLANTS].includes(enchant)&&entity.skill?.kind===enchant;
@@ -725,6 +785,14 @@ export class Actors{
    this.statusVfx.update(e,entity,b.time,visualTime,reduced,b.statuses.fieldKinds(entity));
    const shade=woodlandShade(entity,b.time);
    const body=e.sprite.material;
+   if(entity.finaleLock?.mark===ROSTER_VERDICT){
+    const wave=e.rosterImpactAt===undefined?0:Math.max(0,1-(b.time-e.rosterImpactAt)/.26);
+    e.stageRim.value=Math.max(e.stageRim.value,.35+wave*.63);
+    if(!reduced&&wave>.02){
+     e.sprite.rotateZ(wave*.105*Math.sin(13*(1-wave)+entity.id));
+     e.sprite.position.y+=.11*wave*Math.sin((1-wave)*Math.PI);
+    }
+   }
    e.cactusTint.value=cactusWoundTint(entity.cactusWound,b.time);
    body.color.multiplyScalar(shade);
    e.meleeCrystal.value=entity.finaleLock?.mark==='bloomInfection'?5.20+Math.sin(visualTime*3+entity.id)*.088:0;
@@ -769,7 +837,7 @@ export class Actors{
    const fullMire=entity.mireCast||entity.mireSink?.full;
    e.mireCut.value=depth;
    e.mireWaterline.value=fullMire&&depth>0?MIRE_WATERLINE:0;
-   e.root.visible=depth<1;
+   e.root.visible=depth<1&&!(entity.specialDepartedUntil>b.time);
    e.shadow.visible=depth<.25;
    if(entity.mireCast){
     e.root.position.x=entity.mireCast.x;
@@ -875,7 +943,42 @@ export class Actors{
     if(!reduced)e.sprite.rotateZ(Math.sin(b.time*56+entity.id)*hit*.092);
    }
    const plantPose=e.ghostKind===plantCast?.kind?e.ghost:e.sprite;
+   if(entity.abilityId===CABBAGE&&cabbageFrame!==null&&e.ghostKind===CABBAGE){
+    const target=ALMANAC_PLANTS[CABBAGE].clips.attack,atlas=this.meta[target];
+    if(atlas)this.frame(e.ghost,target,cabbageFrame*atlas.totalMs,true);
+   }
    const actionPose=e.ghostKind===entity.abilityId?e.ghost:plant?e.sprite:null;
+   if(actionPose&&entity.abilityId===SUN_SHROOM){
+    const age=b.time-(entity.classicGrowthAt??b.time);
+    const size=sunShroomSize(age);
+    actionPose.scale.x*=size;actionPose.scale.y*=size;
+    actionPose.position.y=actionPose===e.ghost?.62+(actionPose.position.y-.62)*size:actionPose.position.y*size;
+    if(actionPose===e.sprite){
+     e.height*=size;
+     e.bars.position.y-=h*(1-size);e.level.position.y-=h*(1-size);
+    }
+   }
+   if(offenseMotion&&actionPose){
+    if(actionPose===e.ghost&&this.meta[offenseClip])this.frame(actionPose,offenseClip,offenseMotion.frame*this.meta[offenseClip].totalMs,true);
+    actionPose.position.x+=(offenseMotion.push??0)*entity.direction*(reduced?.42:1);
+    actionPose.position.y+=(offenseMotion.stretch??0)*(reduced?.42:1);
+    if(offenseMotion.snap){
+     actionPose.scale.y*=1-offenseMotion.snap*.15;
+     actionPose.scale.x*=1+offenseMotion.snap*.08;
+    }
+   }
+   if(specialMotion&&actionPose){
+    if(actionPose===e.ghost&&this.meta[specialClip])this.frame(actionPose,specialClip,specialMotion.frame*this.meta[specialClip].totalMs,true);
+    actionPose.position.x+=specialMotion.dx;
+    actionPose.position.y+=specialMotion.dy*(reduced?.72:1);
+    actionPose.position.z+=specialMotion.dz??0;
+    actionPose.scale.y*=specialMotion.stretch;
+   }
+   if(economyMotion&&actionPose){
+    if(actionPose===e.ghost&&this.meta[economyClip])this.frame(actionPose,economyClip,economyMotion.frame*this.meta[economyClip].totalMs,true);
+    actionPose.scale.y*=1+economyMotion.spring;
+    actionPose.rotateZ(economyMotion.tilt*entity.direction*(reduced?.55:1));
+   }
    if(plantFrame!==null&&actionPose&&actionPose===e.ghost&&actionAtlas){
     this.frame(actionPose,plantAtlas,atlasFrameProgress(actionAtlas,plantFrame)*actionAtlas.totalMs,true);
    }
@@ -1117,17 +1220,60 @@ export class Actors{
     if(pulse>.13)e.stageRim.value=1;
    }
    if(statusOf(entity,'daze',b.time)&&!reduced)e.sprite.rotateZ(.20*Math.sin(b.time*9+entity.id));
+   if(plant)e.bars.position.x=e.level.position.x=0;
    if(isPumpkin(entity)){
     const attached=pumpkinCompanion(b,entity);
-    e.sprite.position.z=attached?.34:0;
-    e.bars.position.x=attached?-.29:0;
-    e.level.position.x=attached?-.29:0;
+    e.mount.position.z=attached?PLANT_MOUNTS.armor.z:0;
+    e.bars.position.x=attached?PLANT_MOUNTS.armor.bar:0;
+    e.level.position.x=e.bars.position.x;
     if(attached){e.bars.position.y*=.69;e.level.position.y*=.68;}
+   }
+   const plantLayer=plantSlot(entity);
+   if(plantLayer){
+    const {main}=plantSlots(b,Math.round(entity.lane),columnAt(entity.x),entity.team);
+    const attachment=plantLayer==='support'&&main&&main!==entity;
+    const mount=PLANT_MOUNTS[plantLayer];
+    const base=baseUnder(b,plantLayer==='armor'&&main?main:entity);
+    const desired=base?(base.kind===FLOWER_POT?PLANT_MOUNTS.main.potHeight:PLANT_MOUNTS.main.lilyHeight):0;
+    e.floorLift=T.MathUtils.lerp(e.floorLift??0,desired,reduced?1:1-Math.exp(-Math.max(.016,dt)*14));
+    if(plantLayer==='main'){
+     e.mount.position.y=e.floorLift;
+     e.bars.position.y+=e.floorLift;e.level.position.y+=e.floorLift;
+    }else if(plantLayer==='armor'){
+     e.mount.position.y=e.floorLift*mount.baseLift;
+     e.bars.position.y+=e.mount.position.y;e.level.position.y+=e.mount.position.y;
+    }else if(attachment){
+     e.mount.position.set(mount.x*entity.direction,mount.y,mount.z);
+     e.sprite.scale.multiplyScalar(mount.scale);
+     e.bars.position.x=mount.bar*entity.direction;e.level.position.x=mount.bar*entity.direction;
+     e.bars.position.y*=.83;e.level.position.y*=.83;
+    }else if(plantLayer==='support'){
+     e.mount.position.set(0,0,0);
+    }else if(plantLayer==='base'&&main){
+     e.mount.position.z=entity.kind===FLOWER_POT?mount.potFront:0;
+     e.bars.position.x=mount.bar*entity.direction;e.level.position.x=mount.bar*entity.direction;
+     e.bars.position.y*=.57;e.level.position.y*=.63;
+    }else if(plantLayer==='base'){
+     e.mount.position.z=0;
+    }
+    if(entity.supportLostAt!==undefined)e.sprite.material.color.lerp(new T.Color(0xffa97c),.48+.20*Math.sin(b.time*19));
+   }else if(isIlluminated(b,entity)){
+    e.stageRim.value=Math.max(e.stageRim.value,.56);e.mireCut.value=Math.min(e.mireCut.value,.46);
+    e.root.visible=e.sprite.visible=true;e.sprite.material.opacity=Math.max(.64,e.sprite.material.opacity);
+    if(depth>.4)e.root.position.y=Math.max(.04,e.root.position.y);
    }
    if(skillLocked){
     e.root.position.set(entity.x,.08,laneZ(entity.lane));
     e.root.visible=e.sprite.visible=e.bars.visible=e.level.visible=true;
     e.sprite.material.opacity=1;
+   }
+   if(entity.finaleLock?.mark===OFFENSE_VERDICT||entity.finaleLock?.mark===ECONOMY_VERDICT){
+    e.root.visible=e.sprite.visible=true;
+    e.sprite.material.opacity=1;
+    e.mireCut.value=0;
+    e.stageRim.value=Math.max(.42,e.stageRim.value);
+    const graze=b.time-(e.offenseGrazeAt??-Infinity);
+    if(graze>=0&&graze<.17&&!reduced)e.sprite.rotateZ(.12*Math.sin(graze/.17*Math.PI));
    }
    if(garlicPose){
     const body=e.ghostKind===GARLIC?e.ghost:e.sprite;
@@ -1276,7 +1422,7 @@ export class Actors{
     (s.mouthUntil===undefined||s.mouthPrimary===false&&!shotPreparing(s))&&radialCount<900){this.dummy.position.set(s.x,s.attack?.airborne?1.53:.65,s.z);this.dummy.rotation.y=-Math.atan2(s.vz,s.vx);this.dummy.scale.set(.17,.07,.07);this.dummy.updateMatrix();this.radials.setMatrixAt(radialCount++,this.dummy.matrix);}this.radials.count=radialCount;this.radials.instanceMatrix.needsUpdate=true;
   const shots=new Set();for(const s of b.projectiles){
    if(s.mode==='plantSkill')continue;
-   if(s.mode==='threepeater'||s.mode==='almanacArc'&&MELON_PLANTS.includes(s.kind))continue;
+   if(s.offense||s.mode==='threepeater'||s.mode==='almanacArc'&&(s.kind===CABBAGE||MELON_PLANTS.includes(s.kind)))continue;
    const star=s.kind===STARFRUIT;
    const needle=s.kind===CACTUS;
    const thorn=needle&&s.star>=3;
@@ -1300,6 +1446,7 @@ export class Actors{
     if(!star)for(let i=0;i<4;i++){const tail=makeGlow(this.world.glow,color,.32-i*.045,.45-i*.08);root.add(tail);tails.push(tail);}
     e={root,core,glow,tails,ignited:s.ignited};this.shots.set(s.id,e);
    }
+   e.simX=s.x;e.simZ=s.z??laneZ(s.lane);
    if(star){
     e.root.position.set(s.x,s.attack.airborne?1.53:.65,s.z);
     e.root.quaternion.copy(this.world.camera.quaternion);
@@ -1385,17 +1532,28 @@ export class Actors{
   if(this.meta[WOODLAND_ATTACK]){this.woodlandVfx??=new WoodlandMushroomVFX(this);this.woodlandVfx.update(b,reduced);}
  }
  event(event){
+  if(event.type==='plantOffenseGraze')for(const mark of event.victims){
+   const actor=this.entries.get(mark.id);
+   if(actor)actor.offenseGrazeAt=event.at;
+  }
   if(event.type==='spikeLockHit'||event.type==='pumpkinHaunt')for(const mark of event.targets){
    const locked=this.entries.get(mark.id);
    if(locked)locked.finaleHitAt=event.at;
   }
   const e=this.entries.get(event.id);
   if(!e)return;
-  if((event.type==='hit'||event.type==='plantHit')&&event.feedback!=='bleed')e.flash=.13;
+  if(event.type==='hit'&&e.plant&&event.sourceTeam==='zombies'&&event.damageAmount>0&&!event.damageStatus)
+   e.zombieContactAt=event.at;
   if(event.type==='woodlandCross')e.sprite.material.color.setHex(0);
   if(event.type==='umberThrowLaunch'&&e.dead)e.deathThrow=event;
   if(event.type==='attack')e.attackAt=event.at;
   if(event.type==='reserveImpact')e.reserveImpact=event;
+  if(event.type==='rosterContact'){
+   const victim=this.entries.get(event.targetId);
+   if(victim){victim.zombieContactAt=event.at;victim.rosterImpactAt=event.at;}
+  }
+  if(event.type==='rosterGroundHit'||event.type===ROSTER_VERDICT)
+   for(const victim of this.entries.values())if(event.rows.includes(Math.round(victim.data.lane)))victim.rosterImpactAt=event.at;
   if(event.type==='zomboniCrush')e.crushedAt=event.at;
   if(event.type==='echoStrike')e.echoAt=event.at;
   if(event.type==='death'||event.type==='plantDeath'){
@@ -1410,3 +1568,5 @@ export class Actors{
  clear(){this.woodlandVfx?.clear();this.radials.count=0;for(const e of this.entries.values())this.remove(e);for(const e of this.shots.values())this.remove(e);this.entries.clear();this.shots.clear();}
  dispose(){this.scene.remove(this.radials);this.radials.material.dispose();this.radials.dispose();new Set(Object.values(this.textures)).forEach(t=>t.dispose());for(const geometry of this.shared)geometry.dispose();this.mouthPose.dispose();this.statusVfx.dispose();}
 }
+import {PLANT_MOUNTS,FLOWER_POT,plantSlot,plantSlots,baseUnder} from './plant-layers.js';
+import {isIlluminated} from './support-plants.js';

@@ -1,4 +1,9 @@
 import {KERNEL,kernelPhase} from './kernel-skill.js';
+import {CABBAGE,cabbagePhase} from './cabbage-skill.js';
+import {SUPPORT_PLANTS,supportPhase} from './support-plants.js';
+import {OFFENSE_PLANTS,offensePhase} from './plant-offense.js';
+import {SPECIAL_PLANTS,specialPhase} from './plant-special-specs.js';
+import {ECONOMY_PLANTS,economyPhase} from './economy-plants.js';
 import {PUMPKIN,pumpkinPhase,pumpkinCompanion} from './pumpkin-skill.js';
 import {SPIKE_PLANTS,spikePhase} from './spike-skills.js';
 import {DOOM_SKILL_BASE,doomPhase} from './doom-skill.js';
@@ -19,6 +24,7 @@ import {BALLOON,balloonInfo,balloonPhase} from './balloon-skill.js';
 import {POGO,pogoInfo,pogoPhase} from './pogo-skill.js';
 import {BUNGEE,bungeeInfo,bungeePhase} from './bungee-skill.js';
 import {YETI,yetiInfo,yetiPhase} from './yeti-skill.js';
+import {FINAL_ROSTER,finalRosterInfo} from './final-roster-cards.js';
 import {DIGGER,diggerInfo,diggerPhase} from './digger-skill.js';
 import {BOBSLED,bobsledInfo,sledPhase} from './bobsled-skill.js';
 import {CRUSH_RECOIL,zomboniSkillInfo} from './zomboni-zombie-skill.js';
@@ -184,6 +190,7 @@ export class Library{
     this.zombieKind===BALLOON?balloonInfo(this.star):
     this.zombieKind===BUNGEE?bungeeInfo(this.star):
     this.zombieKind===POGO?pogoInfo(this.star):
+    Object.hasOwn(FINAL_ROSTER,this.zombieKind)?finalRosterInfo(this.zombieKind,this.star):
     this.zombieKind===YETI?yetiInfo(this.star):
     this.zombieKind===DIGGER?diggerInfo(this.star):
     this.zombieKind===BOBSLED?bobsledInfo(this.star):
@@ -254,6 +261,13 @@ export class Library{
   }
   const status=this.statusPhase(b,u);
   if(status){$('skill-phase').textContent=status;return;}
+  if(b.lab.catalog==='zombies'&&Object.hasOwn(FINAL_ROSTER,u.type)){
+   const c=u.rosterCast,spec=FINAL_ROSTER[u.type][u.star-1],remaining=(u.rosterReadyAt??0)-b.time;
+   const phase=spec.phases?.[c?.phase]?.[1]??spec.name;
+   $('skill-phase').textContent=c?`${phase} · ${Math.max(0,c.start+spec.duration-b.time).toFixed(1)} 秒`:
+    remaining>0?`技能冷却 · ${remaining.toFixed(1)} 秒`:'等待目标进入技能范围';
+   return;
+  }
   if(u.type===BACKUP_DANCER){
    const cast=u.danceCast,spec=DANCE[u.star];
    $('skill-phase').textContent=cast?`${spec.name} · ${Math.max(0,spec.duration-(b.time-cast.start)).toFixed(1)} 秒`:
@@ -377,6 +391,36 @@ export class Library{
    const cast=u.skill?.kind===u.abilityId?u.skill:null;
    $('skill-phase').textContent=cast?`${spikePhase(cast,b.time-cast.start)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
     u.spikeReadyAt>b.time?`贴地普攻 · 技能冷却 ${(u.spikeReadyAt-b.time).toFixed(1)} 秒`:'等待目标';
+   return;
+  }
+  if(SUPPORT_PLANTS.includes(u.abilityId)){
+   const cast=u.skill?.kind===u.abilityId?u.skill:null;
+   $('skill-phase').textContent=cast?`${supportPhase(cast,b.time-cast.start)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    u.supportReadyAt>b.time?`辅助 · 冷却 ${(u.supportReadyAt-b.time).toFixed(1)} 秒`:'等待辅助目标';
+   return;
+  }
+  if(OFFENSE_PLANTS.includes(u.abilityId)){
+   const cast=u.skill?.offense?u.skill:null;
+   $('skill-phase').textContent=cast?`${offensePhase(cast,b.time-cast.start)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    u.offenseReadyAt>b.time?`普通攻击 · 冷却 ${(u.offenseReadyAt-b.time).toFixed(1)} 秒`:'等待目标';
+   return;
+  }
+  if(SPECIAL_PLANTS.includes(u.abilityId)){
+   const cast=u.skill?.specialPlant?u.skill:null,remaining=(u.specialReadyAt??0)-b.time;
+   $('skill-phase').textContent=cast?specialPhase(cast,b.time-cast.start):u.specialDepartedUntil>b.time?'已退场 · 等待重播':
+    remaining>0?'技能冷却 · '+remaining.toFixed(1)+' 秒':'等待触发';
+   return;
+  }
+  if(ECONOMY_PLANTS.includes(u.abilityId)){
+   const cast=u.skill?.economyPlant?u.skill:null;
+   $('skill-phase').textContent=cast?`${economyPhase(cast,b.time-cast.start)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    u.economyReadyAt>b.time?`技能冷却 ${(u.economyReadyAt-b.time).toFixed(1)} 秒`:'等待技能目标';
+   return;
+  }
+  if(u.abilityId===CABBAGE){
+   const cast=u.skill?.kind===CABBAGE?u.skill:null;
+   $('skill-phase').textContent=cast?`${cabbagePhase(cast,b.time-cast.start)} · ${Math.max(0,cast.end-b.time).toFixed(1)} 秒`:
+    u.cabbageReadyAt>b.time?`普通投掷 · 冷却 ${(u.cabbageReadyAt-b.time).toFixed(1)} 秒`:'等待投掷';
    return;
   }
   if(MELON_PLANTS.includes(u.abilityId)){

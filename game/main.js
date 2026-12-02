@@ -1,4 +1,5 @@
-import {isPumpkin,pumpkinCompanion} from './pumpkin-skill.js';
+import {PLANT_SLOTS,plantSlot,plantLayerLabel} from './plant-layers.js';
+import {spriteSilhouetteBounds} from './freeze-vfx.js';
 import {Duel,ZOMBIES,MATCH} from './duel.js';
 import {GardenRenderer} from './world.js';
 import {Library} from './library.js';
@@ -47,24 +48,89 @@ async function aimClick(current,event){
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600);}
 function frameSoon(){if(!raf&&!document.hidden)raf=requestAnimationFrame(frame);}
 function setPause(v){if(remote&&!battle.training)return;paused=v;last=performance.now();frameSoon();ui();}
-function events(es){for(const e of es){if(e.type==='rush')toast('最后2分钟 · 封场清场，不能再上场');if(e.type==='merge')toast('升星 · '+e.star+'星');}if(battle.phase==='finished'&&!shown){shown=true;const w=battle.winner;$('result-title').textContent=w==='draw'?'双方平局':w===battle.playerTeam?'你的阵容获胜。':'对方阵容获胜。';$('result-detail').textContent=`${battle.resultReason}。植物剩余生命 ${Math.ceil(battle.totalHp('plants'))}，僵尸剩余生命 ${Math.ceil(battle.totalHp('zombies'))}。`;$('result').showModal();}}
-async function act(a){if(busy)return {ok:false};busy=true;try{let r;if(remote&&!battle.training)r=await remote.action(a);else{const t=battle.playerTeam;if(a.type==='ready')r={ok:battle.start()};else if(a.type==='place')r=battle.place(t,a.index,a.lane,a.col);else if(a.type==='move')r=battle.move(t,a.id,a.lane,a.col);else if(a.type==='refresh')r=battle.refresh(t);else if(a.type==='upgradeLevel')r=battle.upgradeLevel(t);else if(a.type==='castCob')r=battle.castCob(t,a);else if(a.type==='enchant')r=battle.enchant(t,a.id,a.abilityId);}if(r?.ok){if(a.type==='refresh')selectedCard=-1;}else toast(r?.message||'暂时不能操作');ui();frameSoon();return r;}catch(e){toast(e.message);return {ok:false};}finally{busy=false;}}
-function stopRemote(){remote?.close();remote=null;}
-function lobby(){clearDrag();if($('result').open)$('result').close();if(!remote)paused=true;$('welcome').showModal();}
-function single(){clearDrag();stopRemote();saved=null;battle=new Duel({team:$('team-select').value});hasChosenTeam=true;shown=false;selectedCard=-1;selectedUnit=null;paused=false;acc=0;world.clear();$('welcome').close();library.render();ui();frameSoon();}
-async function connect(mode){$('lobby-feedback').textContent='正在连接本机对战服务…';try{stopRemote();saved=null;remote=new Remote((b,es)=>{hasChosenTeam=true;if(battle.training&&saved){saved=b;}else{battle=b;extraEvents.push(...es);ui();frameSoon();}},toast);await remote.connect(mode,$('team-select').value,$('room-code').value.trim().toUpperCase());world.clear();shown=false;paused=false;$('welcome').close();library.render();ui();frameSoon();}catch(e){stopRemote();$('lobby-feedback').textContent='连接失败：'+e.message+'。双人模式请使用 npm start 启动新版对战服务。';}}
-function enterTrial(opts,balance){clearDrag();if($('welcome').open)$('welcome').close();if(!battle.training)saved=battle;battle=createSkillTrial(opts,balance);world.clear();paused=false;selectedCard=-1;selectedUnit=null;shown=false;acc=0;last=performance.now();ui();frameSoon();}
+function events(es){for(const e of es){if(e.type==='rush')toast('最后2分钟 · 封场清场，不能再上场');if(e.type==='merge')toast('升星 · '+e.star+'星');}if(battle.phase==='finished'&&!shown){shown=true;clearDrag();const w=battle.winner;$('result-title').textContent=w==='draw'?'双方平局':w===battle.playerTeam?'你的阵容获胜。':'对方阵容获胜。';$('result-detail').textContent=`${battle.resultReason}。植物剩余生命 ${Math.ceil(battle.totalHp('plants'))}，僵尸剩余生命 ${Math.ceil(battle.totalHp('zombies'))}。`;$('result').showModal();}}
+async function act(a){if(busy)return {ok:false};busy=true;const context=dragContext;try{let r;if(remote&&!battle.training)r=await remote.action(a);else{const t=battle.playerTeam;if(a.type==='start')r={ok:battle.start()};else if(a.type==='place')r=battle.place(t,a.index,a.lane,a.col);else if(a.type==='move')r=battle.move(t,a.id,a.lane,a.col);else if(a.type==='shovel')r=battle.shovel(t,a.id,a.slot);else if(a.type==='refresh')r=battle.refresh(t);else if(a.type==='upgradeLevel')r=battle.upgradeLevel(t);else if(a.type==='castCob')r=battle.castCob(t,a);else if(a.type==='enchant')r=battle.enchant(t,a.id,a.abilityId);}if(context!==dragContext)return {ok:false};if(r?.ok){if(a.type==='refresh')selectedCard=-1;}else toast(r?.message||'暂时不能操作');ui();frameSoon();return r;}catch(e){toast(e.message);return {ok:false};}finally{busy=false;}}
+function stopRemote(){remote?.close({leave:true});remote=null;}
+function resetBoard(next){
+ clearDrag();setCobAim(null);saved=null;extraEvents=[];shown=false;selectedCard=-1;selectedUnit=null;
+ acc=0;last=performance.now();world.clear();battle=next;
+}
+function lobby(){
+ clearDrag();if($('result').open)$('result').close();
+ if(remote){
+  stopRemote();resetBoard(new Duel({starter:false,ai:false}));hasChosenTeam=false;
+ }
+ paused=true;library.render();if(!$('welcome').open)$('welcome').showModal();ui();frameSoon();
+}
+function single(){
+ stopRemote();resetBoard(new Duel({team:$('team-select').value}));hasChosenTeam=true;paused=false;
+ $('welcome').close();library.render();ui();frameSoon();
+}
+function roomClient(){
+ return new Remote((next,events)=>{
+  hasChosenTeam=Boolean(next.playerTeam);
+  if(battle.training&&saved)saved=next;
+  else{battle=next;extraEvents.push(...events);ui();frameSoon();}
+ },(message,ended)=>{
+  if(ended){lobby();$('lobby-feedback').textContent=message;}
+  else toast(message);
+ });
+}
+async function connect(mode){
+ if(busy)return;
+ busy=true;$('lobby-feedback').textContent='正在连接本机对战服务…';
+ try{
+  stopRemote();resetBoard(new Duel({starter:false,ai:false}));hasChosenTeam=false;
+  const client=remote=roomClient();
+  if(!await client.connect(mode,$('room-code').value.trim().toUpperCase())||remote!==client)return;
+  paused=false;$('welcome').close();library.render();ui();frameSoon();
+ }catch(e){
+  stopRemote();$('lobby-feedback').textContent='连接失败：'+e.message+'。双人模式请使用 npm start 启动对战服务。';
+ }finally{busy=false;}
+}
+function enterTrial(opts,balance){clearDrag();if($('welcome').open)$('welcome').close();if(!battle.training)saved=battle;battle=createSkillTrial(opts,balance);world.clear();extraEvents=[];paused=false;selectedCard=-1;selectedUnit=null;shown=false;acc=0;last=performance.now();ui();frameSoon();}
 function exitTrial(){if(!battle.training)return;clearDrag();battle=saved||new Duel();saved=null;world.clear();paused=false;selectedCard=-1;selectedUnit=null;shown=false;last=performance.now();library.render();ui();frameSoon();}
 function choose(i){if(cobAim!==null||busy||battle.training||!battle.canArrange()||!battle.shops[battle.playerTeam]?.[i])return;selectedCard=selectedCard===i?-1:i;selectedUnit=null;ui();frameSoon();}
 function unitInCell(units,cell,event){
  const onTile=units.filter(u=>u.hp>0&&coversCell(u,cell));
- const pumpkin=onTile.find(isPumpkin);
- if(!pumpkin||onTile.length===1)return onTile[0];
- const rim=event&&world.pickUnit([pumpkin],event.clientX,event.clientY,hit=>{
-  const p=hit.object.worldToLocal(hit.point.clone());
-  return Math.abs(p.x)>.26&&Math.abs(p.x)<.46&&p.y>.20&&p.y<.75;
+ if(onTile.length<2)return onTile[0];
+ const main=onTile.find(u=>plantSlot(u)==='main');
+ const armor=onTile.find(u=>plantSlot(u)==='armor');
+ const hit=event&&world.pickUnit(onTile,event.clientX,event.clientY,hit=>{
+  const p=hit.object.worldToLocal(hit.point.clone()),box=spriteSilhouetteBounds(hit.object);
+  if(box&&(p.x+.5<box.left||p.x+.5>box.right||p.y<box.bottom||p.y>box.top))return false;
+  if(hit.object===world.actors.entries.get(armor?.id)?.sprite&&main)return Math.abs(p.x)>.23||p.y<.25;
+  return true;
  });
- return event?.shiftKey||rim?pumpkin:onTile.find(u=>u!==pumpkin);
+ return event?.shiftKey&&armor?armor:hit||main||onTile[0];
+}
+function showPlacement(cell,index=selectedCard){
+ const hint=$('layer-preview'),team=battle.playerTeam;
+ if(!cell||index<0){hint.hidden=true;world.hoverCell(cell);return;}
+ const card=battle.shops[team]?.[index];
+ if(!card){hint.hidden=true;world.hoverCell(null);return;}
+ const result=battle.placementPreview(team,index,cell.lane,cell.col);
+ const slot=team==='plants'?plantLayerLabel({kind:card.unit}):'';
+ hint.hidden=false;hint.textContent=[slot,result.ok?result.q?'可升星':'可种植':result.message].filter(Boolean).join(' · ');
+ world.hoverCell(cell,result.ok?(slot==='底座'?0xe4ad74:slot==='辅助'?0xffe593:slot==='护甲'?0xefac7d:undefined):0xff8872);
+}
+function showPlantSlots(unit){
+ const panel=$('plant-layer-picker'),shovel=$('shovel-plant'),team=battle.playerTeam,slot=plantSlot(unit);
+ if(!slot||unit.team!==team||battle.training||unit.hp<=0){panel.hidden=true;shovel.hidden=true;return;}
+ const stack=battle.plantSlots(Math.round(unit.lane),columnAt(unit.x),team);
+ const key=Object.values(stack).map(u=>u?.id??0).join('-');
+ if(panel.dataset.ids!==key){
+  panel.dataset.ids=key;
+  panel.replaceChildren(...Object.entries(stack).filter(([,u])=>u).map(([name,u])=>{
+   const button=document.createElement('button');
+   button.type='button';button.dataset.unit=u.id;button.textContent=PLANT_SLOTS[name];button.title=PLANTS[u.kind].name;
+   return button;
+  }));
+ }
+ for(const button of panel.children)button.setAttribute('aria-pressed',String(Number(button.dataset.unit)===unit.id));
+ panel.hidden=Object.values(stack).filter(Boolean).length<2;
+ shovel.hidden=!battle.canArrange();shovel.disabled=busy||!!unit.finaleLock;
+ shovel.textContent='铲除'+PLANT_SLOTS[slot];
 }
 async function cellClick(cell,event){
  if(!cell)return;
@@ -100,6 +166,7 @@ function clearDrag(){
  removeCardGhost();
  world?.unitDrag.clear();
  setCobAim(null);
+ if(world)showPlacement(null);
 }
 function removeCardGhost(){cardGhost?.remove();cardGhost=null;}
 function followCard(current,x,y){
@@ -157,15 +224,16 @@ function trackDrag(event){
  if(current.card!==undefined)followCard(current,clientX,clientY);
  const cell=dragCell(current,clientX,clientY);
  if(cell&&cell.lane>=0&&cell.lane<RULES.lanes&&cell.col>=0&&cell.col<RULES.cols){
-  world.hoverCell(cell,current.unit&&(!unit||!battle.placementLegal(unit,cell.lane,cell.col))?0xff8872:undefined);
- }else world.hoverCell(null);
+  if(current.card!==undefined)showPlacement(cell,current.card);
+  else world.hoverCell(cell,current.unit&&(!unit||!battle.movePreview(battle.playerTeam,unit.id,cell.lane,cell.col).ok)?0xff8872:undefined);
+ }else showPlacement(null);
  frameSoon();
 }
 async function endDrag(event,cancel=false){
  if(!drag||drag.id!==event.pointerId)return;
  if(!cancel)trackDrag(event);
  const current=takeDrag();
- world.hoverCell(null);
+ showPlacement(null);
  if(cancel){
   ignoredPointerUp=current.id;
   removeCardGhost();
@@ -209,9 +277,9 @@ function cards(odds,disabled){
  cardView.update(battle.shops[battle.playerTeam],selectedCard,disabled,cardNames,odds);
 }
 function updateShop(team){
- const {training}=battle,coins=battle.economy[team],level=battle.levels[team];
+ const {training}=battle,coins=battle.economy[team]??0,level=battle.levels[team]??0;
  const cost=nextLevelCost(level),odds=shopOdds(level),locked=training||!battle.canArrange();
- $('coins').textContent=training?'∞':coins;
+ $('coins').textContent=training?'∞':team?coins:'—';
  $('refresh-cost').textContent=MATCH.refreshCost;
  $('refresh').disabled=locked||coins<MATCH.refreshCost;
  $('shop-level').textContent=level?`${level} 级`:'未升级';
@@ -221,11 +289,56 @@ function updateShop(team){
  $('shop-upgrade').disabled=locked||cost===undefined||coins<cost;
  cards(odds,locked);
 }
-function ui(){if(!world)return;if(cobAim!==null&&(battle.newsBlackout?.landed||cobReadiness(battle,battle.units.find(u=>u.id===cobAim&&u.team===battle.playerTeam))))setCobAim(null);world.setPerspective(battle.playerTeam);const t=battle.playerTeam,training=battle.training,total=Math.max(0,MATCH.duration-battle.combatTime);$('clock').textContent=training?'试炼':`${String(Math.floor(total/60)).padStart(2,'0')}:${String(Math.floor(total%60)).padStart(2,'0')}`;$('phase-label').textContent=training?'技能演示':battle.phase==='prep'?'备战':battle.phase==='finished'?'对局结束':battle.rush?'封场清场':paused?'已暂停':'对战中';$('phase-note').textContent=(t==='plants'?'植物':'僵尸')+'阵容';$('plant-hp').textContent=Math.ceil(battle.totalHp('plants'));$('zombie-hp').textContent=Math.ceil(battle.totalHp('zombies'));$('plant-hp').parentElement.style.order=t==='plants'?0:1;$('zombie-hp').parentElement.style.order=t==='zombies'?0:1;$('rush-label').textContent=battle.rush?'禁止上场 · 等待清场':'前8分钟可部署';$('team-label').textContent=t==='plants'?'PLANTS / 植物阵容':'ZOMBIES / 僵尸阵容';$('mission-text').textContent=training?'同一技能，不同承载者':battle.rush?'最后两分钟，决出胜负':t==='plants'?'左侧三列部署植物':'左侧三列部署僵尸';$('battle-note-text').textContent=training?(remote?'技能演示中，房间对战继续计时':'独立技能演示，不影响当前阵容'):'10:00按存活总生命判定 · 最后2分钟禁止上场';$('pause').disabled=!!remote&&!training;$('pause').textContent=paused?'▶':'Ⅱ';$('pause').setAttribute('aria-label',paused?'继续':'暂停');$('enchant').disabled=training||!selectedUnit||!battle.canArrange();$('start').disabled=training||battle.phase!=='prep';$('start').textContent=remote?'准备完毕':battle.phase==='prep'?'开始对战 ▶':'对战进行中';$('mode-label').textContent=remote?'TWO PLAYERS':'SINGLE PLAYER';$('room-info').textContent=remote?`房间 ${remote.code} · ${battle.room?.joined||1}/2 人${battle.room?.ready[t]?' · 你已准备':''}`:'对方自动布阵与攻击';const u=battle.units.find(u=>u.id===selectedUnit);if(cobAim!==null)$('battle-note-text').textContent='点击战场确认轰炸 · ESC 或右键取消';
- $('context-hint').textContent=u?`${PLANTS[u.kind]?.name||ZOMBIES[u.type]?.name} · ${u.star}星 · HP ${Math.ceil(u.hp)} · ${u.abilityId===u.nativeAbility?'原生技能':'已附魔 '+PLANTS[u.abilityId]?.name}${u.abilityId===COB&&u.team===t?' · '+(cobAim===u.id?'正在瞄准':cobReadiness(battle,u)||'点击瞄准'):''}`:battle.rush?'封场后禁止部署、移动和附魔':'点击或拖放卡牌上场；选中己方角色可附魔';if(u&&pumpkinCompanion(battle,u))$('context-hint').textContent+=' · Shift 选择同格南瓜头';updateShop(t);library?.update();}
+function ui(){
+ if(!world)return;
+ const t=battle.playerTeam,training=battle.training,room=battle.room;
+ const waiting=battle.phase==='waiting',finished=battle.phase==='finished',canStart=!training&&
+  (waiting?room?.host&&room.joined===2:battle.phase==='prep');
+ if(cobAim!==null&&(finished||battle.newsBlackout?.landed||cobReadiness(battle,battle.units.find(u=>u.id===cobAim&&u.team===t))))setCobAim(null);
+ world.setPerspective(t);
+ const total=Math.max(0,MATCH.duration-battle.combatTime);
+ $('clock').textContent=training?'试炼':`${String(Math.floor(total/60)).padStart(2,'0')}:${String(Math.floor(total%60)).padStart(2,'0')}`;
+ $('phase-label').textContent=training?'技能演示':waiting?'等待开局':battle.phase==='prep'?'备战':finished?'对局结束':battle.rush?'封场清场':paused?'已暂停':'对战中';
+ $('phase-note').textContent=t?(t==='plants'?'植物':'僵尸')+'阵容':'阵营待抽签';
+ $('plant-hp').textContent=Math.ceil(battle.totalHp('plants'));
+ $('zombie-hp').textContent=Math.ceil(battle.totalHp('zombies'));
+ $('plant-hp').parentElement.style.order=t==='zombies'?1:0;
+ $('zombie-hp').parentElement.style.order=t==='zombies'?0:1;
+ $('rush-label').textContent=waiting?'开局后可部署':battle.rush?'禁止上场 · 等待清场':'前8分钟可部署';
+ $('team-label').textContent=waiting?'等待阵营分配':t==='plants'?'PLANTS / 植物阵容':'ZOMBIES / 僵尸阵容';
+ $('mission-text').textContent=training?'同一技能，不同承载者':waiting?'房主开局时随机分配阵营':
+  battle.rush?'最后两分钟，决出胜负':battle.fullBoard?'双方均可部署到全场七列':t==='plants'?'左侧三列部署植物':'左侧三列部署僵尸';
+ $('battle-note-text').textContent=training?(remote?'技能演示中，房间对战继续计时':'独立技能演示，不影响当前阵容'):
+  '10:00按存活总生命判定 · 最后2分钟禁止上场';
+ $('pause').disabled=!!remote&&!training;
+ $('pause').textContent=paused?'▶':'Ⅱ';
+ $('pause').setAttribute('aria-label',paused?'继续':'暂停');
+ $('enchant').disabled=training||!selectedUnit||!battle.canArrange();
+ $('start').disabled=!canStart;
+ $('start').textContent=waiting?(room?.host?'开始对战 ▶':'等待房主开始'):finished?'对局结束':battle.phase==='prep'?'开始对战 ▶':'对战进行中';
+ $('start-hint').textContent=waiting?(room?.joined===2?'开局随机分配植物和僵尸':'将房间码发给另一名玩家'):'最后2分钟不能再上场角色';
+ $('mode-label').textContent=remote?'TWO PLAYERS':'SINGLE PLAYER';
+ $('room-info').textContent=remote?`房间 ${remote.code} · ${room?.joined??saved?.room?.joined??1}/2 人${room?.host?' · 房主':''}`:'对方自动布阵与攻击';
+ const u=battle.units.find(u=>u.id===selectedUnit);
+ if(cobAim!==null)$('battle-note-text').textContent='点击战场确认轰炸 · ESC 或右键取消';
+ $('context-hint').textContent=u?`${PLANTS[u.kind]?.name||ZOMBIES[u.type]?.name} · ${u.star}星 · HP ${Math.ceil(u.hp)} · ${u.abilityId===u.nativeAbility?'原生技能':'已附魔 '+PLANTS[u.abilityId]?.name}${u.abilityId===COB&&u.team===t?' · '+(cobAim===u.id?'正在瞄准':cobReadiness(battle,u)||'点击瞄准'):''}`:
+  waiting?'阵营分配后开放商店':battle.rush?'封场后禁止部署、移动和附魔':'点击或拖放卡牌上场；选中己方角色可附魔';
+ showPlantSlots(u);
+ if(u?.supportLostAt!==undefined)$('context-hint').textContent+=' · 需补种底座';
+ updateShop(t);library?.update();
+}
+function bindVisualComfort(){
+ const flashes=$('reduce-flashes'),shake=$('reduce-shake');
+ const update=()=>{
+  world.setVisualComfort({reduceFlashes:flashes.checked,reduceShake:shake.checked});
+  frameSoon();
+ };
+ flashes.onchange=shake.onchange=update;
+ update();
+}
 function renderBlackout(){
  const screen=$('news-blackout');
- const blocked=Boolean(battle.newsBlackout?.landed);
+ const blocked=battle.phase==='combat'&&Boolean(battle.newsBlackout?.landed);
  if(screen.hidden===blocked){
   screen.hidden=!blocked;
   document.querySelector('.app').inert=blocked;
@@ -234,11 +347,24 @@ function renderBlackout(){
 }
 function frame(now){raf=0;const elapsed=last?Math.min(.1,(now-last)/1000):0;last=now;const dt=paused?0:elapsed;if((!remote||battle.training)&&!paused){acc+=dt;while(acc>=1/60){battle.step(1/60);acc-=1/60;}}const es=[...extraEvents.splice(0),...battle.drain()];events(es);ui();world.update(battle,es,dt,selectedUnit,elapsed);renderBlackout();frameSoon();}
 async function init(){try{world=new GardenRenderer($('arena'));await world.load();library=new Library({get battle(){return battle;},get team(){return hasChosenTeam?(saved||battle).playerTeam:null;},portrait,enterTrial,exitTrial,frame:frameSoon});$('loader').hidden=true;
- const quality=()=>{world.setQuality($('quality').value,reduced.matches);frameSoon();};$('quality').onchange=quality;reduced.addEventListener('change',quality);quality();$('enchant-choice').innerHTML=Object.entries(PLANTS).map(([k,v])=>`<option value="${k}">${v.name}技能</option>`).join('');
+ const quality=()=>{world.setQuality($('quality').value,reduced.matches);frameSoon();};$('quality').onchange=quality;reduced.addEventListener('change',quality);quality();bindVisualComfort();$('enchant-choice').innerHTML=Object.entries(PLANTS).map(([k,v])=>`<option value="${k}">${v.name}技能</option>`).join('');
  const arena=$('arena');
  arena.onpointerdown=beginArenaGesture;
- arena.onpointermove=e=>{if(cobAim!==null)aimPoint(e.clientX,e.clientY);else if(!drag)world.hoverCell(world.pick(e.clientX,e.clientY));};
- arena.onpointerleave=()=>{if(cobAim!==null)world.cob.preview(null,0);else if(!drag)world.hoverCell(null);};
+ arena.onpointermove=e=>{if(cobAim!==null)aimPoint(e.clientX,e.clientY);else if(!drag)showPlacement(world.pick(e.clientX,e.clientY));};
+ arena.onpointerleave=()=>{if(cobAim!==null)world.cob.preview(null,0);else if(!drag)showPlacement(null);};
+ $('plant-layer-picker').onclick=event=>{
+  const button=event.target.closest('[data-unit]');
+  if(!button)return;
+  selectedCard=-1;selectedUnit=Number(button.dataset.unit);setCobAim(null);ui();frameSoon();
+ };
+ $('shovel-plant').onclick=async()=>{
+  const u=battle.units.find(unit=>unit.id===selectedUnit&&unit.hp>0);
+  if(!u)return;
+  const stack=battle.plantSlots(Math.round(u.lane),columnAt(u.x),u.team);
+  const result=await act({type:'shovel',id:u.id,slot:plantSlot(u)});
+  if(result?.ok)selectedUnit=[stack.main,stack.base,stack.support,stack.armor].find(other=>other&&other!==u&&other.hp>0)?.id??null;
+  ui();frameSoon();
+ };
  document.addEventListener('contextmenu',e=>{if(cobAim!==null){e.preventDefault();setCobAim(null);ui();}});
  document.addEventListener('pointermove',trackDrag);
  document.addEventListener('pointerdown',e=>{if(e.pointerId===ignoredPointerUp)ignoredPointerUp=null;},true);
@@ -248,9 +374,9 @@ async function init(){try{world=new GardenRenderer($('arena'));await world.load(
  });
  document.addEventListener('pointercancel',e=>endDrag(e,true));
  document.addEventListener('lostpointercapture',e=>endDrag(e,true));
-  $('single-play').onclick=single;$('create-room').onclick=()=>connect('create');$('join-room').onclick=()=>connect('join');$('new-match').onclick=lobby;$('restart').onclick=lobby;$('again').onclick=lobby;$('start').onclick=async()=>{const r=await act({type:'ready'});if(r.ok){paused=false;frameSoon();}};$('refresh').onclick=()=>{if(!drag)act({type:'refresh'});};$('shop-upgrade').onclick=()=>act({type:'upgradeLevel'});$('enchant').onclick=()=>act({type:'enchant',id:selectedUnit,abilityId:$('enchant-choice').value});$('pause').onclick=()=>setPause(!paused);$('welcome-trial').onclick=()=>{$('welcome').close();library.show('plants');};$('welcome-zombies').onclick=()=>{$('welcome').close();library.show('zombies');};$('sound').onclick=()=>{world.effects.setSound(!world.effects.sound);$('sound').textContent='音效 '+(world.effects.sound?'开':'关');};
+  $('single-play').onclick=single;$('create-room').onclick=()=>connect('create');$('join-room').onclick=()=>connect('join');$('new-match').onclick=lobby;$('restart').onclick=lobby;$('again').onclick=lobby;$('start').onclick=async()=>{const r=await act({type:'start'});if(r.ok){paused=false;frameSoon();}};$('refresh').onclick=()=>{if(!drag)act({type:'refresh'});};$('shop-upgrade').onclick=()=>act({type:'upgradeLevel'});$('enchant').onclick=()=>act({type:'enchant',id:selectedUnit,abilityId:$('enchant-choice').value});$('pause').onclick=()=>setPause(!paused);$('welcome-trial').onclick=()=>{$('welcome').close();library.show('plants');};$('welcome-zombies').onclick=()=>{$('welcome').close();library.show('zombies');};$('sound').onclick=()=>{world.effects.setSound(!world.effects.sound);$('sound').textContent='音效 '+(world.effects.sound?'开':'关');};
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cobAim!==null){e.preventDefault();setCobAim(null);ui();return;}if(e.key==='Escape'&&drag){endDrag({pointerId:drag.id},true);return;}if(e.target.closest('input,select,button')||$('welcome').open||$('result').open)return;if(e.code==='Space'){e.preventDefault();setPause(!paused);}if(/^[1-4]$/.test(e.key))choose(Number(e.key)-1);if(e.key==='Escape'){selectedCard=-1;selectedUnit=null;ui();}});document.addEventListener('visibilitychange',()=>{if(document.hidden){clearDrag();if(!remote)paused=true;}last=performance.now();frameSoon();});window.addEventListener('pagehide',()=>{clearDrag();if(raf)cancelAnimationFrame(raf);world.dispose();});
  if(new URLSearchParams(location.search).has('qa'))window.__garden={get battle(){return battle;},world,get library(){return library;},get remote(){return remote;},pause:setPause,cellScreen(lane,col){const v=new Vector3(cellX(col),.12,laneZ(lane)).applyMatrix4(world.scene.matrixWorld).project(world.camera),r=world.renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2};},advance(seconds){for(let t=0;t<seconds;t+=1/60)battle.step(1/60);frameSoon();}};
- remote=new Remote((b,es)=>{hasChosenTeam=true;if(battle.training&&saved){saved=b;}else{battle=b;extraEvents.push(...es);ui();frameSoon();}},toast);if(await remote.restore()){paused=false;}else{remote=null;$('welcome').showModal();}ui();frameSoon();
+ remote=roomClient();if(await remote.restore()){paused=false;}else{remote=null;$('welcome').showModal();}ui();frameSoon();
  }catch(e){console.error(e);$('load-detail').textContent=e.message;}}
 init();

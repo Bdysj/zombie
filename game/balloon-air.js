@@ -7,6 +7,13 @@ export const AIR_QUALITY={
  still:{drift:72,debris:115,clouds:19,segments:30,fragments:16,islands:9,ships:9}
 };
 
+export const airborneShatter=`
+ if(shatterCut>0.){
+   float chip=fract(sin(dot(floor(gl_FragCoord.xy*.40),vec2(23.17,79.21)))*4887.41);
+   if(chip<shatterCut)discard;
+ }
+`;
+
 const NOISE=`
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){

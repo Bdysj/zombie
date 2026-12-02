@@ -37,7 +37,7 @@ function goldSilhouette(map){
     if(s.a<.08)discard;
     float edges=pow(.5+.5*sin(local.x*35.+local.y*38.+sin(local.y*18.)*2.),16.);
     float fissure=exp(-abs(sin(local.y*19.-local.x*16.+sin(local.x*26.)*.42))*17.);
-    if(fissure*age>.28)discard;
+    if(fissure*(.34+.66*age)>.28)discard;
     float facet=.33+.63*dot(s.rgb,vec3(.29,.56,.15));
     vec3 gold=vec3(1.,.50,.14)*facet+vec3(.86,.65,.33)*edges*.59;
     gl_FragColor=vec4(gold,s.a*alpha);

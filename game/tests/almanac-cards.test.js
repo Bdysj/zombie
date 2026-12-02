@@ -45,6 +45,7 @@ function acted(b,u,kind){
 
 const plantCases={
  'cabbage-pult'(b,u){
+  u.cabbageReadyAt=Infinity;
   const front=idle(b,'zombies','normal',4,2),rear=idle(b,'zombies','normal',4,4);
   advance(b,1.35);
   assert.equal(front.hp,front.maxHp);
@@ -78,13 +79,14 @@ const plantCases={
   advance(b,1.35);
   assert.ok(isAirborne(flyer,b.time));
   assert.equal(nearby.hp,nearby.maxHp);
-  assert.equal(flyer.hp,flyer.maxHp-u.damage);
+  assert.equal(flyer.hp,flyer.maxHp-48);
+  assert.equal(b.events.filter(e=>e.type==='plantOffenseImpact'&&e.target===flyer.id).length,2);
  },
  'magnet-shroom'(b,u){
   const armored=idle(b,'zombies','classic-buckethead',5,2);
   const cone=idle(b,'zombies','classic-conehead',4,2);
   const distant=idle(b,'zombies','classic-buckethead',4,5);
-  advance(b,.08);
+  advance(b,.33);
   assert.equal(armored.shield,0);
   assert.equal(armored.hp,armored.maxHp);
   assert.equal(cone.shield,ZOMBIES['classic-conehead'].shield);
@@ -93,10 +95,9 @@ const plantCases={
  'umbrella-leaf'(b,u){
   const ally=idle(b,'plants','pea',4,0);
   const shooter=idle(b,'zombies','classic-catapult-zombie',4,4);
-  shooter.cooldown=0;
   advance(b,1.8);
   assert.equal(ally.hp,ally.maxHp);
-  assert.ok(b.events.some(e=>e.type==='reserveImpact'&&e.id===u.id&&e.x===ally.x));
+  assert.ok(b.events.some(e=>e.type==='specialPlantIntercept'&&e.id===u.id&&e.point.x===ally.x));
   shooter.cooldown=0;
   advance(b,1.8);
   assert.equal(ally.hp,ally.maxHp-shooter.damage);
@@ -128,12 +129,13 @@ const plantCases={
   const enemy=idle(b,'zombies','normal',4,3);
   u.hp=u.maxHp/2;
   advance(b,.95);
-  assert.equal(u.kind,ally.kind);
-  assert.equal(u.abilityId,ally.abilityId);
+  assert.equal(u.kind,'classic-imitater');
+  assert.equal(u.abilityId,'classic-imitater');
+  assert.deepEqual(u.skill.samples,[{id:ally.id,kind:ally.kind}]);
   assert.equal(u.hp,u.maxHp/2);
   assert.equal(u.star,1);
   advance(b,1.35);
-  assert.equal(enemy.hp,enemy.maxHp-u.damage);
+  assert.equal(enemy.hp,enemy.maxHp-44);
   const [original,body]=draft('plants','classic-imitater');
   retire(original,body);
  },
@@ -207,19 +209,21 @@ const zombieCases={
   const far=idle(b,'plants','nut',4,0);
   advance(b,1.7);
   assert.equal(target.hp,target.maxHp);
-  assert.equal(far.hp,far.maxHp-u.damage);
+  assert.equal(far.hp,far.maxHp-u.damage*2);
  },
  gargantuar(b,u,target){
-  const side=idle(b,'plants','nut',5,3,target.x);
-  advance(b,.12);
-  assert.equal(side.hp,side.maxHp-u.damage);
+  const side=idle(b,'plants','pea',5,3,target.x);
+  advance(b,.80);
+  assert.equal(target.hp,target.maxHp-u.damage*2);
+  assert.equal(side.hp,side.maxHp-u.damage*.8);
   assert.ok(statusOf(side,'stun',b.time));
  },
  'dr-zomboss'(b,u,target){
-  const side=idle(b,'plants','nut',5,3,target.x);
-  advance(b,1.66);
-  assert.equal(side.hp,side.maxHp-u.damage*.7);
-  assert.ok(statusOf(side,'burn',b.time));
+  const side=idle(b,'plants','pea',5,3,target.x);
+  advance(b,1.33);
+  assert.equal(side.hp,side.maxHp);
+  assert.ok(target.hp<target.maxHp-u.damage*1.7);
+  assert.ok(statusOf(target,'burn',b.time));
  },
 };
 
@@ -228,6 +232,7 @@ function checkRoute(motion,col,airborne){
   if(u.type==='classic-ladder-zombie'){
    b.hit(u,15,{source:target.id,shieldFace:'front'});
    assert.equal(u.shield,55);
+   u.rosterReadyAt=Infinity;
   }
   u.x=target.x+.76;
   advance(b,.12);
@@ -243,7 +248,7 @@ for(const kind of Object.keys(ALMANAC_ZOMBIES)){
  test(kind+' draws, deploys, resolves its own skill and leaves the battle',()=>{
   const [b,u]=draft('zombies',kind);
   const route=['classic-digger-zombie','classic-pogo-zombie','classic-ladder-zombie'].includes(kind);
-  const target=idle(b,'plants','nut',4,3,route?cellX(3):u.x-.75);
+  const target=idle(b,'plants',['classic-gargantuar','classic-dr-zomboss'].includes(kind)?'pea':'nut',4,3,route?cellX(3):u.x-.75);
   zombieCases[kind.slice(8)](b,u,target);
   acted(b,u,kind);
   retire(b,u);

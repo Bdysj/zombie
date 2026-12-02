@@ -2,7 +2,7 @@ import {BLOOM_STARS} from '../bloom-skill.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {PLANTS,ZOMBONI_ZOMBIE,cellX,priceFor} from '../config.js';
+import {PLANTS,RULES,ZOMBONI_ZOMBIE,cellX,priceFor} from '../config.js';
 import {CLASSIC_PLANTS,COMPLETED_PLANT_HEIGHTS} from '../classic-plants.js';
 import {Duel,MATCH} from '../duel.js';
 import {GARLIC_BASE} from '../garlic-skill.js';
@@ -13,7 +13,7 @@ function step(battle,seconds){
   for(let i=0;i<Math.round(seconds*60);i++)battle.step(1/60);
 }
 
-function draft(kind){
+function draft(kind,{boardWide=false}={}){
   const b=new Duel({starter:false,ai:false});
   const pool=Object.keys(PLANTS);
   const choice=(pool.indexOf(kind)+.5)/pool.length;
@@ -21,7 +21,8 @@ function draft(kind){
   b.rng=()=>roll++%2?choice:.1;
   assert.equal(b.refresh('plants').ok,true);
   assert.equal(b.snapshot('plants').shops.plants[0].unit,kind);
-  assert.equal(b.place('plants',0,4,5).ok,false);
+  assert.equal(b.placementPreview('plants',0,4,5).ok,boardWide);
+  assert.equal(b.place('plants',0,4,RULES.cols).ok,false);
   const placed=b.place('plants',0,4,1);
   assert.ok(placed.ok);
   assert.equal(b.economy.plants,fund-2-priceFor(1));
@@ -53,6 +54,7 @@ for(const [name,count] of Object.entries(bolters)){
     const target=enemy(b);
     const top=enemy(b,3),bottom=enemy(b,5),back=enemy(b,4,0);
     if(name==='scaredy-shroom'){
+      p.offenseReadyAt=Infinity;
       assert.equal(b.move('plants',p.id,4,2).ok,true);
       target.x=cellX(4);target.col=4;
       const close=enemy(b,4,3);
@@ -169,7 +171,7 @@ for(const name of ['chomper','gloom-shroom','spikeweed','spikerock']){
 }
 
 test('Garlic draws, triggers on deployment and routes a zombie into a free adjacent lane',()=>{
-  const {b,p}=draft('classic-garlic');
+  const {b,p}=draft('classic-garlic',{boardWide:true});
   const attacker=enemy(b,4,2);
   attacker.x=p.x+.68;
   enemy(b,3,1);
@@ -197,47 +199,30 @@ test('Tall-nut draws and deploys as a defensive wall with direct damage reductio
 });
 
 test('Blover draws and deploys, pushes eligible enemies, then leaves exactly once',()=>{
-  const {b,p}=draft('classic-blover');
+  const {b,p}=draft('classic-blover',{boardWide:true});
   const near=enemy(b,4,3),side=enemy(b,5,2),farLane=enemy(b,6,2);
-  step(b,.1);
-  assert.ok(actionOf(b,p));
-  assert.equal(near.knockFlight.toX,cellX(5));
-  assert.equal(side.knockFlight.toLane,5);
+  step(b,.59);
+  assert.ok(b.events.some(e=>e.type==='specialPlantBeat'&&e.id===p.id));
+  assert.equal(near.knockFlight.toX,cellX(3)+RULES.cell*.5);
+  assert.ok(!side.knockFlight);
   assert.ok(!farLane.knockFlight);
   assert.ok(p.hp>0);
   step(b,1.25);
-  assert.equal(near.col,5);
-  assert.equal(side.col,4);
+  assert.equal(near.x,cellX(3)+RULES.cell*.5);
+  assert.equal(side.col,2);
   finish(b,p);
 });
 
-for(const [name,value] of [['flower-pot',48],['lily-pad',45],['plantern',0]]){
-  test(name+' draws, deploys and applies its own support effect to adjacent allies',()=>{
-    const {b,p}=draft('classic-'+name);
-    const ally=b.addUnit('plants','pea',1,3,1),outside=b.addUnit('plants','pea',1,2,1);
-    ally.hp=outside.hp=100;
-    if(name==='plantern'){
-      for(const plant of [p,ally,outside])b.applyStatus(plant,{kind:'blind',duration:20});
-    }
-    step(b,.1);
-    assert.ok(actionOf(b,p));
-    if(name==='plantern'){
-      assert.equal(statusOf(p,'blind',b.time),undefined);
-      assert.equal(statusOf(ally,'blind',b.time),undefined);
-      assert.ok(statusOf(outside,'blind',b.time));
-    }else if(name==='lily-pad'){
-      assert.equal(ally.hp,100+value);
-    }else{
-      assert.equal(ally.classicWard,value);
-      b.hit(ally,value+12,{source:enemy(b).id});
-      assert.equal(ally.classicWard,0);
-      assert.equal(ally.hp,88);
-    }
-    assert.equal(outside.hp,100);
-    assert.equal(outside.classicWard,undefined);
-    finish(b,p);
-  });
-}
+test('lily-pad draws, deploys and heals an adjacent ally',()=>{
+  const {b,p}=draft('classic-lily-pad');
+  const ally=b.addUnit('plants','pea',1,3,1),outside=b.addUnit('plants','pea',1,2,1);
+  ally.hp=outside.hp=100;
+  step(b,.60);
+  assert.ok(b.events.some(e=>e.type==='specialTreat'&&e.id===p.id));
+  assert.equal(ally.hp,100+ally.maxHp*.06);
+  assert.equal(outside.hp,100);
+  finish(b,p);
+});
 
 for(const [name,value] of [['sunflower',1],['twin-sunflower',2],['sun-shroom',1]]){
   test(name+' draws, deploys and converts its production to spendable coins',()=>{
@@ -263,7 +248,9 @@ for(const [name,value] of [['sunflower',1],['twin-sunflower',2],['sun-shroom',1]
 test('Torchwood draws and deploys and multiplies an eligible pea only once',()=>{
   const {b,p}=draft('classic-torchwood');
   const pea=b.addUnit('plants','pea',1,4,0);
+  pea.offenseReadyAt=Infinity;
   const otherTorch=b.addUnit('plants','classic-torchwood',1,4,2);
+  p.specialReadyAt=otherTorch.specialReadyAt=Infinity;
   const target=enemy(b,4,3);
   step(b,.8);
   assert.equal(target.hp,target.maxHp-1.5*pea.damage);
@@ -281,7 +268,7 @@ for(const id of ['pea','frost','bloom','nut']){
       const spec=BLOOM_STARS[0],dealt=target.maxHp-target.hp;
       assert.ok(dealt>=p.damage*spec.limit*(1-spec.poisonShare)-1e-7);
       assert.ok(dealt<=p.damage*spec.limit+1e-7);
-    }else assert.equal(target.hp,target.maxHp-p.damage*(id==='nut'?2:1));
+    }else assert.equal(target.hp,target.maxHp-p.damage*(['nut','pea'].includes(id)?2:1));
     finish(b,p);
   });
 }

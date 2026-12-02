@@ -122,12 +122,12 @@ export class DoomBlastVFX{
   captureShatter(event,charred=false){
     const {world}=this;
     for(const victim of event.victims){
-      const sprite=world.actors.entries.get(victim.id)?.sprite;
+      const actor=world.actors.entries.get(victim.id),sprite=actor?.sprite;
       if(!sprite?.material.map)continue;
       const rng=seededRandom(victim.id*97+event.id);
       const root=new T.Group();
-      const actorRoot=sprite.parent;
-      root.position.set(victim.x,actorRoot.position.y,laneZ(victim.lane));
+      root.position.set(victim.x,actor.root.position.y,laneZ(victim.lane));
+      if(actor.mount!==actor.root)root.position.add(actor.mount.position);
       const cloth=new T.MeshBasicMaterial({map:sprite.material.map,color:charred?0x493037:sprite.material.color,transparent:true,
         alphaTest:.026,depthWrite:false,toneMapped:false,side:T.DoubleSide});
       const dx=victim.x-event.x,dz=laneZ(victim.lane)-laneZ(event.lane);

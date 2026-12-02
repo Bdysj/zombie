@@ -75,6 +75,7 @@ export class StatusVFX {
   prepare(entry) {
     const tint = {value: 0};
     const stageRim = {value: 0};
+    const contactPulse = {value: 0};
     const kingSalute = {value: 0};
     const cactusTint = {value: 0};
     const meleeCrystal = {value: 0};
@@ -85,6 +86,7 @@ export class StatusVFX {
     const lostParts = {value: new T.Vector4()};
     entry.frenzyTint = tint;
     entry.stageRim = stageRim;
+    entry.contactPulse = contactPulse;
     entry.kingSalute = kingSalute;
     entry.cactusTint = cactusTint;
     entry.meleeCrystal = meleeCrystal;
@@ -96,6 +98,7 @@ export class StatusVFX {
     entry.sprite.material.onBeforeCompile = shader => {
       shader.uniforms.frenzyTint = tint;
       shader.uniforms.stageRim = stageRim;
+      shader.uniforms.contactPulse = contactPulse;
       shader.uniforms.kingSalute = kingSalute;
       shader.uniforms.cactusTint = cactusTint;
       shader.uniforms.meleeCrystal = meleeCrystal;
@@ -108,7 +111,7 @@ export class StatusVFX {
         .replace('#include <common>', '#include <common>\nvarying float bodyHeight;\nvarying float bodyX;\nvarying float mireWorldY;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nbodyHeight = position.y;\nbodyX = position.x;\nmireWorldY = (modelMatrix * vec4(position, 1.0)).y;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float frenzyTint;\nuniform float stageRim;\nuniform float kingSalute;\nuniform float cactusTint;\nuniform float meleeCrystal;\nuniform float duckClip;uniform vec2 metalSkin;\nuniform float mireCut;\nuniform float mireWaterline;\nuniform vec4 lostParts;\nvarying float bodyX;\nvarying float bodyHeight;\nvarying float mireWorldY;')
+        .replace('#include <common>', '#include <common>\nuniform float frenzyTint;\nuniform float stageRim;\nuniform float contactPulse;\nuniform float kingSalute;\nuniform float cactusTint;\nuniform float meleeCrystal;\nuniform float duckClip;uniform vec2 metalSkin;\nuniform float mireCut;\nuniform float mireWaterline;\nuniform vec4 lostParts;\nvarying float bodyX;\nvarying float bodyHeight;\nvarying float mireWorldY;')
         .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
           if (mireWaterline > 0.0 ? mireWorldY < mireWaterline : bodyHeight < mireCut) discard;
           if (duckClip > 0.5 && (bodyHeight < .295 || (bodyHeight < .66 &&
@@ -129,7 +132,7 @@ export class StatusVFX {
           vec3 rose = vec3(1.0, 0.35, 0.40) * (0.32 + luminance * 0.91);
           diffuseColor.rgb = mix(diffuseColor.rgb, rose, frenzyTint * (1.0 - kingSalute * 0.89));
           #ifdef USE_MAP
-            if (stageRim > 0.5) {
+            if (stageRim > 0.5 || contactPulse > .001) {
               vec2 gap = max(vec2(.00008), fwidth(vMapUv)*1.60);
               float edge = min(min(texture2D(map,vMapUv+vec2(gap.x,0.)).a,texture2D(map,vMapUv-vec2(gap.x,0.)).a),
                                min(texture2D(map,vMapUv+vec2(0.,gap.y)).a,texture2D(map,vMapUv-vec2(0.,gap.y)).a));
@@ -142,7 +145,10 @@ export class StatusVFX {
                 float eyes = smoothstep(.55,.78,luminance)*eyeLine;
                 diffuseColor.rgb = mix(diffuseColor.rgb,vec3(1.18,.12,.035),eyes*.88);
               }
-              diffuseColor.rgb = mix(diffuseColor.rgb, hue, smoothstep(.18,.89,diffuseColor.a-edge)*.86*(1.0-kingSalute*.57));
+              float outline = smoothstep(.12,.83,diffuseColor.a-edge);
+              if (stageRim > 0.5)
+                diffuseColor.rgb = mix(diffuseColor.rgb, hue, outline*.86*(1.0-kingSalute*.57));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95,.66,.37), outline*contactPulse);
             }
           #endif
           vec3 bruise = vec3(0.36, 0.012, 0.024) * (0.20 + luminance * 1.22);
@@ -210,12 +216,14 @@ export class StatusVFX {
         break;
       }
       case 'damageReduction':
+      case 'projectileGuard':
       case 'barrier':{
+        const glacier=entry.data?.statuses?.some(status=>status.kind==='barrier'&&status.feedback==='yetiArmor');
         const steel=kind==='damageReduction'||entry.data?.type==='shield'&&entry.data.star===5||
           entry.data?.statuses?.some(status=>status.kind==='barrier'&&status.feedback==='spikeArmor');
-        const ward=new T.Mesh(new T.SphereGeometry(1,20,12),new T.MeshBasicMaterial({color:steel?0xffc971:0xa05eff,
+        const ward=new T.Mesh(glacier?new T.IcosahedronGeometry(1,1):new T.SphereGeometry(1,20,12),new T.MeshBasicMaterial({color:glacier?0x71dcfa:steel?0xffc971:0xa05eff,
           transparent:true,opacity:.19,depthWrite:false,toneMapped:false,side:T.DoubleSide}));
-        const edge=new T.Mesh(new T.TorusGeometry(.52,.014,5,36),new T.MeshBasicMaterial({color:steel?0xffe6a5:0xd99eff,
+        const edge=new T.Mesh(new T.TorusGeometry(.52,.014,5,glacier?6:36),new T.MeshBasicMaterial({color:glacier?0xb2f6ff:steel?0xffe6a5:0xd99eff,
           transparent:true,opacity:.94,depthWrite:false,toneMapped:false}));
         group.add(ward,edge);break;
       }
@@ -284,6 +292,8 @@ export class StatusVFX {
   }
 
   update(entry, unit, battleTime, visualTime, reduced, fieldKinds=[]) {
+    const contactAge=battleTime-(entry.zombieContactAt??-Infinity);
+    entry.contactPulse.value=(reduced?.36:.72)*this.world.flashScale*Math.max(0,1-contactAge/.14);
     const time = reduced ? 0 : visualTime;
     const kinds = new Set([...fieldKinds,...(unit.statuses ?? []).filter(status => status.until > battleTime + 1e-8&&status.feedback!==PUMPKIN_ARMOR).map(status => status.kind)]);
     if(unit.frozenUntil>battleTime)kinds.add('freeze');
@@ -395,7 +405,7 @@ export class StatusVFX {
         if(i)node.rotateZ(Math.sin(angle)*.38);else node.rotateX(-.81);
         node.material.opacity=i?.97:.76;
         node.renderOrder=8;
-      } else if(kind==='barrier'||kind==='damageReduction'){
+      } else if(kind==='barrier'||kind==='damageReduction'||kind==='projectileGuard'){
         node.position.set(0,entry.height*.48,.02);
         if(i){node.scale.setScalar(entry.height*.96);node.rotation.set(.42,angle*.29,.18);}
         else{node.scale.set(entry.height*.46,entry.height*.59,entry.height*.34);node.material.opacity=.15+.05*Math.sin(time*5);}
@@ -441,7 +451,7 @@ export class StatusVFX {
         node.renderOrder=6;
       } else if (kind === 'frenzy' || kind === 'lastStand') {
         const style=kind==='frenzy'&&unit.statuses?.find(effect=>effect.kind==='frenzy'&&effect.frenzyStyle&&effect.until>battleTime)?.frenzyStyle;
-        if(kind==='frenzy')node.material.color.setHex(style==='concert'?(i%3?0xcc7aff:0xffd975):style==='encore'?
+        if(kind==='frenzy')node.material.color.setHex(style==='glacier'?(i%3?0x98fce7:0xff315d):style==='concert'?(i%3?0xcc7aff:0xffd975):style==='encore'?
           (i%2?0x9142ff:0xe1aaff):style==='command'||style==='war'?(i%2?0xff5a56:0xffc562):(i%2?0xff4e60:0xff8e91));
         node.position.set(Math.cos(angle) * .6, .09 + flow * (entry.height + .13), Math.sin(angle) * .37);
         node.quaternion.copy(camera.quaternion);
@@ -457,6 +467,7 @@ export class StatusVFX {
         node.quaternion.copy(entry.sprite.quaternion);
         node.scale.copy(entry.sprite.scale).multiplyScalar(.88);
         node.position.copy(entry.sprite.position);
+        if(entry.mount!==entry.root)node.position.add(entry.mount.position);
         node.position.x += side * .63 + strike * (unit.direction ?? 1) * .19;
         node.position.y += .045 + Math.sin(time * 4 + i) * .055;
         node.position.z += side * .77;

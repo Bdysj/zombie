@@ -342,6 +342,7 @@ class MergeShow{
       const {sprite,root}=source;
       const ghost=mesh(this.root,sprite.geometry.clone(),spriteEnergy(true));
       ghost.position.copy(root.position).sub(this.root.position).add(sprite.position);
+      if(sprite.parent!==root)ghost.position.add(sprite.parent.position);
       ghost.quaternion.copy(root.quaternion).multiply(sprite.quaternion);
       ghost.scale.copy(sprite.scale);
       ghost.renderOrder=5;

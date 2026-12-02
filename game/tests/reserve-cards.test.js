@@ -5,6 +5,7 @@ import {Duel,ZOMBIES} from '../duel.js';
 import {PLANTS,POTATO_MINE,cellX,priceFor} from '../config.js';
 import {RESERVE_PLANTS,RESERVE_ZOMBIES} from '../reserve-cards.js';
 import {EFFECTS,statusOf} from '../statuses.js';
+import {SPECIAL_SPECS} from '../plant-special-specs.js';
 
 function advance(b,seconds){
  for(let frame=0;frame<Math.round(seconds*60);frame++)b.step(1/60);
@@ -43,22 +44,22 @@ const effects={
   };
  },
  'squash':(b,u,enemy)=>()=>{
-  assert.equal(enemy.hp,enemy.maxHp-u.damage);
-  assert.equal(u.x,cellX(2));
+  assert.equal(enemy.hp,enemy.maxHp-100);
+  assert.equal(u.x,cellX(1));
  },
  'cherry-bomb':(b,u,enemy)=>{
   const diagonal=inert(b,'zombies','normal',3,2),other=inert(b,'zombies','normal',6,2);
   return ()=>{
-   assert.equal(enemy.hp,enemy.maxHp-u.damage);
-   assert.equal(diagonal.hp,diagonal.maxHp-u.damage);
+   assert.equal(enemy.hp,enemy.maxHp-100);
+   assert.equal(diagonal.hp,diagonal.maxHp-100);
    assert.equal(other.hp,other.maxHp);
   };
  },
  jalapeno:(b,u,enemy)=>{
   const rear=inert(b,'zombies','normal',4,6),other=inert(b,'zombies','normal',5,2);
   return ()=>{
-   assert.equal(rear.hp,rear.maxHp-u.damage);
-   assert.ok(statusOf(enemy,'burn',b.time));
+   assert.equal(rear.hp,rear.maxHp-92);
+   assert.equal(b.events.filter(e=>e.type==='hit'&&e.id===enemy.id&&e.feedback==='specialPlantBurn').length,2);
    assert.equal(other.hp,other.maxHp);
   };
  },
@@ -66,7 +67,7 @@ const effects={
   const airborne=inert(b,'zombies','normal',4,2,u.x+.32);
   b.applyStatus(airborne,EFFECTS.weightless(20,{source:u.id}));
   return ()=>{
-   assert.equal(enemy.hp,enemy.maxHp-u.damage);
+   assert.equal(enemy.hp,enemy.maxHp-84);
    assert.ok(statusOf(enemy,'bind',b.time));
    assert.equal(airborne.hp,airborne.maxHp);
   };
@@ -80,9 +81,9 @@ const effects={
   assert.equal(enemy.team,'plants');
   assert.equal(enemy.direction,1);
   assert.equal(b.move('plants',enemy.id,0,0).ok,false);
-  const impact=b.events.find(event=>event.type==='reserveImpact'&&event.id===u.id);
+  const impact=b.events.find(event=>event.type==='specialTreat'&&event.id===u.id&&event.style==='turn');
   assert.equal(enemy.reserveCharm.until,impact.at+5);
-  advance(b,4.9);
+  advance(b,enemy.reserveCharm.until-b.time-.10);
   assert.equal(enemy.team,'plants');
   advance(b,.15);
   assert.equal(enemy.team,'zombies');
@@ -91,8 +92,8 @@ const effects={
  'ice-shroom':(b,u,enemy)=>{
   const other=inert(b,'zombies','normal',0,6),ally=inert(b,'plants','nut',3,2);
   return ()=>{
-   assert.equal(other.hp,other.maxHp-u.damage);
-   assert.ok(statusOf(other,'freeze',b.time));
+   assert.equal(other.hp,other.maxHp);
+   assert.ok(!statusOf(other,'freeze',b.time));
    assert.ok(statusOf(enemy,'freeze',b.time));
    assert.equal(statusOf(ally,'freeze',b.time),undefined);
   };
@@ -106,12 +107,12 @@ for(const [slug,prepare] of Object.entries(effects)){
   const enemy=inert(b,'zombies','normal',4,2,['hypno-shroom','tangle-kelp'].includes(slug)?u.x+.72:cellX(2));
   const check=prepare(b,u,enemy);
   advance(b,.1);
-  assert.equal(u.reserveCast?.kind,kind);
+  assert.equal(u.skill?.kind,kind);
   assert.equal(b.move('plants',u.id,4,0).ok,false);
-  advance(b,RESERVE_PLANTS[kind].windup);
+  advance(b,SPECIAL_SPECS[kind].stars[0].duration);
   check();
   assert.equal(b.units.includes(u),false);
-  assert.equal(b.events.filter(e=>e.type==='reserveImpact'&&e.id===u.id).length,1);
+  assert.equal(b.events.filter(e=>e.type==='skillEnd'&&e.kind===kind&&e.id===u.id).length,1);
   assert.equal(b.events.filter(e=>e.type==='plantDeath'&&e.id===u.id).length,1);
  });
 }

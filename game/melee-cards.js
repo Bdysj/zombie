@@ -8,7 +8,7 @@ function art(id,actions){
 const glassjaw='glassjaw-flower';
 export const MELEE_PLANTS={
  [glassjaw]:{name:'玻璃颚花',role:'近战单体',color:0x8fc96a,css:'#8fc96a',hp:390,damage:34,interval:1.9,range:1.56,
-  trait:'前扑咬击',description:'扎根原地，前扑咬击本路前方最近的敌人。',windup:.36,attackTime:.69,
+  trait:'前扑咬击',description:'扎根前扑。升星解锁镜颚双剪、裂光与铰链剪阵，五星在第 5.6 秒由晶庭合颚处决。',windup:.36,attackTime:.69,
   ...art(glassjaw,['idle','attack','death'])},
 };
 

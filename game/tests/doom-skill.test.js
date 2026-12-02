@@ -10,6 +10,7 @@ const advance=(b,seconds)=>{for(let i=0;i<Math.round(seconds/STEP);i++)b.step(ST
 const close=(a,c)=>assert.ok(Math.abs(a-c)<1e-8,`${a} expected ${c}`);
 const loss=unit=>unit.maxHp-unit.hp;
 const cues=(b,cue)=>b.events.filter(event=>event.type==='doomBurst'&&event.cue===cue);
+const stages=(b,cue)=>b.events.filter(event=>event.type==='doomStage'&&event.cue===cue);
 
 function field(star,col=1){
   const battle=new Duel({starter:false,ai:false});
@@ -39,6 +40,10 @@ test('one-star doom consumes itself, stuns enemies in radius and leaves a deploy
   const effect=statusOf(near,'stun',battle.time);
   close(effect.until-effect.started,1);
   assert.equal(cues(battle,'center').length,1);
+  const definition=DOOM_STARS[0];
+  assert.equal(stages(battle,'pulse').length,definition.pulses.length);
+  for(const [index,event] of stages(battle,'pulse').entries())
+    assert.ok(Math.abs(event.at-STEP-definition.pulses[index])<STEP+1e-8);
   const [crater]=battle.doomCraters;
   assert.deepEqual([crater.lane,crater.col],[4,1]);
   close(crater.until-crater.start,3);
@@ -63,6 +68,7 @@ test('eight shards retain their schedule after the center consumes the caster, a
   assert.ok(!battle.units.includes(doom));
   assert.equal(battle.doomCasts[0].consumed,true);
   assert.equal(cues(battle,'shard').length,0);
+  close(stages(battle,'launch')[0].at-STEP,s.launch);
   close(loss(target),2.4*DOOM_SKILL_BASE);
   const burn=statusOf(target,'burn',battle.time);
   close(burn.until-burn.started,3);
@@ -107,6 +113,8 @@ test('cataclysm consumes at 4.5 seconds and kills only lethal targets together a
   assert.ok(fragile.hp>0);
   advance(battle,s.verdict-s.consume-.01);
   const [impact]=cues(battle,'cataclysm');
+  assert.ok(stages(battle,'collapse')[0].at<cues(battle,'compression')[0].at);
+  assert.ok(cues(battle,'compression')[0].at<cues(battle,'fracture')[0].at);
   close(impact.at-cues(battle,'fracture')[0].at,.5);
   assert.equal(fragile.hp,0);
   assert.ok(boss.hp>0);
@@ -136,6 +144,7 @@ test('time stop suspends charging and an interrupted one-use cast cannot rearm',
   assert.ok(battle.units.includes(doom));
   assert.equal(cues(battle,'center').length,0);
   assert.equal(battle.events.filter(event=>event.type==='skillStart'&&event.id===doom.id).length,1);
+  assert.equal(stages(battle,'launch').length,0);
 });
 
 test('the skill scales with its own base and stays capped with global critical and burn multipliers',()=>{
@@ -162,6 +171,9 @@ test('five-star ignition, flash and wipe are ordered and the full-board crater r
   assert.equal(battle.units.length,4);
   advance(battle,battle.doomNuke.wipeAt-battle.time+.02);
   assert.equal(battle.doomNuke.wiped,true);
+  const ignition=stages(battle,'ignition')[0],flash=battle.events.find(e=>e.type==='doomDetonate');
+  const wipe=battle.events.find(e=>e.type==='doomWipe');
+  assert.ok(ignition.at<flash.at&&flash.at<wipe.at);
   assert.equal(battle.units.length,0);
   assert.ok([doom,near,far,ally].every(unit=>unit.hp===0));
   assert.equal(battle.doomCraters.length,1);
@@ -171,6 +183,7 @@ test('five-star ignition, flash and wipe are ordered and the full-board crater r
   assert.equal(battle.place('plants',0,8,2).ok,false);
   advance(battle,crater.until-battle.time+.02);
   assert.equal(battle.doomNuke,null);
+  close(stages(battle,'restore')[0].at,crater.until);
   assert.equal(battle.doomCraters.length,0);
   assert.equal(battle.place('plants',0,8,2).ok,true);
 });

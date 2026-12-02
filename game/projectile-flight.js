@@ -6,6 +6,11 @@ export const isOrdinaryProjectile=shot=>(directModes.has(shot.mode)||isLob(shot)
   !shot.altitude&&!shot.lifted&&!shot.attack?.airborne&&
   (shot.mode!=='cactusSpike'||shot.star<=2)&&(shot.mode!=='radial'||!shot.star);
 
+export function reportProjectileContact(b,shot,{x=shot.x,lane=shot.lane,surface='body'}={}){
+  if(shot.kind!=='pea'||shot.missed)return;
+  b.emit('projectileContact',{id:shot.id,kind:shot.kind,mode:shot.mode,x,lane,surface});
+}
+
 export function projectileDelta(shot,dt){
   if(isLob(shot)){
     const aim=shot.startX+(shot.targetX-shot.startX)*Math.min(1,(shot.t+dt)/shot.duration);

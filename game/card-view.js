@@ -6,7 +6,8 @@ export class CardView {
   this.slots=[];
  }
 
- update(shop,selected,disabled,names,odds){
+ update(shop=[],selected,disabled,names,odds){
+  for(const [index,button] of this.slots.entries())if(index>=shop.length){button.hidden=true;button.disabled=true;}
   for(const [index,{unit,star}] of shop.entries()){
    let button=this.slots[index];
    if(!button){
@@ -35,7 +36,7 @@ export class CardView {
     button.querySelector('.card-odds').textContent=chance;
     button.setAttribute('aria-label',`${name}，${star} 星，${price} 金币，刷到该星级概率 ${chance}`);
    }
-   button.disabled=disabled;
+   button.hidden=false;button.disabled=disabled;
    button.classList.toggle('selected',selected===index);
    button.setAttribute('aria-pressed',String(selected===index));
   }

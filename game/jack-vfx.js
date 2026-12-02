@@ -343,7 +343,7 @@ export class JackVFX{
     core.material.color.setHex(age<blast?0xef3925:WHITE);
     core.material.opacity=detonating?(reduced?.35:.80)*(1-fire)**2:collapse*.89;
     flash.scale.setScalar(detonating?2.5+fire*6:1.25);
-    flash.material.opacity=age>=blast?(reduced?.18:.58)*(1-fire)**1.85:collapse*.38;
+    flash.material.opacity=(age>=blast?(reduced?.18:.58)*(1-fire)**1.85:collapse*.38)*this.world.flashScale;
     shell.visible=detonating;
     shell.scale.set(1+fire*6.7,.33+fire*2.7,.7+fire*5.0);
     shell.material.uniforms.t.value=heldClock;shell.material.uniforms.alpha.value=(1-fire)**1.62*(reduced?.51:.89);
@@ -553,8 +553,8 @@ export class JackVFX{
     this.screenPoint.set(cue.x??CENTER,cue.y??1.43,laneZ(cue.lane));scene.localToWorld(this.screenPoint);this.screenPoint.project(camera);
     const uniforms=this.screenQuad.material.uniforms;
     uniforms.origin.value.set(.5+.5*this.screenPoint.x,.5+.5*this.screenPoint.y);
-    uniforms.gray.value=cue.gray;
-    uniforms.pulse.value=reduced?0:cue.pulse;
+    uniforms.gray.value=cue.gray*this.world.flashScale;
+    uniforms.pulse.value=reduced?0:cue.pulse*this.world.flashScale;
     renderer.render(this.screenScene,this.screenCamera);
     return true;
   }

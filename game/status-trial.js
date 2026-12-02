@@ -2,6 +2,7 @@ import {PLANTS,RULES,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM} from './con
 import {columnAt,footprintRadius} from './board-occupancy.js';
 
 export const STATUS_TRIALS = Object.freeze({
+  planternLight:{duration:3,attackRate:.35,attackBonus:.15,accuracy:.20},
   stun: {duration: 3},
   freeze: {duration: 3},
   timeStop: {duration: .5},
@@ -13,6 +14,7 @@ export const STATUS_TRIALS = Object.freeze({
   suffocation: {duration: 2},
   barrier: {duration: 4,capacity:90},
   damageReduction: {duration: 6,reduction:.60},
+  projectileGuard: {duration: 6,reduction:.45},
   bind: {duration: 4},
   slow: {duration: 4},
   corrosion: {duration: 4, defenseReduction: .3},

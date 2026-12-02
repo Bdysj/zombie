@@ -429,12 +429,8 @@ export class DoomCataclysmVFX{
     if(e.doomAsh){
       this.ash.push({pos:at(e.x,e.lane,.39),at:e.at,id:e.id});return;
     }
-    if(e.type!=='doomBurst')return;
-    if(e.cue==='compression'){effects.metalTone(.64,true);return;}
+    if(e.type!=='doomBurst'||e.cue==='compression')return;
     const main=['center','core','fracture','cataclysm'].includes(e.cue);
-    if(main){
-      effects.tone('boom');effects.metalTone(e.cue==='cataclysm'?.91:.43);
-    }else if(e.index%3===0)effects.metalTone(e.star===4?.38:.20);
     const force=e.cue==='cataclysm'?.20:e.cue==='fracture'?.135:e.cue==='core'?.113:main?.072:.027;
     if(!reduced)effects.shake=Math.max(effects.shake,force);
   }

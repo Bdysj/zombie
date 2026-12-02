@@ -61,6 +61,10 @@ export function restoreReserveCharm(b,u){
  const state=u.reserveCharm;
  if(!state||state.until>b.time+EPS)return;
  b.cancelSkill(u);
+ if(state.special){
+  const duration=b.time-state.started;
+  for(const key of Object.keys(u))if(key.endsWith('ReadyAt')&&u[key]>state.started)u[key]+=duration;
+ }
  Object.assign(u,{team:state.team,direction:state.direction});
  delete u.reserveCharm;
 }

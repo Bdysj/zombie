@@ -107,6 +107,7 @@ test('weightlessness fixes the cell and blocks grounded melee while ranged attac
   assert.equal(zombie.hp, zombie.maxHp);
   assert.equal(nut.hp, nut.maxHp);
   assert.equal(battle.enchant('zombies', zombie.id, 'pea').ok, true);
+  zombie.offenseReadyAt=Infinity;
   advance(battle, .5);
   assert.equal(nut.hp, nut.maxHp - zombie.damage);
 });

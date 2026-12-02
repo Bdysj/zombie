@@ -122,6 +122,8 @@ test('encore holds all three rows until the last column and then executes them t
   for(const event of b.events.filter(e=>e.meleeVerdict==='danceVerdict'))equal(event.at,verdict);
   advance(b,start+spec.duration);
   equal(u.x,origin);equal(u.danceReadyAt-b.time,spec.cooldown);
+  b.step(step);
+  assert.ok(u.x<origin);
 });
 
 test('interrupting the encore restores lethal damage and clears all pending marks',()=>{

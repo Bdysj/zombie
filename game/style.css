@@ -186,3 +186,15 @@
 }
 
 #arena.cob-aiming{cursor:crosshair}
+.layer-preview{position:absolute;z-index:4;left:50%;top:16px;transform:translateX(-50%);padding:6px 10px;border:1px solid #d7bc806b;border-radius:5px;background:#152920eb;color:#f5dfa5;pointer-events:none;font-size:12px}
+#plant-layer-picker:not([hidden]){display:inline-flex;gap:3px;flex-wrap:wrap}
+#plant-layer-picker button,#shovel-plant{padding:5px 8px;border:1px solid #a7c48947;border-radius:4px;background:#193228;color:#dcebc5;font-size:11px;white-space:nowrap}
+#plant-layer-picker button[aria-pressed=true]{border-color:#d5f784;color:#f3ffd8;background:#365332}
+#shovel-plant{color:#f6b599;border-color:#cd8d6e53}
+.visual-comfort{position:relative}
+.visual-comfort summary{display:grid;place-items:center;cursor:pointer;list-style:none}
+.visual-comfort summary::-webkit-details-marker{display:none}
+.visual-comfort summary:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.visual-comfort>div{position:absolute;right:0;top:calc(100% + 6px);display:grid;gap:8px;min-width:max-content;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:#142d29;color:#e2ebd6;font-size:12px}
+.visual-comfort label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.visual-comfort input{accent-color:var(--lime)}

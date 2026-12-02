@@ -424,7 +424,6 @@ export class BloomBioVFX{
         {width:(.92+i*.26)*scale,height:(.58+i*.09)*scale,y:.24+i*.17,life:.67+i*.16,alpha:.64});
       stamp('jet',BIO_GREEN,{width:.69*scale,height:1.21*scale,y:.94*scale,life:.53,air:true,alpha:.91});
       burst(s.particles*(cue==='pod'?scale:1),{speed:2.85*scale,tail:true});
-      if(cue!=='child'||e.index%2===0)world.effects.metalTone(cue==='pod'?.24+e.index*.036:.39);
       world.effects.shake=Math.max(world.effects.shake,cue==='pod'?.025+e.index*.002:.023);
       return;
     }
@@ -440,7 +439,7 @@ export class BloomBioVFX{
       this.pool.burst(groundPoint(x,lane,2.98),at+.24,s.rain,q.particles,
         {kind:['drop','spore','bubble','fiber'],down:true,speed:3.0,spread:4.7,tail:true});
       stamp('fog',BIO_PURPLE,{width:7.0,height:2.22,y:.47,life:1.28,alpha:.83});
-      world.effects.shake=Math.max(world.effects.shake,.092);world.effects.metalTone(.94);
+      world.effects.shake=Math.max(world.effects.shake,.092);
       return;
     }
     if(star!==5)return;
@@ -454,7 +453,7 @@ export class BloomBioVFX{
     }else if(cue==='phase'){
       if(e.stage<3){
         stamp('wave',BIO_GREEN,{width:2.34+e.stage*.81,height:1.82,life:.65,alpha:.83});
-        burst(26,{speed:1.8,kind:['spore','bubble','dust','arc']});world.effects.metalTone(.46);
+        burst(26,{speed:1.8,kind:['spore','bubble','dust','arc']});
       }
       if(e.stage>=4&&e.stage<=8){
         const offset=e.stage-6;
@@ -482,7 +481,7 @@ export class BloomBioVFX{
           {kind:['drop','crystal','bubble','smoke','spore','fiber'],speed:2.65,tail:true});
       }
     }else if(cue==='end'){
-      burst(3,{speed:.16,kind:['bubble','spore']});world.effects.tone('shot');
+      burst(3,{speed:.16,kind:['bubble','spore']});
     }
   }
   catastrophe(at,q,s){
@@ -505,7 +504,7 @@ export class BloomBioVFX{
       this.pool.burst(groundPoint(BLOOM_X+Math.cos(a)*2.6,BLOOM_LANE+Math.sin(a)*2.06,1.3),
         at+i%3*.065,s.particles/6,q.particles,{speed:4.8,spread:.75,tail:true});
     }
-    world.effects.shake=Math.max(world.effects.shake,.115);world.effects.metalTone(1);
+    world.effects.shake=Math.max(world.effects.shake,.115);
   }
   update(b){
     const live=new Set();this.age=undefined;

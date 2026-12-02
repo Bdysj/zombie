@@ -185,7 +185,7 @@ export class ConeVFX{
     }
     if(e.type!=='meleeSkill'||e.kind!==CONE)return;
     if(e.cue==='coneVerdict'){
-      captureStageFragments(this.world,e,this.shards,this.bursts,{base:0xd56b34,light:0xffeace,color:GOLD,reduced,crystal:true});return;
+      captureStageFragments(this.world,e,this.shards,this.bursts,{base:0xd56b34,light:0xffeace,color:GOLD,reduced,crystal:true,immediateShatter:true});return;
     }
     if(e.cue==='contact'){
       const actor=this.world.actors.entries.get(e.targetId);

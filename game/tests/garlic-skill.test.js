@@ -3,7 +3,7 @@ import test from 'node:test';
 import {Duel} from '../duel.js';
 import {EFFECTS,attackRate,statusOf} from '../statuses.js';
 import {GARLIC,GARLIC_BASE,GARLIC_STARS,GARLIC_VERDICT} from '../garlic-skill.js';
-import {cellX} from '../config.js';
+import {RULES,cellX} from '../config.js';
 import {lockFinale,releaseFinale} from '../finale-lock.js';
 
 const FRAME=1/60,EPS=1e-8;
@@ -27,12 +27,13 @@ test('successful deployment creates one independent cast and failed deployment s
  b.start();
  b.shops.plants[0]={unit:GARLIC,star:1};
  const before=b.economy.plants;
- assert.equal(b.place('plants',0,4,6).ok,false);
+ const farCol=RULES.cols-1;
+ assert.equal(b.place('plants',0,4,RULES.cols).ok,false);
  assert.equal(b.economy.plants,before);
  assert.deepEqual(b.garlicCasts,[]);
- const u=plant(b,1),cast=b.garlicCasts[0];
+ const u=plant(b,1,4,farCol),cast=b.garlicCasts[0];
  assert.equal(cast.start,b.time);
- assert.equal(cast.x,cellX(1));
+ assert.equal(cast.x,cellX(farCol));
  assert.equal(b.move('plants',u.id,2,2).ok,false);
  const saved=JSON.parse(JSON.stringify(b.snapshot('plants')));
  assert.equal(saved.garlicCasts[0].id,cast.id);

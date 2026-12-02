@@ -309,7 +309,7 @@ export class ArmoredDuckyVFX{
     const steel=e.kind===STEEL_DUCK,color=steel?WHITE:0x67dcf2;
     if(e.cue==='damVerdict'||e.cue==='shipVerdict'){
       captureStageFragments(this.world,e,this.fragments,this.bursts,{base:steel?0x536f8d:0x60bdc7,light:steel?0xd9f9ff:0xffe19d,
-        color:steel?0x9fceed:0x7acb95,reduced:q.detail<.6,crystal:steel,accent:steel?0x577d9a:AMBER,burstScale:.9});
+        color:steel?0x9fceed:0x7acb95,reduced:q.detail<.6,crystal:steel,accent:steel?0x577d9a:AMBER,burstScale:.9,immediateShatter:true});
       for(const t of e.victims)this.bursts.spawn({...e,id:t.id,x:t.x,lane:t.lane},
         {color,count:Math.round(8*q.detail),radius:.78,life:.49,rings:false});
       return;

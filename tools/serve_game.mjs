@@ -9,10 +9,11 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 let listenPort=port,attempts=0;const server=http.createServer(async(req,res)=>{const url=new URL(req.url,'http://127.0.0.1');res.setHeader('Cache-Control','no-store');const json=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
  try{if(url.pathname.startsWith('/api/')){const origin=req.headers.origin;if(origin&&new URL(origin).host!==req.headers.host)return json(403,{error:'跨来源请求已拒绝'});if(req.method==='POST'&&!req.headers['content-type']?.includes('application/json'))return json(415,{error:'需要JSON请求'});let body={};if(req.method==='POST'){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>4096)return json(413,{error:'请求过大'});}body=JSON.parse(raw||'{}');}
   if(url.pathname==='/api/health')return json(200,{duelServer:true});
-  if(req.method==='POST'&&url.pathname==='/api/rooms')return json(200,rooms.create(body.team));
-  const match=url.pathname.match(/^\/api\/rooms\/([A-F0-9]{6})(?:\/(join|action))?$/);if(!match)return json(404,{error:'接口不存在'});const [,code,op]=match;
+  if(req.method==='POST'&&url.pathname==='/api/rooms')return json(200,rooms.create());
+  const match=url.pathname.match(/^\/api\/rooms\/([A-F0-9]{6})(?:\/(join|action|leave))?$/);if(!match)return json(404,{error:'接口不存在'});const [,code,op]=match;
   if(req.method==='POST'&&op==='join')return json(200,rooms.join(code));const token=(req.headers.authorization||'').replace(/^Bearer /,'');
-  if(req.method==='POST'&&op==='action')return json(200,rooms.action(code,token,body.action,body.after));if(req.method==='GET'&&!op){const {r,team}=rooms.member(code,token);return json(200,rooms.state(r,team,Number(url.searchParams.get('after'))||0));}return json(405,{error:'方法不支持'});
+  if(req.method==='POST'&&op==='leave')return json(200,rooms.leave(code,token));
+  if(req.method==='POST'&&op==='action')return json(200,rooms.action(code,token,body.action,body.after));if(req.method==='GET'&&!op){const {r,seat}=rooms.member(code,token);return json(200,rooms.state(r,seat,Number(url.searchParams.get('after'))||0));}return json(405,{error:'方法不支持'});
  }
  let name=decodeURIComponent(url.pathname);if(name==='/')name='/index.html';const safe=name==='/index.html'||name.startsWith('/game/')||name.startsWith('/design/plants/vendor/three/');if(!safe||name.split('/').includes('..')||name.includes('\\')){res.writeHead(404);res.end();return;}const file=path.resolve(root,'.'+name);if(!file.startsWith(root+path.sep)){res.writeHead(403);res.end();return;}const stat=fs.statSync(file);if(!stat.isFile())throw Error('文件不存在');res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Content-Length':stat.size});if(req.method==='HEAD')res.end();else fs.createReadStream(file).pipe(res);
  }catch(error){if(!res.headersSent)json(req.url.startsWith('/api/')?400:404,{error:error.message});else res.end();}

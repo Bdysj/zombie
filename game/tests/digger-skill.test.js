@@ -73,12 +73,22 @@ test('磁力菇能中断真实潜行并永久夺镐，二星仍可原地完成�
  const {b,u}=field(2,{range:4}),p=dummy(b,4,3);
  p.x=u.x-.72;
  b.step(tick);
- assert.ok(u.knockFlight);
+ const flight=u.knockFlight;
+ assert.equal(flight?.kind,'almanacTunnel');
  const magnet=b.addUnit('plants','classic-magnet-shroom',1,3,4);
  b.step(tick);
+ const magnetCast=magnet.skill;
+ assert.equal(magnetCast?.kind,magnet.kind);
+ assert.equal(u.knockFlight,flight);
+ assert.ok(!u.diggerPickLost);
+ to(b,magnetCast.start+.30);
  assert.equal(u.diggerPickLost,true);
  assert.equal(u.knockFlight,undefined);
- assert.ok(b.events.some(e=>e.type==='diggerDisarmed'&&e.id===u.id&&e.source===magnet.id));
+ const disarms=()=>b.events.filter(e=>e.type==='diggerDisarmed'&&e.id===u.id);
+ assert.equal(disarms().length,1);
+ const [disarm]=disarms();
+ assert.equal(disarm.source,magnet.id);
+ assert.ok(disarm.at<flight.until);
  to(b,b.time+.50);
  const c=u.diggerCast;
  assert.ok(c);
@@ -87,6 +97,7 @@ test('磁力菇能中断真实潜行并永久夺镐，二星仍可原地完成�
  close(p.maxHp-p.hp,400);
  assert.deepEqual([u.x,u.lane,u.col,u.direction],start);
  assert.equal(u.diggerPickLost,true);
+ assert.equal(disarms().length,1);
  assert.equal(b.events.filter(e=>e.type==='almanacTunnelLaunch').length,1);
 });
 

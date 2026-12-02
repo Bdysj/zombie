@@ -40,12 +40,11 @@ export function sledHeroPose(c,t){
   p.boost*=1-tuck(4.18,4.47);
  }else{
   const travel=tuck(2.3,2.85),jump=tuck(5,5.5),plunge=tuck(5.8,6.42),returning=tuck(6.56,6.92);
-  const hold=.10*T.MathUtils.clamp((t-5.5)/.3,0,1);
   p.push=.30*(1-tuck(.13,.78));
-  p.x=mix((1.52*travel-.9*tuck(3.8,4.9))*(1-jump)+(.84+hold)*jump,(dx-.36),plunge)*(1-returning);
-  p.y=(.39*arc(t,2.28,3.5)+(3.05+hold)*jump)*(1-plunge);
+  p.x=mix((1.52*travel-.9*tuck(3.8,4.9))*(1-jump)+.94*jump,(dx-.36),plunge)*(1-returning);
+  p.y=(.39*arc(t,2.28,3.5)+3.15*jump)*(1-plunge);
   p.z=((laneZ(4)-z)*.22)*jump*(1-plunge)+.65*arc(t,6.7,7.43);
-  p.pitch=-.45*arc(t,5,5.6)+.48*arc(t,5.8,6.46)+.19*recoil(t,6.45);
+  p.pitch=-.45*arc(t,5,5.5)+.48*arc(t,5.8,6.46)+.19*recoil(t,6.45);
   p.yaw=Math.PI*tuck(6.7,7.07)*(1-tuck(7.27,7.5));
   p.bank=.16*Math.sin(t*14)*arc(t,2.25,5.22)+.28*arc(t,6.7,7.22);
   p.tuck=.9*tuck(.18,.87)*(1-tuck(6.63,6.9));
@@ -174,6 +173,7 @@ export class SledModels{
  pose(r,u,time,base,phaseTime=time){
   const c=u.sledCast,age=c?Math.max(0,phaseTime-c.start):0;
   const p=c?sledHeroPose(c,age):zero;
+  const crewTime=c?.star===5&&age>=5.5&&age<5.8?c.start+5.5:time;
   const walking=u.mode==='walk',biting=u.reserveActionAt!==undefined&&time-u.reserveActionAt<.38;
   const disbanded=u.sledDisbanded&&!c;
   const push=c?p.push:walking&&!u.sledOnIce&&!disbanded?1:0;
@@ -191,7 +191,7 @@ export class SledModels{
   const count=u.sledMembers??4;
   for(const [i,{body,torso,skull,arms,legs}] of r.crew.entries()){
    body.visible=i<count;
-   const gait=(active?time:time*.29)*14-i*.39;
+   const gait=(active?crewTime:time*.29)*14-i*.39;
    const stride=(disbanded&&walking?1:push)*Math.sin(gait);
    const strideY=Math.abs(stride)*.035;
    const pusher=push*(c?.7:i===count-1?1:0);

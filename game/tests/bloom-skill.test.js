@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
 import {RULES,cellX} from '../config.js';
-import {BLOOM_STARS,bloomBand} from '../bloom-skill.js';
+import {BLOOM_STARS,bloomBand,fireworkSplashDelay} from '../bloom-skill.js';
 import {EFFECTS,statusOf} from '../statuses.js';
 
 const frame=1/60,eps=1e-8;
@@ -35,6 +35,10 @@ test('toxic bomb detonates on contact, applies a single capped 3s poison, and le
   for(const victim of [z,side])equal(loss(victim),u.damage*s.limit);
   equal(loss(far),0);
   assert.equal(b.events.filter(e=>e.cue==='bomb').length,1);
+  const launch=b.events.find(e=>e.cue==='launch'),impact=b.events.find(e=>e.cue==='bomb');
+  assert.ok(Math.abs(launch.at-start-s.launch)<frame+eps);
+  assert.ok(launch.at<impact.at);
+  assert.equal(b.events.find(e=>e.type==='statusStart'&&e.feedback==='bloomPoison').at,impact.at);
   assert.equal(b.events.filter(e=>e.type==='echoStrike').length,0);
   equal(u.x,x);
   equal(u.bloomReadyAt-start,6);
@@ -52,6 +56,10 @@ test('the split bomb produces eight staggered hits and never stacks its own pois
   equal(poison.until-poison.started,5);
   run(b,start+7);
   const children=b.events.filter(e=>e.cue==='child');
+  const landings=b.events.filter(e=>e.cue==='land');
+  assert.ok(Math.abs(b.events.find(e=>e.cue==='split').at-start-s.split)<frame+eps);
+  assert.equal(landings.length,children.length);
+  assert.ok(landings.every((e,i)=>e.index===children[i].index&&Math.abs(children[i].at-e.at-s.bounce)<frame+eps));
   assert.deepEqual(children.map(e=>e.index),[0,1,2,3,4,5,6,7]);
   assert.equal(new Set(children.map(e=>e.at)).size,8);
   equal(loss(z),u.damage*s.limit);
@@ -73,7 +81,14 @@ test('the migrated firework keeps its 63-cell footprint, 3s field, refresh seman
   run(b,1.66);
   assert.ok(statusOf(later,'poison',b.time));
   assert.equal(z.poisons.length,1);
+  const landing=impact.at+fireworkSplashDelay();
+  run(b,landing-frame);
+  assert.ok(!b.events.some(e=>e.type==='toxicSplash'));
   run(b,7.5);
+  const splashes=b.events.filter(e=>e.type==='toxicSplash');
+  assert.equal(splashes.length,1);
+  assert.equal(splashes[0].id,zone.id);
+  assert.ok(splashes[0].at>=landing-eps&&splashes[0].at<landing+frame+eps);
   equal(loss(z),u.damage*1.2);
   assert.ok(loss(z)>u.damage*BLOOM_STARS[1].limit);
 });
@@ -92,6 +107,7 @@ test('the edge field keeps three full rows, chains all twelve pods and caps the 
   equal(poison.until-poison.started,6);
   run(b,start+10.6);
   assert.equal(b.events.filter(e=>e.cue==='pod').length,12);
+  assert.equal(b.events.filter(e=>e.cue==='grow').length,12);
   assert.equal(b.events.filter(e=>e.cue==='network').length,1);
   equal(loss(z),u.damage*12);
   assert.ok(loss(edge)>0);equal(loss(out),0);

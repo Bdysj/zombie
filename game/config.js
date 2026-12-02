@@ -21,7 +21,7 @@ export const IMP_ZOMBIE='classic-imp';
 export const ZOMBONI_ZOMBIE='classic-zomboni';
 export const PIXEL_ZOMBIE='chibi-zombie';
 export const PLANTS={
- pea:{name:'豌豆射手',role:'单体输出',color:0xc7ff66,css:'#c7ff66',damage:20,interval:1.6,hp:300,range:20,clip:'pea',trait:'万向豌豆风暴',description:'直线豌豆攻击。五星：以自身为中心每0.1秒向360°散射一圈豌豆，持续2秒，冷却1秒。'},
+ pea:{name:'豌豆射手',role:'单体输出',color:0xc7ff66,css:'#c7ff66',damage:20,interval:1.6,hp:300,range:20,clip:'pea',trait:'万向豌豆风暴',description:'直线普攻，升星解锁重豆、穿甲双叶、豆梭接力和贯轨炮。五星散射收束后在第 5.4 秒统一处决锁定敌人。'},
  frost:{name:'寒冰射手',role:'冰冻控制',color:0x82e6ff,css:'#82e6ff',damage:16,interval:1.85,hp:280,range:20,clip:'frost',trait:'极寒冰封',description:'寒冰豌豆概率冰冻。三星铺设冰霜，四星抛射冰晶，五星蓄力后逐列冰封全场。'},
  bloom:{name:'爆裂菇',role:'毒物范围',color:0xbf7bff,css:'#bf7bff',damage:18,interval:2.4,hp:300,range:20,clip:'bloom',trait:'万毒创生·灭世孢灾',description:'发射毒弹，布置菌丝毒囊。三星保留万象毒烟花，五星在第六秒处决全场锁定敌人。'},
  nut:{name:'坚果守卫',role:'前排抗伤',color:0xf7d185,css:'#f7d185',damage:12,interval:2.4,hp:1100,range:1.7,clip:'nut',trait:'坚壳反震',description:'以琥珀外壳守护友方并反击敌人。'}
