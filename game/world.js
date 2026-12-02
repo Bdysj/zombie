@@ -203,16 +203,16 @@ export class GardenRenderer{
   this.reduceFlashes=reduceFlashes;this.reduceShake=reduceShake;
   this.bloom.setReducedFlashes(reduceFlashes);
  }
- clear(){this.resultBoard=null;this.effects.quiet(false);this.merges.clear();this.unitDrag.clear();this.hoverCell(null);this.fortress.clear();this.spikes.clear();this.pumpkins.clear();this.kernel.clear();this.cabbage.clear();this.plantOffense.clear();this.specialPlant.clear();this.economyPlant.clear();this.supportVfx.clear();this.melons.clear();this.garlic.clear();this.cob.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.bobsled.clear();this.digger.clear();this.yeti.clear();this.finalRoster.clear();this.balloon.clear();this.pogo.clear();this.bungee.clear();this.statusTerrain.clear();this.pixel.clear();this.selectRing.visible=false;}
+ clear(keepAtlases){this.resultBoard=null;this.effects.quiet(false);this.merges.clear();this.unitDrag.clear();this.hoverCell(null);this.fortress.clear();this.spikes.clear();this.pumpkins.clear();this.kernel.clear();this.cabbage.clear();this.plantOffense.clear();this.specialPlant.clear();this.economyPlant.clear();this.supportVfx.clear();this.melons.clear();this.garlic.clear();this.cob.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.bobsled.clear();this.digger.clear();this.yeti.clear();this.finalRoster.clear();this.balloon.clear();this.pogo.clear();this.bungee.clear();this.statusTerrain.clear();this.pixel.clear();this.actors.trimCatalog(keepAtlases,true);this.selectRing.visible=false;}
  renderFinished(b){
   if(!this.resultBoard){
-   this.clear();
-   this.camera.position.copy(this.baseCamera);this.camera.lookAt(0,0,0);
-   this.camera.zoom=1;this.camera.updateProjectionMatrix();
-   this.damageNumbers.layer.style.visibility='';
    const units=b.units.filter(u=>u.hp>0).map(({id,team,kind,type,nativeAbility,star,lane,col,x,hp,maxHp,shield,direction,interval,range})=>
     ({id,team,kind,type,nativeAbility,abilityId:nativeAbility,star,lane,col,x,hp,maxHp,shield,direction,interval,range,
      mode:'idle',statuses:[],rebirthLeft:0,slowUntil:0,frozenUntil:0}));
+   this.clear(new Set(units.map(u=>u.kind??u.type)));
+   this.camera.position.copy(this.baseCamera);this.camera.lookAt(0,0,0);
+   this.camera.zoom=1;this.camera.updateProjectionMatrix();
+   this.damageNumbers.layer.style.visibility='';
    this.resultBoard={time:b.time,duel:true,units,plants:units.filter(u=>u.kind),zombies:units.filter(u=>u.type),
     projectiles:[],statuses:{fieldKinds:()=>[]}};
   }

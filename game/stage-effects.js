@@ -1,6 +1,7 @@
 import * as T from './three.js';
 import {laneZ,seededRandom} from './config.js';
 import {makeGlow,ring} from './visuals.js';
+import {AdditiveParticles} from './additive-particles.js';
 
 export const TAU=Math.PI*2;
 
@@ -20,7 +21,8 @@ export function stageTopOffset(camera,object,bounds,limit){
 }
 
 export function luminous(color,opacity=1,blending=T.AdditiveBlending){
-  return new T.MeshBasicMaterial({color,opacity,blending,depthWrite:false,toneMapped:false,transparent:true,side:T.DoubleSide});
+  return new T.MeshBasicMaterial({color,opacity,blending,depthWrite:false,toneMapped:false,transparent:true,
+    side:T.DoubleSide,forceSinglePass:blending===T.AdditiveBlending});
 }
 
 export function fieldMesh(geometry,fragment,{color=0xffffff,alpha=0,blending=T.AdditiveBlending,extra={}}={}){
@@ -185,6 +187,7 @@ export class StageBursts{
   constructor(world){
     this.world=world;
     this.shape=new T.OctahedronGeometry(1,0);
+    this.particles=new AdditiveParticles(world.scene,this.shape,{toneMapped:false,side:T.DoubleSide,particleOpacity:true});
     const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';
     ctx.beginPath();ctx.ellipse(20,48,10,7,-.3,0,TAU);ctx.fill();ctx.fillRect(26,12,5,34);
@@ -194,13 +197,12 @@ export class StageBursts{
 
   spawn(event,{color=0x90eaff,count=24,radius=2.1,life=.65,jet=0,notes=false,dirt=false,lightning=false,slowFor=0,rings=true,height=.14,depth=0,blades=false}={}){
     const root=new T.Group();root.position.set(event.x,height,laneZ(event.lane)+depth);
-    const scatter=new T.InstancedMesh(this.shape,luminous(color,.8),count);
-    scatter.frustumCulled=false;scatter.userData.borrowedGeometry=true;
     const rng=seededRandom(event.id*4129+Math.round(event.at*199));
+    const tint=new T.Color(color);
     const shards=Array.from({length:count},(_,i)=>{
-      scatter.setColorAt(i,new T.Color(dirt&&i%4===0?0x805846:i%3===0?0xffffff:color));
+      const colorValue=new T.Color(dirt&&i%4===0?0x805846:i%3===0?0xffffff:color).multiply(tint);
       const angle=rng()*TAU;
-      return {vx:Math.cos(angle)*(.45+rng()*radius*3),vz:Math.sin(angle)*(.48+rng()*radius*3),vy:1.45+rng()*(jet?5:2.35),size:.04+rng()*.085};
+      return {color:colorValue,vx:Math.cos(angle)*(.45+rng()*radius*3),vz:Math.sin(angle)*(.48+rng()*radius*3),vy:1.45+rng()*(jet?5:2.35),size:.04+rng()*.085};
     });
     const wave=ring(color,1,.043),echo=ring(0xe6f6ff,1,.020),glow=makeGlow(this.world.glow,color,radius*1.80,.68);
     wave.visible=echo.visible=rings;
@@ -208,7 +210,7 @@ export class StageBursts{
     const beam=jet?column(color,radius*.33,jet):null;
     const sprites=notes?shards.slice(0,Math.min(12,Math.round(count*.38))).map(()=>new T.Sprite(new T.SpriteMaterial({map:this.note,color,
       depthWrite:false,transparent:true,toneMapped:false}))):[];
-    root.add(scatter,wave,echo,glow,...sprites);
+    root.add(wave,echo,glow,...sprites);
     if(beam)root.add(beam);
     let bolt=null;
     if(lightning){
@@ -226,10 +228,12 @@ export class StageBursts{
     }
     for(const node of [wave,glow,beam])if(node)this.world.bloom.mark(node);
     this.world.scene.add(root);
-    this.live.push({root,start:event.at,life,scatter,shards,wave,echo,beam,glow,radius,sprites,bolt,slowFor,blades});
+    this.live.push({root,start:event.at,life,shards,wave,echo,beam,glow,radius,sprites,bolt,slowFor,blades});
   }
 
   update(time,reduced){
+    if(!this.live.length){this.particles.clear();return;}
+    this.particles.begin(this.live.reduce((total,burst)=>total+burst.shards.length,0));
     this.live=this.live.filter(e=>{
       e.root.visible=time+1e-8>=e.start;
       if(!e.root.visible)return true;
@@ -241,11 +245,10 @@ export class StageBursts{
       e.glow.material.opacity=flash*.63;
       if(e.beam){e.beam.material.uniforms.alpha.value=flash*.86;e.beam.material.uniforms.t.value=age;}
       if(e.bolt){e.bolt.rotation.y=age*8;e.bolt.material.opacity=flash*(.34+.66*Math.cos(age*36)**2);}
-      e.scatter.material.opacity=fade;
       e.shards.forEach((v,i)=>{
         const speed=e.blades?1.19:.72;
         const x=v.vx*age*speed,y=.06+Math.max(0,v.vy*age-3.6*age*age),z=v.vz*age*speed;
-        this.dummy.position.set(x,y,z);
+        this.dummy.position.set(x+e.root.position.x,y+e.root.position.y,z+e.root.position.z);
         if(e.blades){
           this.dummy.rotation.set(i*.23,Math.atan2(-v.vz,v.vx),.20-p*.45);
           this.dummy.scale.set(v.size*4.4,v.size*.40,v.size*.91);
@@ -253,15 +256,15 @@ export class StageBursts{
           this.dummy.rotation.set(age*5+i,age*8-i*.21,i*.19);
           this.dummy.scale.setScalar(v.size*(1+.3*p));
         }
-        this.dummy.updateMatrix();e.scatter.setMatrixAt(i,this.dummy.matrix);
+        this.dummy.updateMatrix();this.particles.add(this.dummy.matrix,v.color,fade);
         const sprite=e.sprites[i];
         if(sprite){sprite.position.set(x*1.11,y+.19,z*1.11);sprite.scale.setScalar(.14+v.size);sprite.material.opacity=fade;sprite.material.rotation=reduced?0:age*(i%2?3:-3);}
       });
-      e.scatter.instanceMatrix.needsUpdate=true;
       return true;
     });
+    this.particles.commit();
   }
 
-  clear(){for(const {root} of this.live)releaseStage(root);this.live=[];}
-  dispose(){this.clear();this.note.dispose();this.shape.dispose();}
+  clear(){for(const {root} of this.live)releaseStage(root);this.live=[];this.particles.clear();}
+  dispose(){this.clear();this.particles.dispose();this.note.dispose();this.shape.dispose();}
 }

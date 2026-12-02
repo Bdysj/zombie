@@ -28,6 +28,21 @@ function bolt(b,source,{x=source.x,lane=source.lane,mode='bolt',speed=9.5}={}){
   return shot;
 }
 
+test('a freeze can cancel a Snorkel cast between two projectiles in the same tick',()=>{
+  const {b,u}=setup(4),shooter=plant(b,4,3);
+  b.step(.01);
+  assert.equal(u.snorkelCast?.star,4);
+  b.rng=()=>0;
+  const ice=bolt(b,shooter,{x:u.x-.2});
+  Object.assign(ice,{kind:'frost',star:1});
+  bolt(b,shooter,{x:u.x-.2});
+  b.stepShots(.02);
+  assert.equal(u.snorkelCast,undefined);
+  assert.ok(statusOf(u,'freeze',b.time));
+  near(lost(u),40);
+  assert.equal(b.projectiles.length,0);
+});
+
 test('one-star swims to the near side, resurfaces once for double damage and resumes biting on cooldown',()=>{
   const {b,u}=setup(1),target=plant(b,4,4),spec=SNORKEL_SKILLS[1];
   b.step(.01);

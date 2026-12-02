@@ -1,6 +1,7 @@
 import {hasClosedEyes,mouthEnvelope,mouthProfile,mouthPulse,previewMouths,swellOffset} from './shooter-mouth.js';
 import {shooterFrame} from './shooter-frames.js';
 import {CACTUS,CACTUS_MUZZLE,CACTUS_RELEASE_FRAME} from './cactus-skill.js';
+import {loadAtlasImage} from './atlas-cache.js';
 
 const ASSETS = new URL('./assets/character-catalog/', import.meta.url);
 
@@ -85,9 +86,7 @@ export class CharacterPreview {
     const meta = (await this.index)[key];
     if (!meta) throw new Error(`找不到动作 ${key}`);
     if (!images.has(meta.file)) {
-      const image = new Image();
-      image.src = new URL(meta.file, ASSETS).href;
-      images.set(meta.file, image.decode().then(() => image).catch(error => {
+      images.set(meta.file, loadAtlasImage(new URL(meta.file, ASSETS)).catch(error => {
         images.delete(meta.file);
         throw error;
       }));

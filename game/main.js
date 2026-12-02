@@ -90,7 +90,12 @@ async function connect(mode){
 }
 function enterTrial(opts,balance){clearDrag();if($('welcome').open)$('welcome').close();if(!battle.training)saved=battle;battle=createSkillTrial(opts,balance);world.clear();extraEvents=[];paused=false;selectedCard=-1;selectedUnit=null;shown=false;acc=0;last=performance.now();ui();frameSoon();}
 function exitTrial(){if(!battle.training)return;clearDrag();battle=saved||new Duel();saved=null;world.clear();paused=false;selectedCard=-1;selectedUnit=null;shown=false;last=performance.now();library.render();ui();frameSoon();}
-function choose(i){if(cobAim!==null||busy||battle.training||!battle.canArrange()||!battle.shops[battle.playerTeam]?.[i])return;selectedCard=selectedCard===i?-1:i;selectedUnit=null;ui();frameSoon();}
+function choose(i){
+ const card=battle.shops[battle.playerTeam]?.[i];
+ if(cobAim!==null||busy||battle.training||!battle.canArrange()||!card)return;
+ world.actors.ensureCatalogPack(card.unit);
+ selectedCard=selectedCard===i?-1:i;selectedUnit=null;ui();frameSoon();
+}
 function unitInCell(units,cell,event){
  const onTile=units.filter(u=>u.hp>0&&coversCell(u,cell));
  if(onTile.length<2)return onTile[0];
@@ -270,7 +275,9 @@ const cardNames={...PLANTS,...ZOMBIES};
 function cards(odds,disabled){
  if(drag)return;
  cardView??=new CardView($('cards'),{portrait,onKeyboard:choose,onPointer(e,i,el){
-  if(e.button!==0||!e.isPrimary||drag||busy||cobAim!==null||el.disabled||!battle.shops[battle.playerTeam]?.[i])return;
+  const card=battle.shops[battle.playerTeam]?.[i];
+  if(e.button!==0||!e.isPrimary||drag||busy||cobAim!==null||el.disabled||!card)return;
+  world.actors.ensureCatalogPack(card.unit);
   drag={card:i,x:e.clientX,y:e.clientY,id:e.pointerId,button:el,moved:false,context:dragContext};
   el.setPointerCapture(e.pointerId);e.preventDefault();
  }});

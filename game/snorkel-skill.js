@@ -271,7 +271,8 @@ export function stepSnorkelWater(b){
 export function snorkelProjectileStep(b,shot,dt,active=b.units.filter(u=>u.hp>0&&u.snorkelCast?.star>=3)){
   if(!isOrdinaryProjectile(shot))return dt;
   const x=shot.x,z=shot.z??laneZ(shot.lane??shot.startLane),point={x,lane:z/RULES.laneGap+(RULES.lanes-1)/2};
-  const casters=active.filter(u=>u.team!==shot.team);
+  // A previous projectile in this tick can interrupt the cast or defeat its owner.
+  const casters=active.filter(u=>u.hp>0&&u.team!==shot.team&&u.snorkelCast?.star>=3);
   if(!casters.length)return dt;
   const domain=SNORKEL_SKILLS[5];
   if(casters.some(u=>u.snorkelCast.star===5&&u.snorkelCast.opened&&inDomain(point,u.snorkelCast)))dt*=domain.shotFactor;

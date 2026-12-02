@@ -38,6 +38,7 @@ import {DOOM_IDLE,DOOM_ATTACK} from './doom-vfx.js';
 import {doomBodyPose} from './doom-skill.js';
 import {frostArcHeight} from './frost-skill.js';
 import * as T from './three.js';
+import {AtlasCache} from './atlas-cache.js';
 import {PLANTS,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,cellX,laneZ,RULES} from './config.js';
 import {mireDepth} from './mire-zombie-skill.js';
 import {poleProgress,swordThrowPose} from './pole-zombie-skill.js';
@@ -106,6 +107,9 @@ const BATTLE_PREVIEWS={
   attack:`${PIXEL_ZOMBIE}-attack`,death:`${PIXEL_ZOMBIE}-death`},
  shell:{height:1.1,idle:'shell-idle',walk:'shell-walk',attack:'shell-attack',death:'shell-death'},
 };
+const ATLAS_BUDGET=128*1024*1024;
+const ATLAS_IDLE_MS=12000;
+const BARE_DUCKY_CLIPS=['idle','walk','attack'].map(bareDuckyClip);
 const almanacScale=height=>height/86;
 function atlasFrameProgress(meta,frame){
  const index=Math.floor(frame);
@@ -158,51 +162,111 @@ function makeStar(){
 }
 export class Actors{
  mouthPose=new MouthPose();
+ atlasCache=new AtlasCache();
+ catalogPacks=new Map();
  catalogPackLoads=new Map();
- constructor(world){this.world=world;this.scene=world.scene;this.entries=new Map();this.shots=new Map();this.textures={};this.meta={};this.shadowGeometry=new T.CircleGeometry(.55,24);this.sphereGeometry=new T.SphereGeometry(1,10,8);this.iceGeometry=new T.OctahedronGeometry(1);this.shared=new Set([this.shadowGeometry,this.sphereGeometry,this.iceGeometry]);this.radials=new T.InstancedMesh(this.sphereGeometry,new T.MeshBasicMaterial({color:0xd3ff79,toneMapped:false}),900);this.radials.instanceMatrix.setUsage(T.DynamicDrawUsage);this.radials.count=0;this.radials.frustumCulled=false;this.scene.add(this.radials);this.dummy=new T.Object3D();this.fireworkPose=new FireworkPose(this);this.frostPose=new FrostPose(this);this.vinePose=new VinePose(this);this.statusVfx=new StatusVFX(world);}
- async loadTexture(path,pixelArt=false){const tex=await new T.TextureLoader().loadAsync(path);tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;tex.minFilter=tex.magFilter=pixelArt?T.NearestFilter:T.LinearFilter;return tex;}
- async load(){const r=await fetch('./game/assets/atlases.json');if(!r.ok)throw Error('角色图集清单加载失败');this.meta=await r.json();
-  const textures=Object.entries(this.meta).map(async([key,meta])=>{this.textures[key]=await this.loadTexture('./game/assets/'+meta.file);});
-  const previews=Object.values(BATTLE_PREVIEWS).map(({height,viewport,pixelArt,...clips})=>
-   this.loadCatalogClips([...new Set(Object.values(clips))],pixelArt,viewport));
-  await Promise.all([...textures,...previews,this.loadCatalogClips(['idle','walk','attack'].map(bareDuckyClip))]);
+ labelTextures=new Map();
+ barGeometries=[new T.PlaneGeometry(.76,.055),new T.PlaneGeometry(.72,.033),new T.PlaneGeometry(.72,.024)];
+ lastAtlasSweep=-Infinity;
+ constructor(world){this.world=world;this.scene=world.scene;this.entries=new Map();this.shots=new Map();this.textures={};this.meta={};this.shadowGeometry=new T.CircleGeometry(.55,24);this.sphereGeometry=new T.SphereGeometry(1,10,8);this.iceGeometry=new T.OctahedronGeometry(1);this.shared=new Set([this.shadowGeometry,this.sphereGeometry,this.iceGeometry,...this.barGeometries]);this.radials=new T.InstancedMesh(this.sphereGeometry,new T.MeshBasicMaterial({color:0xd3ff79,toneMapped:false}),900);this.radials.instanceMatrix.setUsage(T.DynamicDrawUsage);this.radials.count=0;this.radials.frustumCulled=false;this.scene.add(this.radials);this.dummy=new T.Object3D();this.fireworkPose=new FireworkPose(this);this.frostPose=new FrostPose(this);this.vinePose=new VinePose(this);this.statusVfx=new StatusVFX(world);}
+ async load(){
+  const r=await fetch('./game/assets/atlases.json');
+  if(!r.ok)throw Error('角色图集清单加载失败');
+  this.meta=await r.json();
+  await Promise.all(Object.entries(this.meta).map(async([key,meta])=>{
+   this.textures[key]=await this.atlasCache.acquire('base','./game/assets/'+meta.file);
+  }));
  }
  catalogClips(){
   const base='./game/assets/character-catalog/';
   this.catalogIndex??=fetch(base+'atlases.json').then(response=>{
    if(!response.ok)throw Error('角色图集清单加载失败');
    return response.json();
+  }).catch(error=>{
+   this.catalogIndex=null;
+   throw error;
   });
   return this.catalogIndex;
  }
- async loadCatalogClips(clips,pixelArt=false,viewport){
+ async loadCatalogClips(pack,clips,pixelArt=false,viewport){
   const base='./game/assets/character-catalog/';
   const index=await this.catalogClips();
-  const files=new Map();
-  const textures=await Promise.all(clips.map(key=>{
-   const file=index[key].file;
-   if(!files.has(file))files.set(file,this.loadTexture(base+file,pixelArt));
-   return files.get(file);
-  }));
-  for(const [i,key] of clips.entries()){this.meta[key]=viewport?{...index[key],...viewport}:index[key];this.textures[key]=textures[i];}
+  if(this.catalogPacks.get(pack.kind)!==pack)return;
+  const entries=[...new Set(clips)].filter(key=>Object.hasOwn(index,key));
+  const textures=await Promise.all(entries.map(key=>this.atlasCache.acquire(pack,base+index[key].file,pixelArt)));
+  if(this.catalogPacks.get(pack.kind)!==pack)return;
+  for(const [i,key] of entries.entries()){
+   const meta=viewport?{...index[key],...viewport}:index[key],texture=textures[i];
+   pack.clips.set(key,{meta,texture});
+   this.meta[key]=meta;
+   this.textures[key]=texture;
+  }
  }
  ensureCatalogPack(kind){
-  if(this.catalogPackLoads.has(kind))return this.catalogPackLoads.get(kind);
-  const pack=supplementalClips[kind];
+  const now=performance.now(),existing=this.catalogPacks.get(kind);
+  if(existing){
+   if(!existing.retryAt||now<existing.retryAt){existing.lastUsed=now;return this.catalogPackLoads.get(kind);}
+   this.dropCatalogPack(existing);
+  }
+  const supplemental=supplementalClips[kind];
+  const preview=BATTLE_PREVIEWS[kind];
   const card=BATTLE_CARDS[kind]??MELEE_PLANTS[kind];
-  let load;
-  if(pack)load=this.loadCatalogClips(pack.keys,pack.pixelArt);
-  else if(card)load=this.loadCatalogClips(Object.values(card.clips));
-  else if(Object.hasOwn(COMPLETED_PLANT_HEIGHTS,kind)){
-   const keys=['idle','attack','death','battle-attack','hide'].map(action=>plantKey(kind,action));
-   load=this.catalogClips().then(index=>this.loadCatalogClips(keys.filter(key=>index[key])));
-  }else return;
-  const tracked=load.catch(error=>console.warn(error));
+  let keys,pixelArt,viewport;
+  if(supplemental)({keys,pixelArt}=supplemental);
+  else if(preview){
+   const {height,pixelArt:pixel,viewport:crop,...clips}=preview;
+   keys=Object.values(clips);pixelArt=pixel;viewport=crop;
+  }else if(card)keys=Object.values(card.clips);
+  else if(Object.hasOwn(COMPLETED_PLANT_HEIGHTS,kind))keys=['idle','attack','death','battle-attack','hide'].map(action=>plantKey(kind,action));
+  else return;
+  if(armoredDucky(kind))keys=[...keys,...BARE_DUCKY_CLIPS];
+  const pack={kind,clips:new Map(),lastUsed:now};
+  this.catalogPacks.set(kind,pack);
+  const tracked=this.loadCatalogClips(pack,keys,pixelArt,viewport).catch(error=>{
+   pack.retryAt=performance.now()+5000;
+   console.warn(error);
+  });
   this.catalogPackLoads.set(kind,tracked);
   return tracked;
  }
- plane(clip,height=1.55){const geo=new T.PlaneGeometry(1,1);geo.translate(0,.5,0);const mat=new T.MeshBasicMaterial({map:this.textures[clip],transparent:true,alphaTest:.045,depthWrite:false,side:T.DoubleSide});const a=new T.Mesh(geo,mat);a.scale.set(height*this.meta[clip].width/this.meta[clip].height,height,1);a.quaternion.copy(this.world.camera.quaternion);return a;}
+ dropCatalogPack(pack){
+  this.catalogPacks.delete(pack.kind);
+  this.catalogPackLoads.delete(pack.kind);
+  for(const [key,{texture}] of pack.clips){
+   if(this.textures[key]!==texture)continue;
+   const replacement=[...this.catalogPacks.values()].find(other=>other.clips.has(key))?.clips.get(key);
+   if(replacement){this.meta[key]=replacement.meta;this.textures[key]=replacement.texture;}
+   else{delete this.meta[key];delete this.textures[key];}
+  }
+  this.atlasCache.release(pack);
+ }
+ trimCatalog(needed,force=false){
+  if(!force&&this.atlasCache.bytes<=ATLAS_BUDGET)return;
+  const now=performance.now();
+  if(!force&&now-this.lastAtlasSweep<1000)return;
+  this.lastAtlasSweep=now;
+  const candidates=[...this.catalogPacks.values()].filter(pack=>!needed?.has(pack.kind)&&
+   (force||now-pack.lastUsed>=ATLAS_IDLE_MS)).sort((a,b)=>a.lastUsed-b.lastUsed);
+  if(!candidates.length)return;
+  const onScene=new Set();
+  if(!force)this.scene.traverse(node=>{
+   const materials=Array.isArray(node.material)?node.material:node.material?[node.material]:[];
+   for(const material of materials){
+    if(material.map)onScene.add(material.map);
+    for(const {value} of Object.values(material.uniforms??{}))if(value?.isTexture)onScene.add(value);
+   }
+  });
+  for(const pack of candidates){
+   if(!force&&this.atlasCache.bytes<=ATLAS_BUDGET)break;
+   if(!force&&this.atlasCache.texturesFor(pack).some(texture=>onScene.has(texture)))continue;
+   if(force&&this.atlasCache.bytes<=ATLAS_BUDGET&&pack.clips.size)continue;
+   this.dropCatalogPack(pack);
+  }
+ }
+ plane(clip,height=1.55){const geo=new T.PlaneGeometry(1,1);geo.translate(0,.5,0);const mat=new T.MeshBasicMaterial({map:this.textures[clip],transparent:true,alphaTest:.045,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});const a=new T.Mesh(geo,mat);a.scale.set(height*this.meta[clip].width/this.meta[clip].height,height,1);a.quaternion.copy(this.world.camera.quaternion);return a;}
  frame(sprite,clip,ms,oneShot=false){const m=this.meta[clip];if(!m)return;let t=oneShot?Math.min(ms,m.totalMs-1):ms%m.totalMs,index=0;while(index<m.frameCount-1&&t>=m.durations[index]){t-=m.durations[index++];}
+  const previous=sprite.userData.spriteFrame;
+  if(previous?.clip===clip&&previous.index===index&&sprite.material.map===this.textures[clip])return;
   const tile=(m.firstFrame??0)+index,w=m.cols*m.cellWidth,h=m.rows*m.cellHeight;
   const x=(tile%m.cols)*m.cellWidth+m.padding+(m.cropX??0),y=Math.floor(tile/m.cols)*m.cellHeight+m.padding+(m.cropY??0);
   const u0=(x+.4)/w,u1=(x+m.width-.4)/w,v1=1-(y+.4)/h,v0=1-(y+m.height-.4)/h;
@@ -212,12 +276,12 @@ export class Actors{
   sprite.userData.cactusFrame=clip===CACTUS_ATTACK?index:undefined;
  }
  create(entity,plant){
-  const root=new T.Group();this.scene.add(root);const preview=BATTLE_PREVIEWS[entity.type];const clip=plant?(this.meta[PLANTS[entity.kind].clip]?PLANTS[entity.kind].clip:'bloom'):preview?.idle??(entity.type==='charger'?'charger-walk':entity.type==='shield'?'shield-walk':'normal-walk');const height=plant?(entity.kind==='nut'?.8:1):(preview?.height??1.1);
+  const root=new T.Group();this.scene.add(root);const preview=BATTLE_PREVIEWS[entity.type];const clip=plant?(this.meta[PLANTS[entity.kind].clip]?PLANTS[entity.kind].clip:'bloom'):this.meta[preview?.idle]?preview.idle:entity.type==='charger'?'charger-walk':entity.type==='shield'?'shield-walk':'normal-walk';const height=plant?(entity.kind==='nut'?.8:1):(preview?.height??1.1);
   const mount=plant?new T.Group():root;
   if(plant){mount.name=plantSlot(entity);root.add(mount);}
   const sprite=this.plane(clip,height);mount.add(sprite);const shadow=new T.Mesh(this.shadowGeometry,new T.MeshBasicMaterial({color:0x061a12,transparent:true,opacity:.3,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;shadow.scale.set(1,.55,1);root.add(shadow);
-  const bars=new T.Group();bars.position.y=plant?1.15:1.32;bars.quaternion.copy(this.world.camera.quaternion);root.add(bars);const back=new T.Mesh(new T.PlaneGeometry(.76,.055),new T.MeshBasicMaterial({color:0x172a20,transparent:true,opacity:.85,depthWrite:false}));bars.add(back);const hp=new T.Mesh(new T.PlaneGeometry(.72,.033),new T.MeshBasicMaterial({color:plant?0xc4ed80:0xf3b08c,depthWrite:false}));hp.position.z=.005;bars.add(hp);const shield=new T.Mesh(new T.PlaneGeometry(.72,.024),new T.MeshBasicMaterial({color:0x9ce6fb,depthWrite:false}));shield.position.set(0,-.053,.006);bars.add(shield);for(const [i,v] of [back,hp,shield].entries()){v.material.depthTest=false;v.material.depthWrite=false;v.material.transparent=true;v.material.toneMapped=false;v.renderOrder=20+i;}
-  const aura=makeGlow(this.world.glow,plant?PLANTS[entity.kind].color:0xc4d1a0,1.5,.3);aura.position.y=.3;root.add(aura);const level=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false}));level.position.y=plant?1.34:1.5;level.material.toneMapped=false;level.scale.set(1,.25,1);root.add(level);
+  const bars=new T.Group();bars.position.y=plant?1.15:1.32;bars.quaternion.copy(this.world.camera.quaternion);root.add(bars);const back=new T.Mesh(this.barGeometries[0],new T.MeshBasicMaterial({color:0x172a20,transparent:true,opacity:.85,depthWrite:false}));bars.add(back);const hp=new T.Mesh(this.barGeometries[1],new T.MeshBasicMaterial({color:plant?0xc4ed80:0xf3b08c,depthWrite:false}));hp.position.z=.005;bars.add(hp);const shield=new T.Mesh(this.barGeometries[2],new T.MeshBasicMaterial({color:0x9ce6fb,depthWrite:false}));shield.position.set(0,-.053,.006);bars.add(shield);for(const [i,v] of [back,hp,shield].entries()){v.material.depthTest=false;v.material.depthWrite=false;v.material.transparent=true;v.material.toneMapped=false;v.renderOrder=20+i;}
+  const aura=makeGlow(this.world.glow,plant?PLANTS[entity.kind].color:0xc4d1a0,1.5,.3);aura.position.y=.3;root.add(aura);const level=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false,forceSinglePass:true}));level.position.y=plant?1.34:1.5;level.material.toneMapped=false;level.scale.set(1,.25,1);root.add(level);
   const e={root,mount,sprite,shadow,height,hp,shield,bars,aura,level,plant,clip,phase:entity.id*31,attackAt:-100,dead:false};
   this.statusVfx.prepare(e);
   if(entity.type===BALLOON)e.balloonMask=prepareBalloonAtlas(e.sprite.material);
@@ -230,7 +294,14 @@ export class Actors{
   if(plant){const positions=new Float32Array(40*3),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(positions,3));e.sparks=new T.Points(geo,new T.PointsMaterial({color:PLANTS[entity.kind].color,size:.035,map:this.world.glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));root.add(e.sparks);}
   this.entries.set(entity.id,e);return e;
  }
- setLabel(e,text,color){if(e.labelText===text)return;e.labelText=text;if(e.level.material.map)e.level.material.map.dispose();e.level.material.map=labelTexture(text,color,28);e.level.material.needsUpdate=true;}
+ setLabel(e,text,color){
+  const key=color+text;
+  if(e.labelText===key)return;
+  e.labelText=key;
+  if(!this.labelTextures.has(key))this.labelTextures.set(key,labelTexture(text,color,28));
+  e.level.material.map=this.labelTextures.get(key);
+  e.level.material.needsUpdate=true;
+ }
  mouthSocket(id,kind,direction,progress){const e=this.entries.get(id);if(!e)return null;const socket=this.mouthPose.socket(e,kind,direction,progress);return socket?this.scene.worldToLocal(socket):null;}
  shotSocket(id,kind,direction,lane=0){
   const e=this.entries.get(id);if(!e)return null;
@@ -264,6 +335,10 @@ export class Actors{
   const neededPacks=new Set(entities.flatMap(u=>[u.kind??u.type,u.abilityId]));
   if(b.potatoClones?.length)neededPacks.add(POTATO_MINE);
   for(const kind of neededPacks)this.ensureCatalogPack(kind);
+  for(const {data} of this.entries.values()){
+   neededPacks.add(data?.kind??data?.type);neededPacks.add(data?.abilityId);
+  }
+  this.trimCatalog(neededPacks);
   const live=new Set();for(const entity of entities){
    const plant=entity.kind!==undefined;live.add(entity.id);let e=this.entries.get(entity.id);
    const timeStop=statusOf(entity,'timeStop',b.time);
@@ -1340,7 +1415,8 @@ export class Actors{
     const reserveDeath=reserve&&this.meta[reserve.clips.death]&&(almanac||!e.plant||e.reserveImpact||e.data?.reserveFinished);
     const recovered=this.meta[`${kind}-death`]?.battleBodyHeight?`${kind}-death`:null;
     const bareDeath=e.data?.type===DIGGER&&e.data.diggerPickLost&&this.meta[diggerClip('bare-death')]?diggerClip('bare-death'):null;
-    const battleDeath=bareDeath??recovered??(reserveDeath?reserve.clips.death:this.meta[plantDeath]?plantDeath:BATTLE_PREVIEWS[e.data?.type]?.death);
+    const previewDeath=BATTLE_PREVIEWS[e.data?.type]?.death;
+    const battleDeath=bareDeath??recovered??(reserveDeath?reserve.clips.death:this.meta[plantDeath]?plantDeath:this.meta[previewDeath]?previewDeath:null);
     const duration=battleDeath?Math.min(reserveDeath?(e.plant?1.35:3.4):Infinity,this.meta[battleDeath].totalMs/1000):.8;
     const progress=e.deathAge/duration;
     e.root.position.y=battleDeath ? .08 : .08-progress*.08;
@@ -1564,9 +1640,9 @@ export class Actors{
    if(e.dome)e.dome.visible=e.boundary.visible=false;
   }
  }
- remove(e){this.scene.remove(e.root);e.root.traverse(o=>{if(o.geometry&&!o.userData.borrowedGeometry&&!this.shared.has(o.geometry))o.geometry.dispose();if(o.material){if(o===e.level&&o.material.map)o.material.map.dispose();o.material.dispose();}});}
+ remove(e){this.scene.remove(e.root);e.root.traverse(o=>{if(o.geometry&&!o.userData.borrowedGeometry&&!this.shared.has(o.geometry))o.geometry.dispose();o.material?.dispose();});}
  clear(){this.woodlandVfx?.clear();this.radials.count=0;for(const e of this.entries.values())this.remove(e);for(const e of this.shots.values())this.remove(e);this.entries.clear();this.shots.clear();}
- dispose(){this.scene.remove(this.radials);this.radials.material.dispose();this.radials.dispose();new Set(Object.values(this.textures)).forEach(t=>t.dispose());for(const geometry of this.shared)geometry.dispose();this.mouthPose.dispose();this.statusVfx.dispose();}
+ dispose(){this.scene.remove(this.radials);this.radials.material.dispose();this.radials.dispose();this.catalogPacks.clear();this.catalogPackLoads.clear();this.atlasCache.dispose();this.textures={};this.meta={};for(const texture of this.labelTextures.values())texture.dispose();this.labelTextures.clear();for(const geometry of this.shared)geometry.dispose();this.mouthPose.dispose();this.statusVfx.dispose();}
 }
 import {PLANT_MOUNTS,FLOWER_POT,plantSlot,plantSlots,baseUnder} from './plant-layers.js';
 import {isIlluminated} from './support-plants.js';
