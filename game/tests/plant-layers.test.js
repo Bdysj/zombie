@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
+import {priceFor} from '../config.js';
 import {FLOWER_POT,PLANTERN,LILY_PAD,ARMOR_PLANT,plantSlot} from '../plant-layers.js';
 import {SUPPORT_SPECS,isIlluminated} from '../support-plants.js';
 import {EFFECTS,attackRate,statusOf} from '../statuses.js';
@@ -63,14 +64,14 @@ test('laying base first and dragging a support leaves every other slot independe
   assert.equal(b.plantSlots(4,1).armor,armor);
 });
 
-test('open-board layered placement only merges its own slot and rejects enemy overlap without charging',()=>{
+test('layered placement shares a tile with an enemy and merges only the matching friendly slot',()=>{
   const b=make({fullBoard:true}),lane=4,col=6;
   const pot=place(b,FLOWER_POT,1,lane,col),body=place(b,'pea',1,lane,col);
   const support=place(b,PLANTERN,1,lane,col),armor=place(b,ARMOR_PLANT,1,lane,col);
   assert.deepEqual(b.plantSlots(lane,col),{base:pot,main:body,support,armor});
   const coins=b.economy.zombies;
-  assert.equal(b.place('zombies',0,lane,col).ok,false);
-  assert.equal(b.economy.zombies,coins);
+  assert.equal(b.place('zombies',0,lane,col).ok,true);
+  assert.equal(b.economy.zombies,coins-priceFor(1));
   assert.equal(place(b,'pea',1,lane,col),body);
   assert.equal(body.star,2);assert.equal(pot.star,1);assert.equal(armor.star,1);
   assert.equal(b.move('plants',support.id,lane,0).ok,true);

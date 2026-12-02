@@ -93,7 +93,6 @@ Object.assign(ZOMBIES,MELEE_ZOMBIES);
 const opposite=t=>t==='plants'?'zombies':'plants';
 const BLIND_RANGE = RULES.cell + .08;
 const incomingFace=(unit,dx)=>dx*unit.direction>0?'rear':'front';
-const BOARD_WIDE_PLANTS=new Set([DOOM_SHROOM,POTATO_MINE,GARLIC,'classic-blover']);
 
 export function rosterStats(key,star,balance=BASELINE_BALANCE){
  const plant=Object.hasOwn(PLANTS,key);
@@ -308,12 +307,11 @@ export class Duel{
   return true;
  }
  canArrange(){return !this.newsBlackout?.landed&&(this.training||((this.phase==='prep'||this.phase==='combat')&&this.combatTime<MATCH.rushAt));}
- legal(team,lane,col,{allowAnyColumn=false}={}){
-  return Number.isInteger(lane)&&lane>=0&&lane<RULES.lanes&&Number.isInteger(col)&&col>=0&&col<RULES.cols&&
-   (this.fullBoard||this.training||allowAnyColumn||(team==='plants'?col<=2:col>=4));
+ legal(lane,col){
+  return Number.isInteger(lane)&&lane>=0&&lane<RULES.lanes&&Number.isInteger(col)&&col>=0&&col<RULES.cols;
  }
- placementLegal(unit,lane,col,{allowAnyColumn=false}={}){
-  return !missingBase(this,unit,lane,col)&&footprint(unit,lane,col).every(cell=>this.legal(unit.team,cell.lane,cell.col,{allowAnyColumn}));
+ placementLegal(unit,lane,col){
+  return footprint(unit,lane,col).every(cell=>this.legal(cell.lane,cell.col))&&!missingBase(this,unit,lane,col);
  }
  plantSlots(lane,col,team){return plantSlots(this,lane,col,team);}
  rememberPlantCells(unit){
@@ -346,14 +344,19 @@ export class Duel{
   this.levels[team]=level+1;
   return {ok:true,level:level+1};
  }
- placementPreview(team,index,lane,col){if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};const c=this.shops[team]?.[index];if(!c)return {ok:false,message:'请先选择有效卡牌'};if(!this.canArrange())return {ok:false,message:'当前不能上场'};const boardWide=team==='plants'&&BOARD_WIDE_PLANTS.has(c.unit);if(!this.legal(team,lane,col,{allowAnyColumn:boardWide}))return {ok:false,message:this.fullBoard||boardWide?'请放到棋盘范围内':'请放到己方部署区'};if(this.economy[team]<priceFor(c.star))return {ok:false,message:'金币不足'};
+ placementPreview(team,index,lane,col){
+  if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};
+  const c=this.shops[team]?.[index];
+  if(!c)return {ok:false,message:'请先选择有效卡牌'};
+  if(!this.canArrange())return {ok:false,message:'当前不能上场'};
+  if(!this.legal(lane,col))return {ok:false,message:'请放到棋盘范围内'};
+  if(this.economy[team]<priceFor(c.star))return {ok:false,message:'金币不足'};
   const incoming={team,...(team==='plants'?{kind:c.unit}:{type:c.unit}),star:c.star};
   if(missingBase(this,incoming,lane,col))return {ok:false,message:'请使用与地形匹配的底座'};
   if(team==='plants'&&doomBlocksPlant(this,footprint(incoming,lane,col)))return {ok:false,message:'坑洞恢复前无法部署植物'};
-  if(!this.placementLegal(incoming,lane,col,{allowAnyColumn:boardWide}))return {ok:false,message:this.fullBoard?'五星冲锋僵尸需要棋盘内完整的 3×3 格':'五星冲锋僵尸需要己方部署区内的 3×3 格'};
-  const blockers=this.placementBlockers(incoming,lane,col,[],{sameTeamOnly:!this.fullBoard}),q=blockers[0];
-  if(blockers.some(unit=>unit.team!==team))return {ok:false,message:'该位置已有敌方单位'};
-  if(q&&(blockers.length>1||q.team!==team||(q.kind||q.type)!==c.unit||q.star!==c.star||q.star>=5||q.skill||this.arrangeLocked(q)))return {ok:false,message:'地块被占用；同种同星可合并'};
+  if(!this.placementLegal(incoming,lane,col))return {ok:false,message:'五星冲锋僵尸需要棋盘内完整的 3×3 格'};
+  const blockers=this.placementBlockers(incoming,lane,col,[],{sameTeamOnly:true}),q=blockers[0];
+  if(q&&(blockers.length>1||(q.kind||q.type)!==c.unit||q.star!==c.star||q.star>=5||q.skill||this.arrangeLocked(q)))return {ok:false,message:'地块被占用；同种同星可合并'};
   if(q?.type==='charger'&&q.star===4&&!this.chargerUpgradeCell(q))return {ok:false,message:'升至五星需要空出的 3×3 格'};
   return {ok:true,incoming,q,slot:plantSlot(incoming)};
  }
@@ -384,8 +387,8 @@ export class Duel{
  }
  chargerUpgradeCell(u,other){
   const body={...u,star:5},lane=Math.max(1,Math.min(RULES.lanes-2,u.lane));
-  const col=this.training||this.fullBoard?Math.max(1,Math.min(RULES.cols-2,columnAt(u.x))):u.team==='plants'?1:RULES.cols-2;
-  return this.placementLegal(body,lane,col)&&!this.placementBlockers(body,lane,col,[u,other]).length?{lane,col}:null;
+  const col=Math.max(1,Math.min(RULES.cols-2,columnAt(u.x)));
+  return this.placementLegal(body,lane,col)&&!this.placementBlockers(body,lane,col,[u,other],{sameTeamOnly:true}).length?{lane,col}:null;
  }
  merge(u,q){
   if(u.finaleLock||q?.finaleLock||u.garlicCastId!==undefined||q?.garlicCastId!==undefined||u.repeaterExecution||q?.repeaterExecution||u.skill?.kind===COB||q?.skill?.kind===COB||u.skill?.kind===PUMPKIN||q?.skill?.kind===PUMPKIN||u.skill?.kind===KERNEL||q?.skill?.kind===KERNEL||u.skill?.kind===CABBAGE||q?.skill?.kind===CABBAGE||SPIKE_PLANTS.includes(u.skill?.kind)||SPIKE_PLANTS.includes(q?.skill?.kind))return false;
@@ -414,19 +417,19 @@ export class Duel{
  }
  movePreview(team,id,lane,col){
   const u=this.units.find(u=>u.id===id&&u.team===team);
-  if(!this.canArrange()||!u||u.hp<=0||!this.legal(team,lane,col)||this.arrangeLocked(u)||!this.canMove(u))return {ok:false,message:'角色当前无法移动'};
+  if(!this.canArrange()||!u||u.hp<=0||!this.legal(lane,col)||this.arrangeLocked(u)||!this.canMove(u))return {ok:false,message:'角色当前无法移动'};
   if(missingBase(this,u,lane,col))return {ok:false,message:'请使用与地形匹配的底座'};
   if(!this.placementLegal(u,lane,col))return {ok:false,message:'需要完整的 3×3 格'};
-  const blockers=this.placementBlockers(u,lane,col),q=blockers[0];
+  const blockers=this.placementBlockers(u,lane,col,[],{sameTeamOnly:true}),q=blockers[0];
   if(q){
-   if(blockers.length>1||q.team!==team||q.skill||this.arrangeLocked(q)||!this.canMove(q))return {ok:false,message:'该位置不能交换'};
+   if(blockers.length>1||q.skill||this.arrangeLocked(q)||!this.canMove(q))return {ok:false,message:'该位置不能交换'};
    if((q.kind||q.type)===(u.kind||u.type)&&q.star===u.star&&q.star<5){
     if(statusOf(u,'lastStand',this.time)?.deferred>0)return {ok:false,message:'待结算伤害结束后可合并'};
     if(q.type==='charger'&&q.star===4&&!this.chargerUpgradeCell(q,u))return {ok:false,message:'升至五星需要空出的 3×3 格'};
     return {ok:true,u,q,merge:true};
    }
    const oldCol=columnAt(u.x),from=footprint(q,u.lane,oldCol),to=footprint(u,lane,col);
-   if(!this.placementLegal(q,u.lane,oldCol)||this.placementBlockers(q,u.lane,oldCol,[u]).length||
+   if(!this.placementLegal(q,u.lane,oldCol)||this.placementBlockers(q,u.lane,oldCol,[u],{sameTeamOnly:true}).length||
       from.some(a=>to.some(b=>a.lane===b.lane&&a.col===b.col)))return {ok:false,message:'交换后没有足够的格子'};
    return {ok:true,u,q,oldCol};
   }
@@ -812,9 +815,10 @@ export class Duel{
   if(cost!==undefined&&this.economy[t]>=cost+MATCH.refreshCost+priceFor(5)&&this.upgradeLevel(t).ok)this.refresh(t);
   const index=Math.floor(this.rng()*4),c=this.shops[t][index],own=this.units.filter(u=>u.team===t);
   const same=own.find(u=>(u.kind||u.type)===c.unit&&u.star===c.star&&u.star<5&&!u.skill&&u.rebirthLeft<=0);
-  if(same&&this.legal(t,same.lane,same.col)&&this.place(t,index,same.lane,same.col).ok)return;
+  if(same&&this.place(t,index,same.lane,same.col).ok)return;
   const lanes=Array.from({length:RULES.lanes},(_,lane)=>lane).sort((a,b)=>own.filter(u=>u.lane===a).length-own.filter(u=>u.lane===b).length);
-  for(const lane of lanes)for(const col of t==='plants'?[2,1,0]:[4,5,6])if(this.place(t,index,lane,col).ok)return;
+  const columns=t==='plants'?[[2,1,0],[3,4,5,6]]:[[4,5,6],[3,2,1,0]];
+  for(const group of columns)for(const lane of lanes)for(const col of group)if(this.place(t,index,lane,col).ok)return;
  }
  stepPrep(dt){
   // Keep combat time frozen while one-shot garlic casts still advance.
@@ -881,7 +885,7 @@ export class Duel{
     cancelDancer(this,u);cancelKing(this,u);
    }
    if(u.hp<=0||u.reserveCharm?.special||u.supportLostAt!==undefined||u.jackRetreat||u.finaleLock&&!u.finaleLock.allowsAttack||u.vineSwallow||u.grabbedBy||u.chargeHeldBy||u.knockFlight||u.rebirthLeft>0||statusOf(u,'timeStop',this.time))continue;
-   if(this.fullBoard&&this.canAttack(u))this.faceArenaOpponent(u);
+   if((this.fullBoard||this.aiTeam)&&this.canAttack(u))this.faceArenaOpponent(u);
    const wasCasting=u.danceCast||u.flagCast;
    if(u.type===IMP_ZOMBIE||u.type===ZOMBONI_ZOMBIE||u.type===PIXEL_ZOMBIE||RESERVE_ZOMBIES[u.type])u.mode='idle';
    if(u.abilityId==='bite'&&u.type==='shield'){if(tickShieldSkill(this,u,dt))continue;}

@@ -1,9 +1,49 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {Duel,MATCH} from '../duel.js';import {Rooms} from '../rooms.js';
+import {RULES,cellX,priceFor} from '../config.js';
 function run(b,t){for(let i=0;i<Math.round(t*60);i++)b.step(1/60);}
 const lab=(kind,star,host='native')=>{const b=new Duel({training:true,starter:false,ai:false});b.configureLab({kind,star,host});return b;};
 test('single player can control either faction and directly place visible shop cards',()=>{for(const team of ['plants','zombies']){const b=new Duel({team});assert.notEqual(b.aiTeam,team);assert.equal(b.snapshot(team).shops[team][0].unit,team==='plants'?'pea':'normal');const col=team==='plants'?0:6;assert.equal(b.place(team,0,0,col).ok,true);assert.equal(b.economy[team],27);}});
-test('placement and movement respect side, ownership, integer bounds and occupied enemies',()=>{const b=new Duel({ai:false});assert.equal(b.place('plants',0,0,5).ok,false);assert.equal(b.place('plants',0,.5,0).ok,false);const z=b.zombies[0];assert.equal(b.move('plants',z.id,0,0).ok,false);assert.equal(b.economy.plants,30);});
+test('either team can deploy and move onto enemy cells anywhere on the board',()=>{
+ for(const [team,key,enemyTeam,enemyKey,col] of [
+  ['plants','pea','zombies','normal',RULES.cols-1],['zombies','normal','plants','pea',0]
+ ]){
+  const b=new Duel({team,starter:false}),lane=4;
+  const enemy=b.addUnit(enemyTeam,enemyKey,1,lane,col);
+  b.addUnit(enemyTeam,enemyKey,1,lane-1,col);
+  b.shops[team][0]={unit:key,star:1};
+  assert.equal(b.place(team,0,lane+.5,col).ok,false);
+  assert.equal(b.place(team,0,lane,RULES.cols).ok,false);
+  assert.equal(b.move(team,enemy.id,0,0).ok,false);
+  assert.equal(b.economy[team],MATCH.startingCoins);
+  assert.equal(b.placementPreview(team,0,lane,col).ok,true);
+  const placed=b.place(team,0,lane,col);
+  assert.equal(placed.ok,true);
+  assert.equal(b.economy[team],MATCH.startingCoins-priceFor(1));
+  assert.deepEqual(b.units.map(u=>[u.team,u.lane,u.col]),[[enemyTeam,lane,col],[enemyTeam,lane-1,col],[team,lane,col]]);
+  assert.equal(b.move(team,placed.id,lane-1,col).ok,true);
+ }
+});
+
+test('a nut placed on a walking zombie in combat stops it in place and takes its bite',()=>{
+ const lane=4,col=5;
+ for(const offset of [-.6,0,.6]){
+  const b=new Duel({starter:false});
+  const zombie=b.addUnit('zombies','normal',1,lane,col);
+  const x=cellX(col)+offset;
+  zombie.x=x;
+  b.start();
+  b.shops.plants[0]={unit:'nut',star:1};
+  const placed=b.place('plants',0,lane,col),nut=b.plants.find(u=>u.id===placed.id);
+  assert.equal(placed.ok,true);
+  b.step(1/60);
+  assert.equal(zombie.x,x);
+  assert.equal(zombie.meleeCast?.targetId,nut.id);
+  run(b,.4);
+  assert.equal(zombie.x,x);
+  assert.ok(nut.hp<nut.maxHp);
+ }
+});
 test('rush begins at 8 minutes and locks deployment, player levels, movement, refresh and enchantment',()=>{const b=new Duel({ai:false});b.start();b.time=479.99;b.step(.02);assert.equal(b.rush,true);const before=JSON.stringify([b.units,b.economy,b.shops,b.levels]);assert.equal(b.upgradeLevel('plants').ok,false);assert.equal(b.place('plants',0,0,0).ok,false);assert.equal(b.move('plants',b.plants[0].id,0,0).ok,false);assert.equal(b.enchant('plants',b.plants[0].id,'bloom').ok,false);assert.equal(b.refresh('plants').ok,false);assert.equal(JSON.stringify([b.units,b.economy,b.shops,b.levels]),before);});
 test('early elimination is allowed only in the last 2 minutes',()=>{const b=new Duel({ai:false});b.start();b.units=b.plants;run(b,1);assert.equal(b.phase,'combat');b.time=480;b.step(.1);assert.equal(b.phase,'finished');assert.equal(b.winner,'plants');});
 test('10-minute unreachable positions compare actual HP, excluding shields; exact ties draw',()=>{for(const tie of [true,false]){const b=new Duel({ai:false,starter:false});const p=b.addUnit('plants','nut',1,0,0),z=b.addUnit('zombies','shield',1,8,6);p.hp=100;z.hp=tie?100:99;z.shield=999999;b.start();b.time=599.99;b.step(.02);assert.equal(b.time,600);assert.equal(b.winner,tie?'draw':'plants');assert.equal(b.resultReason,'十分钟剩余总生命判定');}});
@@ -62,9 +102,12 @@ test('room actions enforce ownership, private shops, and use every column for bo
  assert.equal(other.state.shops.plants,undefined);
  assert.equal(other.state.units.find(u=>u.id===placed.result.id).col,6);
  const coins=r.battle.economy.zombies;
- assert.match(place(c,4,6).result.message,/敌方/);
+ const overlap=place(c,4,6);
+ assert.equal(overlap.result.ok,true);
+ assert.equal(overlap.state.units.filter(u=>u.lane===4&&u.col===6).length,2);
  assert.equal(place(c,1,7).result.ok,false);
- assert.equal(r.battle.economy.zombies,coins);
+ assert.equal(r.battle.economy.zombies,coins-priceFor(1));
+ assert.equal(rooms.action(a.code,c.token,{type:'move',id:overlap.result.id,lane:5,col:6}).result.ok,true);
  assert.equal(rooms.action(a.code,c.token,{type:'move',id:placed.result.id,lane:4,col:3}).result.ok,false);
  assert.equal(rooms.action(a.code,a.token,{type:'move',id:placed.result.id,lane:4,col:3}).result.ok,true);
  const first=r.battle.units.find(u=>u.id===placed.result.id),second=r.battle.units.find(u=>u.id===other.result.id);

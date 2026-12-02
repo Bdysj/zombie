@@ -13,7 +13,7 @@ function step(battle,seconds){
   for(let i=0;i<Math.round(seconds*60);i++)battle.step(1/60);
 }
 
-function draft(kind,{boardWide=false}={}){
+function draft(kind){
   const b=new Duel({starter:false,ai:false});
   const pool=Object.keys(PLANTS);
   const choice=(pool.indexOf(kind)+.5)/pool.length;
@@ -21,7 +21,7 @@ function draft(kind,{boardWide=false}={}){
   b.rng=()=>roll++%2?choice:.1;
   assert.equal(b.refresh('plants').ok,true);
   assert.equal(b.snapshot('plants').shops.plants[0].unit,kind);
-  assert.equal(b.placementPreview('plants',0,4,5).ok,boardWide);
+  assert.equal(b.placementPreview('plants',0,4,5).ok,true);
   assert.equal(b.place('plants',0,4,RULES.cols).ok,false);
   const placed=b.place('plants',0,4,1);
   assert.ok(placed.ok);
@@ -171,7 +171,7 @@ for(const name of ['chomper','gloom-shroom','spikeweed','spikerock']){
 }
 
 test('Garlic draws, triggers on deployment and routes a zombie into a free adjacent lane',()=>{
-  const {b,p}=draft('classic-garlic',{boardWide:true});
+  const {b,p}=draft('classic-garlic');
   const attacker=enemy(b,4,2);
   attacker.x=p.x+.68;
   enemy(b,3,1);
@@ -199,7 +199,7 @@ test('Tall-nut draws and deploys as a defensive wall with direct damage reductio
 });
 
 test('Blover draws and deploys, pushes eligible enemies, then leaves exactly once',()=>{
-  const {b,p}=draft('classic-blover',{boardWide:true});
+  const {b,p}=draft('classic-blover');
   const near=enemy(b,4,3),side=enemy(b,5,2),farLane=enemy(b,6,2);
   step(b,.59);
   assert.ok(b.events.some(e=>e.type==='specialPlantBeat'&&e.id===p.id));

@@ -111,7 +111,7 @@ function showPlacement(cell,index=selectedCard){
  if(!card){hint.hidden=true;world.hoverCell(null);return;}
  const result=battle.placementPreview(team,index,cell.lane,cell.col);
  const slot=team==='plants'?plantLayerLabel({kind:card.unit}):'';
- hint.hidden=false;hint.textContent=[slot,result.ok?result.q?'可升星':'可种植':result.message].filter(Boolean).join(' · ');
+ hint.hidden=false;hint.textContent=[slot,result.ok?result.q?'可升星':'可部署':result.message].filter(Boolean).join(' · ');
  world.hoverCell(cell,result.ok?(slot==='底座'?0xe4ad74:slot==='辅助'?0xffe593:slot==='护甲'?0xefac7d:undefined):0xff8872);
 }
 function showPlantSlots(unit){
@@ -307,7 +307,7 @@ function ui(){
  $('rush-label').textContent=waiting?'开局后可部署':battle.rush?'禁止上场 · 等待清场':'前8分钟可部署';
  $('team-label').textContent=waiting?'等待阵营分配':t==='plants'?'PLANTS / 植物阵容':'ZOMBIES / 僵尸阵容';
  $('mission-text').textContent=training?'同一技能，不同承载者':waiting?'房主开局时随机分配阵营':
-  battle.rush?'最后两分钟，决出胜负':battle.fullBoard?'双方均可部署到全场七列':t==='plants'?'左侧三列部署植物':'左侧三列部署僵尸';
+  battle.rush?'最后两分钟，决出胜负':'双方均可部署到全场七列';
  $('battle-note-text').textContent=training?(remote?'技能演示中，房间对战继续计时':'独立技能演示，不影响当前阵容'):
   '10:00按存活总生命判定 · 最后2分钟禁止上场';
  $('pause').disabled=!!remote&&!training;
