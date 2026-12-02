@@ -18,6 +18,21 @@ let listenPort=port,attempts=0;const server=http.createServer(async(req,res)=>{c
  let name=decodeURIComponent(url.pathname);if(name==='/')name='/index.html';const safe=name==='/index.html'||name.startsWith('/game/')||name.startsWith('/design/plants/vendor/three/');if(!safe||name.split('/').includes('..')||name.includes('\\')){res.writeHead(404);res.end();return;}const file=path.resolve(root,'.'+name);if(!file.startsWith(root+path.sep)){res.writeHead(403);res.end();return;}const stat=fs.statSync(file);if(!stat.isFile())throw Error('文件不存在');res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Content-Length':stat.size});if(req.method==='HEAD')res.end();else fs.createReadStream(file).pipe(res);
  }catch(error){if(!res.headersSent)json(req.url.startsWith('/api/')?400:404,{error:error.message});else res.end();}
 });
-let previous=performance.now(),accumulator=0;const timer=setInterval(()=>{const now=performance.now();accumulator+=(now-previous)/1000;previous=now;while(accumulator>=1/30){rooms.tick(1/30);accumulator-=1/30;}},1000/30);timer.unref();server.on('error',e=>{if(e.code==='EADDRINUSE'&&!args.includes('--port')&&attempts++<8){listenPort++;server.listen(listenPort,'127.0.0.1');return;}console.error('端口无法启动：'+e.message+'；可用 --port 5768 指定独立端口。');process.exitCode=1;clearInterval(timer);});server.on('listening',()=>{const url=`http://127.0.0.1:${server.address().port}/`;console.log('异变花园对战服务：'+url+'（Ctrl+C停止）');if(args.includes('--open'))spawn(process.platform==='darwin'?'open':process.platform==='win32'?'explorer':'xdg-open',[url],{stdio:'ignore'});});
+let previous=performance.now(),accumulator=0;const timer=setInterval(()=>{const now=performance.now();accumulator+=(now-previous)/1000;previous=now;while(accumulator>=1/30){rooms.tick(1/30);accumulator-=1/30;}},1000/30);timer.unref();
+export const ready=new Promise(resolve=>{
+ server.on('error',e=>{
+  if(e.code==='EADDRINUSE'&&!args.includes('--port')&&attempts++<8){listenPort++;server.listen(listenPort,'127.0.0.1');return;}
+  console.error('端口无法启动：'+e.message+'；可用 --port 5768 指定独立端口。');
+  process.exitCode=1;clearInterval(timer);resolve();
+ });
+ server.on('listening',()=>{
+  const url=`http://127.0.0.1:${server.address().port}/`;
+  console.log('异变花园对战服务：'+url+'（Ctrl+C停止）');resolve();
+  if(args.includes('--open')){
+   const opener=spawn(process.platform==='darwin'?'open':process.platform==='win32'?'explorer':'xdg-open',[url],{stdio:'ignore'});
+   opener.on('error',()=>console.log('请在浏览器中打开 '+url));
+  }
+ });
+});
 server.listen(port,'127.0.0.1');
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{clearInterval(timer);server.close(()=>process.exit(0));});

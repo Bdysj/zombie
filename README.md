@@ -6,9 +6,9 @@ Three.js 网页游戏。棋盘为 9 行 × 7 列，右侧技能面板支持查�
 
 需要本机 Node.js 18+、支持 WebGL2 的浏览器。无 npm install 步骤，无运行时 CDN。
 
-在项目目录运行 `bash ./start.sh`。Windows 使用 Git Bash，macOS 使用终端。脚本启动本机对战服务并打开游戏页面。默认从 `127.0.0.1:5666` 开始寻找空闲端口，按 `Ctrl+C` 停止。也可以用 `npm start` 启动服务。
+在项目目录运行 `bash ./start.sh`。Windows 使用 Git Bash，macOS 或 Linux 使用终端。脚本会检测当前项目的对战服务。已有实例时会在原端口重启。首次启动会从 `127.0.0.1:5666` 开始寻找空闲端口。服务启动后会打开游戏页面，加入 `--no-open` 可只启动服务。
 
-需要指定端口时运行 `bash ./start.sh --port 5770`。Windows PowerShell 也可运行 `node tools/serve_game.mjs --port 5770 --open`。更新代码后重启服务，即可使用新的双人房间逻辑。
+运行 `bash ./stop.sh` 停止当前项目的游戏服务。也可在启动服务的终端按 `Ctrl+C`。如果同一项目有多个实例，脚本默认选择端口号最小的实例。用 `bash ./start.sh --port 5770` 或 `bash ./stop.sh --port 5770` 操作指定实例。重启会清空内存中的双人房间。
 
 ## 单人和双人
 

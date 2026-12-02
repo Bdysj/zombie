@@ -8,4 +8,4 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-exec node ./tools/serve_game.mjs --open "$@"
+exec node "$PWD/tools/game_service.mjs" start "$@"
