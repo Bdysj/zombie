@@ -6,7 +6,9 @@ import {CACTUS} from './cactus-skill.js';
 import {MELON_PLANTS} from './melon-skill.js';
 import {ProjectileAudio} from './projectile-audio.js';
 import {PlantAudio} from './plant-audio.js';
-import {CATAPULT,GIANT,LADDER,MECH,ROSTER_VERDICT} from './final-roster-cards.js';
+import {PlantCardAudio} from './plant-card-audio.js';
+import {ZombieRosterAudio} from './zombie-roster-audio.js';
+import {CATAPULT,GIANT,MECH,ROSTER_VERDICT} from './final-roster-cards.js';
 import {makeGlow,ring,labelTexture} from './visuals.js';
 import {AdditiveParticles} from './additive-particles.js';
 export class Effects{
@@ -16,7 +18,7 @@ export class Effects{
   this.burstBatch=new AdditiveParticles(this.scene,this.dot);this.particlePose=new T.Object3D();
   this.quality='full';this.reduced=false;this.sound=false;this.lastTone=0;
  }
- setQuality(q,reduced){this.quality=q;this.reduced=reduced;if(reduced)this.clear();}
+ setQuality(q,reduced){this.quality=q;this.reduced=reduced;if(reduced){this.clearVisuals();this.projectileAudio?.clear();this.plantAudio?.clear();}}
  material(color){if(!this.colors.has(color))this.colors.set(color,new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,toneMapped:false}));return this.colors.get(color);}
  burst(x,lane,color,count=18,power=1){
   if(this.reduced)return;
@@ -70,7 +72,7 @@ export class Effects{
  event(e,b){
   if(e.cactusAsh)this.cactusAsh(e);
   if(this.sound){
-   this.projectileAudio?.event(e,this.world.mirrored);
+   if(!this.plantCardAudio?.ownsLegacy(e))this.projectileAudio?.event(e,this.world.mirrored);
    this.plantAudio?.event(e,b,this.world.mirrored);
   }
   switch(e.type){
@@ -78,18 +80,12 @@ export class Effects{
    case ROSTER_VERDICT:{
     const shake=this.reduced?0:e.shake*(this.quality==='full'?1:.51);
     this.shake=Math.max(this.shake,shake);
-    this.tone([GIANT,CATAPULT,LADDER,MECH].includes(e.kind)?'boom':'break');
-    if(e.kind===MECH)this.metalTone(e.type===ROSTER_VERDICT?.93:.65);
     break;
    }
    case 'rosterImpact':
     if(e.kind===GIANT||e.kind===CATAPULT||e.kind===MECH){
-     this.tone(e.cue==='iceRound'?'ice':'boom');
      if(!this.reduced&&e.star>=3)this.shake=Math.max(this.shake,(this.quality==='full'?.062:.032)*(e.star-2));
-    }else this.tone(e.kind===LADDER?'break':'shot');
-    break;
-   case 'rosterLaunch':
-    this.tone(e.cue==='iceRound'?'ice':'shot');
+    }
     break;
    case 'fire':
     if(e.mode==='almanacArc'){
@@ -431,7 +427,8 @@ export class Effects{
    case 'escape':if(b.training)break;this.flash(-6.5,e.lane,0xff9770,2.5);this.shake=.1;break;
   }
  }
- update(dt,b){
+ update(dt,b,events=[]){
+  if(this.sound)this.plantCardAudio?.update(events,b,this.reduced?'still':this.quality,dt===0,this.world.mirrored);
   this.shake=Math.max(0,this.shake-dt*.45);
   this.burstBatch.begin(this.particles.length);
   this.particles=this.particles.filter(p=>{
@@ -470,15 +467,27 @@ export class Effects{
   if(!this.audioBus){this.audioBus=this.audio.createGain();this.audioBus.connect(this.audio.destination);}
   this.projectileAudio??=new ProjectileAudio(this.audio,this.audioBus);
   this.plantAudio??=new PlantAudio(this.audio,this.audioBus);
+  this.rosterAudio??=new ZombieRosterAudio(this.audio,this.audioBus,(event,anchor)=>this.world.finalRoster.soundPosition(event,anchor));
+  if(!this.plantCardAudio){
+   this.plantCardBus=this.audio.createGain();
+   this.plantCardBus.gain.value=this.otherCinematicQuiet?.32:.72;
+   this.plantCardBus.connect(this.audio.destination);
+   this.plantCardAudio=new PlantCardAudio(this.audio,this.plantCardBus);
+  }
   this.audioBus.gain.value=this.quietLevel??1;
   this.audio.resume();
- }else{this.projectileAudio?.clear();this.plantAudio?.clear();}}
- quiet(enabled,level=.035){
-  const gain=enabled?level:1;
-  if(this.quietened===enabled&&this.quietLevel===gain)return;
-  this.quietened=enabled;
+ }else{this.projectileAudio?.clear();this.plantAudio?.clear();this.rosterAudio?.clear();this.plantCardAudio?.clear();}}
+ quiet(enabled,level=.035,plantHold=false){
+  const gain=enabled?level:plantHold?.32:1;
+  if(this.otherCinematicQuiet!==enabled){
+   this.otherCinematicQuiet=enabled;
+   if(this.plantCardBus)this.plantCardBus.gain.setTargetAtTime(enabled?.32:.72,this.audio.currentTime,.025);
+  }
+  const quiet=enabled||plantHold;
+  if(this.quietened===quiet&&this.quietLevel===gain)return;
+  this.quietened=quiet;
   this.quietLevel=gain;
-  if(this.audioBus)this.audioBus.gain.setTargetAtTime(gain,this.audio.currentTime,enabled?.009:.016);
+  if(this.audioBus)this.audioBus.gain.setTargetAtTime(gain,this.audio.currentTime,enabled?.009:plantHold?.022:.016);
  }
  garlicBreath(style){
   if(!this.sound||!this.audio)return;
@@ -751,5 +760,5 @@ export class Effects{
  tone(kind){if(!this.sound||!this.audio)return;const t=this.audio.currentTime;if(kind==='shot'&&t-this.lastTone<.08)return;this.lastTone=t;const osc=this.audio.createOscillator(),gain=this.audio.createGain(),horn=kind==='warHorn';osc.type=kind==='boom'||horn?'triangle':'sine';const f=horn?110:kind==='circusBeat'?58:kind==='boom'?95:kind==='ice'?850:kind==='merge'?520:kind==='break'?230:430;const length=horn?.56:.18;osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(Math.max(30,f*(horn?.72:.35)),t+length*.78);gain.gain.setValueAtTime(horn?.012:.035,t);if(horn)gain.gain.linearRampToValueAtTime(.055,t+.08);gain.gain.exponentialRampToValueAtTime(.0001,t+length);osc.connect(gain).connect(this.audioBus);osc.start(t);osc.stop(t+length+.01);}
  dispose(){this.clear();this.burstBatch.dispose();this.brushCross?.dispose();this.shared.forEach(g=>g.dispose());this.colors.forEach(m=>m.dispose());if(this.audio)this.audio.close();}
  clearVisuals(){for(const p of this.particles)p.mesh?.removeFromParent();this.particles=[];this.burstBatch.clear();for(const e of this.active)this.remove(e);this.active=[];this.shake=0;}
- clear(){this.clearVisuals();this.projectileAudio?.clear();this.plantAudio?.clear();}
+ clear(){this.clearVisuals();this.projectileAudio?.clear();this.plantAudio?.clear();this.rosterAudio?.clear();this.plantCardAudio?.clear();}
 }

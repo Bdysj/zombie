@@ -5,6 +5,7 @@ import {slideOnBoard} from './knock-motion.js';
 import {EFFECTS,isAirborne,statusOf} from './statuses.js';
 import {EPS,cellDistance} from './plant-skill-projectiles.js';
 import {CLASSIC_PLANTS} from './classic-plants.js';
+import {stepPlantCardAudioPhase} from './plant-card-audio-phase.js';
 
 export const SUNFLOWER='classic-sunflower',TWIN_SUNFLOWER='classic-twin-sunflower',SUN_SHROOM='classic-sun-shroom',
   MARIGOLD='classic-marigold',GOLD_MAGNET='classic-gold-magnet';
@@ -259,6 +260,7 @@ export function cancelEconomyPlant(b,u){
   if(!c?.economyPlant)return;
   u.skill=null;u.economyReadyAt=b.time+specOf(c).cooldown;
   if(c.rite&&!c.resolved)releaseSharedFinale(b,c.rite);
+  b.emit('plantCardAudioCancel',eventOf(c));
 }
 
 export function stepEconomyPlant(b,u){
@@ -269,6 +271,7 @@ export function stepEconomyPlant(b,u){
   if(!b.canAttack(u)||b.attackContext(u).blindOrigin){cancelEconomyPlant(b,u);return;}
   const s=specOf(c),age=b.time-c.start;
   if(c.star===5){
+    stepPlantCardAudioPhase(b,c,s);
     if(!c.resolved&&age+EPS>=ECONOMY_VERDICT_AT){
       c.resolved=true;
       const victims=sharedFinaleVictims(b,c.rite);

@@ -1,7 +1,7 @@
 import * as T from './three.js';
 import {RULES,laneZ} from './config.js';
 import {clampBoardLane} from './board-occupancy.js';
-import {PINK,ARCADE,LADDER,CATAPULT,GIANT,MECH,ROSTER_HOLD} from './final-roster-cards.js';
+import {PINK,ARCADE,LADDER,CATAPULT,GIANT,MECH,ROSTER_HOLD,CATAPULT_FINALE_RELEASES,LADDER_FINALE_LANDINGS,MECH_FINALE_PINS} from './final-roster-cards.js';
 
 export const ROSTER_PALETTES={
  [PINK]:[0xfa2d82,0xffabd9,0xf8f2ff,0x6c1948],
@@ -15,7 +15,6 @@ export const progress=(age,from,to)=>T.MathUtils.clamp((age-from)/(to-from),0,1)
 const smooth=(age,start,end)=>{const f=progress(age,start,end);return f*f*(3-2*f);};
 const ease=(age,start,end)=>progress(age,start,end)**2.45;
 const PI=Math.PI;
-export const CATAPULT_FINALE_RELEASES=[2.65,3.06,3.62,5.14];
 
 const shaderVertex=`varying vec2 tex;
 void main(){tex=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -309,7 +308,7 @@ function ladderBuild(a,root,c){
  const full=c.star===5,colors=c.colors;
  const lanes=full&&c.rows.length>3?[c.rows[0],...c.rows.slice(-2)]:c.rows;
  const spans=Array.from({length:full?lanes.length*3:c.star>=3?lanes.length:1},(_,i)=>ladder(a,root,colors,full?7:5+i%2));
- if(full)spans.forEach((span,i)=>{span.landing=5.10+(i%3)*.18;});
+ if(full)spans.forEach((span,i)=>{span.landing=LADDER_FINALE_LANDINGS[i%3];});
  const posts=full?spans.map(()=>a.beam(root,colors[3],2.2)):[];
  const cables=full?posts.map(()=>a.beam(root,colors[0],.60,'glow')):[];
  return {spans,posts,cables,lanes,inset:Math.max(0,1.65-Math.min(...lanes))};
@@ -533,7 +532,7 @@ function mechUpdate(a,c,p,time){
  const peak=full?c.spec.impact:c.spec.hits.at(-1).at;
  const pin=ease(time,full?5.8:peak-.30,peak);
  for(const [i,pillar] of p.pylons.entries()){
-  const start=full?[2.65,3.19,3.70][i]:.62;
+  const start=full?MECH_FINALE_PINS[i]:.62;
   const down=ease(time,start,start+.49),pull=smooth(time,c.duration-.78+i*.04,c.duration-.12);
   const main=i===p.pylons.length-1;
   pillar.position.set(main?destination:T.MathUtils.lerp(c.x,c.maxX,i===0?.25:.81),

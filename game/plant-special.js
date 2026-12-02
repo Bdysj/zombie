@@ -8,6 +8,7 @@ import {restoreReserveCharm} from './reserve-skills.js';
 import {plantSlot} from './plant-layers.js';
 import {EPS,launchPlantSkill,shotContacts} from './plant-skill-projectiles.js';
 import {isLob} from './projectile-flight.js';
+import {stepPlantCardAudioPhase} from './plant-card-audio-phase.js';
 import {
   LILY,TORCH,COFFEE,MAGNET,UMBRELLA,IMITATER,SQUASH,CHERRY,KELP,GRAVE,HYPNO,ICE,
   SPECIAL_SPECS,SPECIAL_VERDICT,specialRank,umbrellaLimit,umbrellaRange,borrowedMelee
@@ -335,7 +336,7 @@ function runBeat(b,u,c,hit,index){
     const proxies=c.kind===HYPNO&&(c.star!==1||index>0)?
       hypnoticSources(b,c,point,hit.radius!==undefined?{radius:hit.radius}:s.range):undefined;
     const landed=victims.filter(t=>strike(b,c,t,hit,proxies?.slice().sort(distanceOrder(t))[0]??c));
-    b.emit('specialPlantBeat',phaseEvent(c,{index,point:{x:point.x,lane:point.lane},victims:landed.map(t=>mark(t,b)),proxies}));
+    b.emit('specialPlantBeat',phaseEvent(c,{index,point:{x:point.x,lane:point.lane},victims:landed.map(t=>mark(t,b)),proxies,form}));
   }
   if(last||(c.kind===LILY&&c.star===2&&index===0)){
     if(!(c.kind===LILY&&c.star===2&&last)&&!(c.kind===COFFEE&&c.star===1))buffTeam(b,c);
@@ -367,6 +368,7 @@ export function stepSpecialPlant(b,u){
   if(!b.canAttack(u)||b.attackContext(u).blindOrigin){cancelSpecialPlant(b,u);return;}
   const s=rank(c),age=b.time-c.start;
   if(c.star===5){
+    stepPlantCardAudioPhase(b,c,s);
     if(c.kind===COFFEE&&!c.cleanse&&ready(age,2.6)){c.cleanse=true;wake(b,c);}
     if(c.kind===UMBRELLA&&!c.verdict&&ready(age,s.resume)){
       const waiting=c.captured.filter(shot=>!shot.sent);
@@ -448,7 +450,7 @@ export function stepSpecialFrost(b){
   for(const field of b.specialFrost)for(const t of b.units){
     if(t.team===field.team||!t.type||t.hp<=0||!boardActive(t)||field.seen[t.id])continue;
     field.seen[t.id]=true;
-    b.applyStatus(t,EFFECTS.slow(3,{source:field.source,speedFactor:.55}));
+    b.applyStatus(t,EFFECTS.slow(3,{source:field.source,speedFactor:.55,feedback:'specialPlantFrost'}));
   }
 }
 

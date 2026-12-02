@@ -4,6 +4,10 @@ export const PINK='female-cartoon-zombie',ARCADE='nes-zombie',LADDER='classic-la
  CATAPULT='classic-catapult-zombie',GIANT='classic-gargantuar',MECH='classic-dr-zomboss';
 export const ROSTER_VERDICT='rosterVerdict';
 export const ROSTER_HOLD=.30;
+export const CATAPULT_FINALE_RELEASES=[2.65,3.06,3.62,5.14];
+export const CATAPULT_FINALE_LANDINGS=[3.19,3.89,4.49];
+export const LADDER_FINALE_LANDINGS=[5.10,5.28,5.46];
+export const MECH_FINALE_PINS=[2.65,3.19,3.70];
 export const inRosterHold=(spec,age)=>age>=spec.hold&&age<spec.hold+ROSTER_HOLD;
 const stun=seconds=>EFFECTS.stun(seconds);
 const armor=(rate,seconds)=>EFFECTS.corrosion(seconds,{defenseReduction:rate});

@@ -157,10 +157,12 @@ export function amplifyPea(b,shot,fromX,toX){
     u.lane===shot.lane&&b.canAttack(u)&&isAirborne(u,b.time)===Boolean(shot.lifted)&&
     u.x>=Math.min(fromX,toX)&&u.x<=Math.max(fromX,toX));
   if(!torch)return;
-  shot.damage*=b.torchPeaMultiplier(torch,shot);
+  const multiplier=b.torchPeaMultiplier(torch,shot);
+  shot.damage*=multiplier;
   shot.ignited=true;
   action(b,torch);
-  b.emit('classicPeaIgnite',{x:torch.x,lane:torch.lane});
+  b.emit('classicPeaIgnite',{id:torch.id,kind:TORCH,star:torch.star,x:torch.x,lane:torch.lane,
+    shotId:shot.id,extra:multiplier>1.5||Boolean(shot.specialTorchCharge)});
 }
 
 export function classicDamage(b,u,amount,{source,direct,defense=1}){

@@ -290,7 +290,8 @@ export class StatusManager {
           deferredHits:due.deferredHits
         });
       }
-      this.battle.emit('statusEnd', {id: unit.id, status: due.kind, x: unit.x, lane: unit.lane});
+      this.battle.emit('statusEnd', {id: unit.id, status: due.kind, x: unit.x, lane: unit.lane, source:due.source,
+        ...(due.feedback&&{feedback:due.feedback})});
       if(due.then)this.battle.applyStatus(unit,{...due.then.effect,source:due.then.source});
     }
   }

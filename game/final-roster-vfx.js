@@ -1,9 +1,10 @@
 import * as T from './three.js';
 import {RULES,cellX,laneZ,seededRandom} from './config.js';
 import {clampBoardLane} from './board-occupancy.js';
-import {FINAL_ROSTER,PINK,ARCADE,LADDER,CATAPULT,GIANT,MECH,ROSTER_VERDICT,ROSTER_HOLD,inRosterHold} from './final-roster-cards.js';
+import {FINAL_ROSTER,PINK,ARCADE,LADDER,CATAPULT,GIANT,MECH,ROSTER_VERDICT,ROSTER_HOLD,inRosterHold,
+ CATAPULT_FINALE_RELEASES,CATAPULT_FINALE_LANDINGS} from './final-roster-cards.js';
 import {rosterStageCue,rosterLaunchCues} from './final-roster-skill.js';
-import {RosterGeometry,ROSTER_PALETTES,ROSTER_PROPS,CATAPULT_FINALE_RELEASES,actorSocket,catapultOrigin,progress} from './final-roster-props.js';
+import {RosterGeometry,ROSTER_PALETTES,ROSTER_PROPS,actorSocket,catapultOrigin,progress} from './final-roster-props.js';
 
 const PI=Math.PI,TAU=2*PI;
 const lightLevel={full:1,light:.54,still:.19};
@@ -268,13 +269,21 @@ export class FinalRosterVFX{
    for(let i=0;i<7;i++){
     const a=i*TAU/7+.36*wave;
     const from=CATAPULT_FINALE_RELEASES[wave]+i*.033;
-    const until=[3.19,3.89,4.49][wave]+i*.047;
+    const until=CATAPULT_FINALE_LANDINGS[wave]+i*.047;
     if(until<age)continue;
     const end={x:c.focus.x+Math.cos(a)*(2.25-.45*wave),lane:clampBoardLane(c.focus.lane+Math.sin(a)*(3.1-.59*wave))};
     this.launch(c,{index:'volley'+wave+'-'+i,cue:wave===0?'stoneLow':'stoneHigh',rig:wave,end,from,until,
      arc:[1.35,2.2,3.1][wave],small:wave<2,staged:true});
    }
   }
+ }
+ soundPosition({castId,index},anchor){
+  const c=this.casts.get(castId);
+  if(!c)return;
+  const point=anchor==='launch'?c.projectiles.get(index)?.origin??c.muzzle:
+   anchor==='span'?c.props.spans[index]?.contact:
+   anchor==='catapult'?index===3?c.props.chiefOrigin:c.projectiles.get('volley'+index+'-0')?.origin:null;
+  if(point)return {x:point.x,lane:laneAtZ(point.z)};
  }
  impact(c,e,now){
   const strong=e.index===c.spec.hits.length-1,end=strong&&c.star>=3;

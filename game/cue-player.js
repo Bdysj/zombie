@@ -54,7 +54,8 @@ export class CuePlayer{
     this.buffers=new Map();
     this.voices=[];
   }
-  play(cue,e,mirrored,{group=null,gain:scale=1,window=0,limit=1,pitch=1,variation=.022}={}){
+  play(cue,e,mirrored,{group=null,gain:scale=1,window=0,limit=1,pitch=1,variation=.022,loop=false,
+    offset=0,fadeIn=0,panTo,travel=0}={}){
     const audio=this.audio;
     if(audio.state!=='running')return;
     const now=audio.currentTime;
@@ -66,21 +67,42 @@ export class CuePlayer{
 
     if(!this.buffers.has(cue))this.buffers.set(cue,makeBuffer(audio,spec));
     const source=audio.createBufferSource(),gain=audio.createGain();
-    const rate=pitch*(1+(((e.tick??e.index??e.stage??e.id??0)*17)%9-4)*variation);
+    const seed=e.tick??e.parentIndex??e.index??e.stage??e.id??0;
+    const rate=pitch*(1+((((Number(seed)||0)*17)%9)-4)*variation);
     source.buffer=this.buffers.get(cue);
     source.playbackRate.value=rate;
-    gain.gain.value=spec.gain*scale;
+    source.loop=loop;
+    gain.gain.value=fadeIn?0:spec.gain*scale;
+    if(fadeIn)gain.gain.linearRampToValueAtTime(spec.gain*scale,now+fadeIn);
     source.connect(gain);
+    let pan;
     if(audio.createStereoPanner){
-      const pan=audio.createStereoPanner();
-      pan.pan.value=Math.max(-.72,Math.min(.72,(e.x??e.startX??0)*.11*(mirrored?-1:1)));
+      pan=audio.createStereoPanner();
+      const position=x=>Math.max(-.72,Math.min(.72,x*.11*(mirrored?-1:1)));
+      pan.pan.value=position(e.x??e.startX??0);
+      if(panTo!==undefined&&travel>0)pan.pan.linearRampToValueAtTime(position(panTo),now+travel);
       gain.connect(pan).connect(this.bus);
     }else gain.connect(this.bus);
-    source.start(now);
-    this.voices.push({cue,group,source,start:now,end:now+source.buffer.duration/rate});
+    source.onended=()=>{source.disconnect();gain.disconnect();pan?.disconnect();};
+    source.start(now,offset%source.buffer.duration);
+    const voice={cue,group,source,gain,pan,start:now,
+      end:loop?Infinity:now+(source.buffer.duration-offset%source.buffer.duration)/rate};
+    this.voices.push(voice);
+    return voice;
+  }
+  stop(voice,fade=0){
+    if(!voice||!this.voices.includes(voice))return;
+    const now=this.audio.currentTime;
+    if(voice.end>now){
+      if(fade)voice.gain.gain.setTargetAtTime(0,now,fade/4);
+      voice.source.stop(now+fade);
+    }
+    this.voices=this.voices.filter(active=>active!==voice);
+  }
+  stopGroup(group,fade=0){
+    for(const voice of this.voices.filter(voice=>voice.group===group))this.stop(voice,fade);
   }
   clear(){
-    for(const voice of this.voices)voice.source.stop();
-    this.voices=[];
+    for(const voice of this.voices)this.stop(voice);
   }
 }

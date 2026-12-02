@@ -4,6 +4,7 @@ import {finaleTargets,canShareFinale,lockSharedFinale,sharedFinaleVictims,releas
 import {slideOnBoard} from './knock-motion.js';
 import {cellDistance,launchPlantSkill,shotContacts,EPS} from './plant-skill-projectiles.js';
 import {EFFECTS,isAirborne,statusOf} from './statuses.js';
+import {stepPlantCardAudioPhase} from './plant-card-audio-phase.js';
 
 export const PEA='pea',SCAREDY='classic-scaredy-shroom',CATTAIL='classic-cattail',GLASSJAW='glassjaw-flower';
 export const OFFENSE_PLANTS=[PEA,SCAREDY,CATTAIL,GLASSJAW];
@@ -207,7 +208,8 @@ function hitTarget(b,u,c,t,beat,amount=beat.power,incoming){
   c.paid[t.id]=(c.paid[t.id]??0)+damage;
   if(airborne&&t.hp>0)t.groundedUntil=Math.max(t.groundedUntil??0,b.time+beat.ground);
   if(beat.push&&t.hp>0)displace(b,c,t,beat.push,false);
-  b.emit('plantOffenseImpact',castData(c,{target:t.id,x:t.x,lane:t.lane,style:beat.style,airborne:sky(b,t)||airborne}));
+  b.emit('plantOffenseImpact',castData(c,{target:t.id,x:t.x,lane:t.lane,style:beat.style,beatAt:beat.at,
+    returning:amount===beat.backPower,airborne:sky(b,t)||airborne}));
   return true;
 }
 
@@ -269,7 +271,7 @@ export function stepOffenseShot(b,shot,dt){
 
 function applyBeat(b,u,c,beat,filter=()=>true){
   const victims=targets(b,c,beat).filter(filter).slice(0,beat.limit);
-  b.emit('plantOffenseBeat',castData(c,{style:beat.style,index:c.index,victims:victims.map(markOf)}));
+  b.emit('plantOffenseBeat',castData(c,{style:beat.style,index:c.index,beatAt:beat.at,victims:victims.map(markOf)}));
   for(const t of victims){
     if(beat.pull){displace(b,c,t,.47,true);continue;}
     if(hitTarget(b,u,c,t,beat)&&beat.activeUntil)c.nearHits.push(t.id);
@@ -313,6 +315,7 @@ export function cancelPlantOffense(b,u){
   u.skill=null;
   u.offenseReadyAt=b.time+specOf(c).cooldown;
   if(c.rite&&!c.resolved)releaseSharedFinale(b,c.rite);
+  b.emit('plantCardAudioCancel',castData(c));
 }
 
 export function stepPlantOffense(b,u){
@@ -323,6 +326,7 @@ export function stepPlantOffense(b,u){
   if(!b.canAttack(u)||b.attackContext(u).blindOrigin){cancelPlantOffense(b,u);return;}
   const s=specOf(c),age=b.time-c.start,lead=c.kind===PEA?.18:0;
   if(c.star===5){
+    stepPlantCardAudioPhase(b,c,s);
     if(c.kind===PEA){
       while(c.round<PEA_STORM.rounds&&age+EPS>=PEA_STORM.first+c.round*PEA_STORM.interval){
         u.mouthReleasedAt=b.time;u.mouthReleasedDirection=c.direction;

@@ -8,7 +8,8 @@ export const isOrdinaryProjectile=shot=>(directModes.has(shot.mode)||isLob(shot)
 
 export function reportProjectileContact(b,shot,{x=shot.x,lane=shot.lane,surface='body'}={}){
   if(shot.kind!=='pea'||shot.missed)return;
-  b.emit('projectileContact',{id:shot.id,kind:shot.kind,mode:shot.mode,x,lane,surface});
+  b.emit('projectileContact',{id:shot.id,kind:shot.kind,mode:shot.mode,x,lane,surface,
+    ...(shot.offense&&{castId:shot.castId,star:shot.star,source:shot.source,beat:shot.beat})});
 }
 
 export function projectileDelta(shot,dt){

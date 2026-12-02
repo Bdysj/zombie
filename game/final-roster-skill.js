@@ -93,7 +93,7 @@ export function finishFinalRoster(b,u,cancelled=true){
  emit(b,c,cancelled?'rosterCancel':'rosterEnd');
 }
 
-function settle(b,u,c,t,hit,ratio=hit.ratio){
+function settle(b,u,c,t,hit,index,ratio=hit.ratio){
  const amount=c.power*ratio;
  const budget=[2,4,7,12][c.star-1]*c.power-(c.damaged.get(t.id)??0);
  if(budget<=EPS)return false;
@@ -106,7 +106,7 @@ function settle(b,u,c,t,hit,ratio=hit.ratio){
  const before=t.hp;
  const landed=b.hit(t,direct,{source:u.id,sourceTeam:c.team,critical:false,damageCap:direct,
   shieldFace:hit.arc&&!hit.direct?'top':(t.x-u.x)*t.direction>0?'rear':'front',projectile:!!hit.arc,statuses,feedback:'rosterHit'});
- if(landed)emit(b,c,'rosterContact',{...point(t),id:c.source,targetId:t.id,cue:hit.cue,ratio,damaged:t.hp<before});
+ if(landed)emit(b,c,'rosterContact',{...point(t),targetId:t.id,cue:hit.cue,index,ratio,damaged:t.hp<before});
  return landed;
 }
 
@@ -152,7 +152,7 @@ function land(b,u,c,s,hit,launch,forcedTarget){
   if(hit.direct&&!forcedTarget)continue;
    if(hit.coverage?(!inRange(c,target,s)||!sites.some(site=>site.lane===p.lane&&!site.intercepted)):
     hit.column?(p.col!==center.col||laneGap(c,target)>s.rows):delta>1)continue;
-  if(settle(b,u,c,target,hit,hit.splash!==undefined&&delta?hit.splash:hit.ratio)&&u.rosterCast!==c)break;
+  if(settle(b,u,c,target,hit,launch.index,hit.splash!==undefined&&delta?hit.splash:hit.ratio)&&u.rosterCast!==c)break;
  }
 }
 
@@ -174,7 +174,7 @@ function applyHit(b,u,c,s,hit,index){
  emit(b,c,'rosterImpact',{x:pivot.x,lane:pivot.lane,cue:hit.cue,index});
  for(const target of impacts){
   const ratio=hit.splash!==undefined&&target.id!==c.aim.id?hit.splash:hit.ratio;
-  settle(b,u,c,target,hit,ratio);
+  settle(b,u,c,target,hit,index,ratio);
   if(u.rosterCast!==c)return;
  }
  if(s.ally&&index===s.hits.length-1)for(const ally of b.units){
@@ -197,6 +197,7 @@ function movement(b,u,c,s,age){
   u.almanacUsedRoute=true;
   u.direction=-c.direction;
  }else c.landing=null;
+ emit(b,c,'rosterVaultLand',{x:u.x,lane:u.lane,bounced:!c.landing});
 }
 
 export function stepFinalRoster(b,u){
