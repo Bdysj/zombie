@@ -5,20 +5,21 @@ import {EFFECTS} from '../game/statuses.js';
 const MECH='classic-dr-zomboss',CATAPULT='classic-catapult-zombie';
 
 async function roomFixture(browser,base,deploy){
- const rooms=new Rooms(),zombies=rooms.create('zombies'),plants=rooms.join(zombies.code);
+ const rooms=new Rooms(()=>1),zombies=rooms.create(),plants=rooms.join(zombies.code);
+ assert.equal(rooms.action(zombies.code,zombies.token,{type:'start'}).result.ok,true);
  const room=rooms.rooms.get(zombies.code),battle=room.battle;
  battle.units=[];battle.occupiedCells=[];battle.events=[];
  const formation=deploy(battle);
- for(const seat of [zombies,plants])rooms.action(seat.code,seat.token,{type:'ready'});
  const errors=[];
- const pages=await Promise.all([zombies,plants].map(async({code,token,team})=>{
+ const pages=await Promise.all([zombies,plants].map(async({code,token})=>{
+  const {seat}=rooms.member(code,token);
   const page=await browser.newPage({viewport:{width:1360,height:850}});
   page.on('pageerror',error=>errors.push(error.message));
-  await page.addInitScript(seat=>sessionStorage.setItem('gardenRoom',JSON.stringify(seat)),{code,token,team});
+  await page.addInitScript(session=>sessionStorage.setItem('gardenRoom',JSON.stringify(session)),{code,token});
   await page.route('**/api/rooms/**',route=>{
    // Hold the transport clock while both real clients are on the same server snapshot.
    const after=Number(new URL(route.request().url()).searchParams.get('after')??0);
-   return route.fulfill({json:rooms.state(room,team,after)});
+   return route.fulfill({json:rooms.state(room,seat,after)});
   });
   await page.goto(new URL('?qa=1',base).href);
   await page.waitForFunction(()=>window.__garden?.remote&&document.querySelector('#loader').hidden);
