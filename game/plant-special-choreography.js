@@ -6,20 +6,20 @@ export function smooth(x,from,to){
 
 // Caster displacement stays on the sprite. Contact and settle share the simulation's scheduled beat.
 const gestures={
-  water: {lift:.19,crouch:.20,recoil:.25,strike:.85},
-  ember: {lift:.03,crouch:.19,recoil:.24,strike:.82},
-  steam: {lift:.46,crouch:.24,recoil:.29,strike:.79},
-  steel: {lift:.19,crouch:.07,recoil:.36,strike:.78},
-  canopy:{lift:.26,crouch:.38,recoil:.35,strike:.86},
-  mirror:{lift:.21,crouch:.10,recoil:.18,strike:.83},
-  wind:  {lift:.13,crouch:.33,recoil:.30,strike:.86},
-  quake: {lift:1.66,crouch:.32,recoil:.19,strike:.94},
-  fruit: {lift:.15,crouch:.25,recoil:.32,strike:.88},
-  blaze: {lift:.15,crouch:.28,recoil:.21,strike:.81},
-  vine:  {lift:-.17,crouch:.28,recoil:.21,strike:.88},
-  stone: {lift:.08,crouch:.35,recoil:.30,strike:.87},
-  dream: {lift:.13,crouch:.17,recoil:.18,strike:.81},
-  frost: {lift:.11,crouch:.26,recoil:.23,strike:.84},
+  water: {lift:.14,crouch:.18,recoil:.20,strike:.85,tilt:.08},
+  ember: {lift:.03,crouch:.16,recoil:.22,strike:.82,tilt:-.10},
+  steam: {lift:.38,crouch:.20,recoil:.24,strike:.79,tilt:.14},
+  steel: {lift:.14,crouch:.08,recoil:.28,strike:.78,tilt:.22},
+  canopy:{lift:.20,crouch:.30,recoil:.28,strike:.86,tilt:.06},
+  mirror:{lift:.16,crouch:.10,recoil:.16,strike:.83,tilt:.09},
+  wind:  {lift:.10,crouch:.26,recoil:.24,strike:.86,tilt:.24},
+  quake: {lift:1.28,crouch:.28,recoil:.18,strike:.94,tilt:.16},
+  fruit: {lift:.12,crouch:.22,recoil:.26,strike:.88,tilt:.10},
+  blaze: {lift:.10,crouch:.22,recoil:.18,strike:.81,tilt:-.24},
+  vine:  {lift:-.12,crouch:.24,recoil:.18,strike:.88,tilt:.18},
+  stone: {lift:.05,crouch:.26,recoil:.22,strike:.87,tilt:.12},
+  dream: {lift:.11,crouch:.15,recoil:.16,strike:.81,tilt:.14},
+  frost: {lift:.08,crouch:.22,recoil:.18,strike:.84,tilt:.05},
 };
 
 export function beatGesture(theme,age,at,windup=.32,recovery=.28){
@@ -28,8 +28,9 @@ export function beatGesture(theme,age,at,windup=.32,recovery=.28){
   const charge=Math.sin(start*Math.PI),contact=start*(1-restore);
   const bounce=Math.sin(restore*Math.PI);
   return {frame:age<=at?.09+(g.strike-.09)*start:g.strike+(1-g.strike)*restore,
-    dx:0,dy:g.lift*charge*.67+g.recoil*bounce*.28,
-    stretch:1-charge*g.crouch-contact*.10+bounce*g.recoil*.28};
+    dx:0,dy:g.lift*charge*.62+g.recoil*bounce*.24,
+    tilt:(g.tilt??0)*(contact-charge*.55),
+    stretch:1-charge*g.crouch-contact*.09+bounce*g.recoil*.24};
 }
 
 export function finaleGesture(theme,age,s){
@@ -42,8 +43,9 @@ export function finaleGesture(theme,age,s){
   const bow=Math.sin(fade*Math.PI);
   return {frame:age<s.resume?.10+.23*launch+.19*display+.03*wave-.13*draw:
     .39+(g.strike-.39)*strike+(1-g.strike)*rest,dx:0,
-    dy:g.lift*(.14*launch+.86*display)*(1-strike)+g.recoil*Math.sin(rest*Math.PI*2)*.24,
-    stretch:1-g.crouch*(Math.sin(launch*Math.PI)+draw*.6)*(1-strike)-(theme==='quake'?.24:.11)*strike*settle-g.crouch*bow*.28};
+    dy:g.lift*(.12*launch+.78*display)*(1-strike)+g.recoil*Math.sin(rest*Math.PI*2)*.22,
+    tilt:(g.tilt??0)*(.45*draw-strike)*settle,
+    stretch:1-g.crouch*(Math.sin(launch*Math.PI)+draw*.55)*(1-strike)-(theme==='quake'?.22:.10)*strike*settle-g.crouch*bow*.24};
 }
 
 export function finaleContact(age,s){

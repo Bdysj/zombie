@@ -120,6 +120,35 @@ const plantKey=(kind,action)=>`completed-${kind}-${action}`;
 const CACTUS_ATTACK=plantKey(CACTUS,'battle-attack');
 const plantScale=kind=>CLASSIC_PLANTS[kind]?1/80:(kind==='nut'?.8:1)/COMPLETED_PLANT_HEIGHTS[kind];
 const stagedHeight=(kind,meta)=>meta.height*plantScale(kind);
+const RESERVE_ATTACK_BOT_PAD={'classic-squash-attack':128,'classic-coffee-bean-attack':46,'particle-classic-grave-buster-attack':36};
+function squashStretch(sprite,sy,pad30=false){
+ const clamped=T.MathUtils.clamp(sy,.62,1.42),sx=1/Math.sqrt(clamped);
+ if(pad30){
+  const h=sprite.userData.spriteFrame?.height||136;
+  sprite.position.y-=sprite.scale.y*(clamped-1)*30/h;
+ }
+ sprite.scale.x*=sx;
+ sprite.scale.y*=clamped;
+}
+function yetiSpriteBeat(cast,age){
+ const s=YETI_STARS[cast.star-1];
+ if(cast.star===2){
+  if(age>=.36&&age<1.44)return {action:'walk',frame:((age-.36)*2.8)%1};
+  if(age>=1.44)return {action:'attack',frame:T.MathUtils.clamp((age-1.44)/.66,.12,.98)};
+  return {action:'idle',frame:T.MathUtils.clamp(age/.36,0,.95)};
+ }
+ const hits=s.hits;
+ const idx=hits.reduce((best,h,i)=>Math.abs(age-h.at)<Math.abs(age-hits[best].at)?i:best,0);
+ const hit=hits[idx];
+ if(hit){
+  const dt=age-hit.at;
+  if(dt>=-.26&&dt<=.28){
+   const f=dt<0?.12+.50*((dt+.26)/.26):.62+.36*(dt/.28);
+   return {action:'attack',frame:T.MathUtils.clamp(f,0,.99)};
+  }
+ }
+ return {action:'walk',frame:(age*1.4)%1};
+}
 const BLOOM_IDLE=plantKey(BLOOM,'idle'),BLOOM_ATTACK=plantKey(BLOOM,'attack');
 const BLOOM_WINDUP=[0,3,4,6,7],BLOOM_RECOVERY=[11,14,17,23];
 function bloomAttackPose(cast,age,reduced){
@@ -433,8 +462,9 @@ export class Actors{
    }
    const yetiCast=entity.type===YETI?entity.yetiCast:null;
    const yetiAge=yetiCast?b.time-yetiCast.start:null;
-   const yetiAction=yetiCast&&this.meta[ALMANAC_ZOMBIES[YETI].clips.attack];
-   if(yetiAction){clip=ALMANAC_ZOMBIES[YETI].clips.attack;oneShotFrame=T.MathUtils.clamp((yetiAge??0)/YETI_STARS[yetiCast.star-1].duration,0,1);}
+   const yetiBeat=yetiCast?yetiSpriteBeat(yetiCast,yetiAge??0):null;
+   const yetiClip=yetiBeat&&ALMANAC_ZOMBIES[YETI].clips[yetiBeat.action];
+   if(yetiClip&&this.meta[yetiClip]){clip=yetiClip;oneShotFrame=yetiBeat.frame;}
    const excavating=entity.type===DIGGER?diggerPose(entity,b.time):null;
    const digClip=excavating&&diggerClip(excavating.clip);
    if(this.meta[digClip]){
@@ -656,6 +686,10 @@ export class Actors{
     const depth=excavating?.depth??0;
     e.sprite.position.y=-30*almanacScale(h)-depth;
    }
+   else if(RESERVE_ATTACK_BOT_PAD[clip]){
+    const pad=clip==='particle-classic-grave-buster-attack'?RESERVE_ATTACK_BOT_PAD[clip]*(1-T.MathUtils.clamp(oneShotFrame??0,0,1)):RESERVE_ATTACK_BOT_PAD[clip];
+    e.sprite.position.y=-pad*spriteHeight/info.height;
+   }
    else if(reserveZombie&&entity.reserveSubmerged&&movable){e.sprite.position.y=-.15;e.sprite.scale.y*=.82;}
    else if(!reduced&&!plant&&entity.type!==ZOMBONI_ZOMBIE&&entity.mode==='walk'&&movable&&!pole)e.sprite.position.y=Math.sin(e.phase*.015)*.035;else e.sprite.position.y=0;
    e.sprite.scale.x*=plant?(attackingWithAtlas?atlasSkill.direction:entity.direction??1):-(entity.direction??-1);
@@ -684,7 +718,7 @@ export class Actors{
     const strength=reduced?.65:1,dir=(this.world.mirrored?-1:1)*(entity.direction??-1);
     e.sprite.position.x+=rosterPose.x*strength;
     e.sprite.position.y+=rosterPose.lift*strength;
-    e.sprite.scale.y*=1+(rosterPose.stretch-1)*strength;
+    squashStretch(e.sprite,1+(rosterPose.stretch-1)*strength,Boolean(almanac));
     e.sprite.rotateZ(-dir*rosterPose.tilt*strength);
    }
    const contact=e.meleeContact;
@@ -1038,8 +1072,7 @@ export class Actors{
     actionPose.position.x+=(offenseMotion.push??0)*entity.direction*(reduced?.42:1);
     actionPose.position.y+=(offenseMotion.stretch??0)*(reduced?.42:1);
     if(offenseMotion.snap){
-     actionPose.scale.y*=1-offenseMotion.snap*.15;
-     actionPose.scale.x*=1+offenseMotion.snap*.08;
+     squashStretch(actionPose,1-offenseMotion.snap*.15,actionPose.userData.staged||Boolean(almanac));
     }
    }
    if(specialMotion&&actionPose){
@@ -1047,11 +1080,13 @@ export class Actors{
     actionPose.position.x+=specialMotion.dx;
     actionPose.position.y+=specialMotion.dy*(reduced?.72:1);
     actionPose.position.z+=specialMotion.dz??0;
-    actionPose.scale.y*=specialMotion.stretch;
+    if(specialMotion.scale){actionPose.scale.x*=specialMotion.scale;actionPose.scale.y*=specialMotion.scale;}
+    squashStretch(actionPose,specialMotion.stretch,actionPose.userData.staged||Boolean(almanac));
+    if(specialMotion.tilt)actionPose.rotateZ(-specialMotion.tilt*(this.world.mirrored?-1:1)*entity.direction*(reduced?.55:1));
    }
    if(economyMotion&&actionPose){
     if(actionPose===e.ghost&&this.meta[economyClip])this.frame(actionPose,economyClip,economyMotion.frame*this.meta[economyClip].totalMs,true);
-    actionPose.scale.y*=1+economyMotion.spring;
+    squashStretch(actionPose,1+economyMotion.spring,actionPose.userData.staged||Boolean(almanac));
     actionPose.rotateZ(economyMotion.tilt*entity.direction*(reduced?.55:1));
    }
    if(plantFrame!==null&&actionPose&&actionPose===e.ghost&&actionAtlas){

@@ -198,7 +198,11 @@ export class StatusVFX {
           [.003,-.04],[-.072,-.10],[-.062,-.004]],i===0?0xffbb6d:0xaf70ed));
         break;
       case 'yetiLock':
-        for(let i=0;i<5;i++)group.add(shapeMesh([[-.13,.07],[-.02,.15],[.13,.07],[.08,-.12],[-.08,-.12]],i%2?0x92eaff:0xc1b8ff));
+        group.add(
+          shapeMesh([[0,.14],[.09,0],[0,-.14],[-.09,0]],0xaef6ff),
+          shapeMesh([[-.18,.04],[-.11,.08],[-.08,-.04],[-.16,-.06]],0x78dcff),
+          shapeMesh([[.18,.04],[.16,-.06],[.08,-.04],[.11,.08]],0x78dcff)
+        );
         break;
       case 'balloonLock':
       case 'warMark':
@@ -413,7 +417,15 @@ export class StatusVFX {
         node.position.set(-unit.direction*(.27+flow*.58),.13+(i%3)*.105,Math.sin(angle)*.14);
         node.quaternion.copy(camera.quaternion);node.scale.x=unit.direction;
         node.material.opacity=Math.sin(flow*Math.PI)*.87;
-      } else if (kind === 'warMark'||kind==='balloonLock'||kind==='yetiLock') {
+      } else if (kind === 'yetiLock') {
+        const pulse=.84+.16*Math.sin(time*4.5);
+        node.position.set(0,entry.height+.12+Math.sin(time*3.2)*.03,0);
+        node.quaternion.copy(camera.quaternion);
+        if(i>0)node.rotateZ((i===1?1:-1)*(.12*Math.sin(time*3.8)));
+        node.scale.setScalar((i===0?.78:.72)*pulse);
+        node.material.opacity=(i===0?.72:.52)+.18*Math.sin(time*4.5-i);
+        node.renderOrder=10;
+      } else if (kind === 'warMark'||kind==='balloonLock') {
         node.position.set(0,entry.height+.10+i*.095,0);
         node.quaternion.copy(camera.quaternion);
         node.scale.setScalar(.91);
