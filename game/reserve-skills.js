@@ -124,7 +124,7 @@ export function tickReserveZombie(b,u){
  const melee=b.attackContext(u,true);
  const enemies=b.targets(melee).filter(z=>laneGap(u,z)===0&&!z.grabbedBy);
  const target=nearest(u,enemies.filter(z=>close(u,z,u.range)));
- if(u.cooldown>EPS)return;
+ if(u.cooldown>EPS||u.autoSkillTarget)return;
  if(!target)return;
  b.beginAbility(u);
  animate(b,u,kind);

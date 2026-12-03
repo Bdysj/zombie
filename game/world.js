@@ -74,7 +74,8 @@ import {PixelVFX} from './pixel-vfx.js';
 import * as T from './three.js';
 import {FinalRosterVFX,finalRosterCinematic} from './final-roster-vfx.js';
 import {RULES,PLANTS,cellX,laneZ,seededRandom} from './config.js';
-import {BOARD_MID_X,autoAttackRange,laneToZ,unitBodyRadius} from './autochess.js';
+import {ARENA_FLOOR,BOARD_MID_X,inArena} from './arena-layout.js';
+import {createArenaSurface} from './arena-surface.js';
 import {glowTexture,makeGlow,mesh,ring,labelTexture} from './visuals.js';
 import {Actors} from './actors.js';
 import {Effects} from './effects.js';
@@ -123,18 +124,21 @@ export class GardenRenderer{
   this.economyPlant=new EconomyPlantVFX(this);
   this.supportVfx=new SupportVFX(this);
   this.stageLights=this.scene.children.filter(node=>node.isLight);
-  this.pointer=new T.Vector2();this.ray=new T.Raycaster();this.boardPlane=new T.Plane(new T.Vector3(0,1,0),-.1);this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.resize();
+  this.pointer=new T.Vector2();this.ray=new T.Raycaster();this.boardPlane=new T.Plane(new T.Vector3(0,1,0),-ARENA_FLOOR);this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.resize();
  }
  async load(){await this.actors.load();}
  buildBoard(){
   const rng=seededRandom(91),board=new T.Group();this.scene.add(board);this.board=board;
+  this.arenaSurface=createArenaSurface();
+  this.arenaSurface.root.visible=false;
+  board.add(this.arenaSurface.root);
   this.ground=mesh(new T.PlaneGeometry(200,200),0x102c25,this.scene,[0,-1.1,0]);this.ground.rotation.x=-Math.PI/2;
   this.foundation=new T.Group();board.add(this.foundation);
   mesh(new T.BoxGeometry(14.15,.7,11.25),0x38382b,this.foundation,[0,-.48,0]);mesh(new T.BoxGeometry(14.28,.08,11.33),0xa28d52,this.foundation,[0,-.09,0]);this.fieldSurface=mesh(new T.BoxGeometry(14.1,.1,11.18),0x294b2c,this.foundation,[0,-.01,0]);
-  const tileGeo=new T.BoxGeometry(RULES.cell-.07,.055,RULES.laneGap-.12);this.tiles=[];
+  const tileGeo=new T.BoxGeometry(RULES.cell-.07,.055,RULES.laneGap-.12);
   const turf=new T.Group();board.add(turf);this.turf=turf;
   for(let lane=0;lane<RULES.lanes;lane++)for(let col=0;col<RULES.cols;col++){
-   const color=(lane+col)%2?0x47723c:0x507d40;const tile=mesh(tileGeo,color,turf,[cellX(col),.055,laneZ(lane)]);this.tiles.push(tile);
+   const color=(lane+col)%2?0x47723c:0x507d40;const tile=mesh(tileGeo,color,turf,[cellX(col),.055,laneZ(lane)]);
    const edge=new T.LineSegments(new T.EdgesGeometry(tileGeo),new T.LineBasicMaterial({color:0x97b86a,transparent:true,opacity:.16}));tile.add(edge);
    if(col<6){const dot=new T.Mesh(new T.CircleGeometry(.026,6),new T.MeshBasicMaterial({color:0xb9cd83}));dot.rotation.x=-Math.PI/2;dot.position.set(cellX(col)+RULES.cell/2,.09,laneZ(lane));turf.add(dot);}
   }
@@ -152,32 +156,6 @@ export class GardenRenderer{
   for(const z of [-1.5,1.5].map(v=>v*RULES.laneGap)){const line=mesh(new T.BoxGeometry(13,.025,.045),0xa7db8e,turf,[0,.12,z]);line.material.emissive.setHex(0x345e30);}
   this.hover=mesh(new T.BoxGeometry(RULES.cell-.05,.035,RULES.laneGap-.1),0xd5f784,board,[0,.11,0]);this.hover.material.transparent=true;this.hover.material.opacity=.2;this.hover.material.emissive.set(0xa9e66b);this.hover.visible=false;
   this.selectRing=ring(0xffe7a6,.6,.027);this.selectRing.position.y=.15;board.add(this.selectRing);this.selectRing.visible=false;
-  // Auto-chess Prep Midline barrier (visible ONLY during prep, opens up on combat!)
-  this.prepMidline=new T.Group();
-  const midBar=new T.Mesh(new T.BoxGeometry(.09,.04,10.75),new T.MeshBasicMaterial({color:0xf3dc88,transparent:true,opacity:.72,depthWrite:false,toneMapped:false}));
-  midBar.position.set(BOARD_MID_X,.135,0);
-  this.prepMidline.add(midBar);
-  this.enemyHalfShade=new T.Mesh(new T.PlaneGeometry(5.15,10.7),new T.MeshBasicMaterial({color:0x0b1620,transparent:true,opacity:.26,depthWrite:false}));
-  this.enemyHalfShade.rotation.x=-Math.PI/2;
-  this.enemyHalfShade.position.set(BOARD_MID_X+2.62,.115,0);
-  this.prepMidline.add(this.enemyHalfShade);
-  this.prepMidline.visible=false;
-  board.add(this.prepMidline);
-
-  // Drag-time & selection Footprint + Straight-Line Attack Range preview rings
-  this.rangePreviewGroup=new T.Group();
-  this.footprintFill=new T.Mesh(new T.CircleGeometry(1,36),new T.MeshBasicMaterial({color:0xc8ff75,transparent:true,opacity:.24,depthWrite:false,toneMapped:false}));
-  this.footprintFill.rotation.x=-Math.PI/2;this.footprintFill.position.y=.132;
-  this.footprintRim=new T.Mesh(new T.RingGeometry(.90,1.0,40),new T.MeshBasicMaterial({color:0xd8ff8a,transparent:true,opacity:.88,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
-  this.footprintRim.rotation.x=-Math.PI/2;this.footprintRim.position.y=.136;
-  this.attackRangeFill=new T.Mesh(new T.CircleGeometry(1,56),new T.MeshBasicMaterial({color:0x8ff5d4,transparent:true,opacity:.075,depthWrite:false,toneMapped:false}));
-  this.attackRangeFill.rotation.x=-Math.PI/2;this.attackRangeFill.position.y=.126;
-  this.attackRangeRim=new T.Mesh(new T.RingGeometry(.982,1.0,64),new T.MeshBasicMaterial({color:0x9ff8d6,transparent:true,opacity:.68,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
-  this.attackRangeRim.rotation.x=-Math.PI/2;this.attackRangeRim.position.y=.130;
-  this.rangePreviewGroup.add(this.attackRangeFill,this.attackRangeRim,this.footprintFill,this.footprintRim);
-  this.rangePreviewGroup.visible=false;
-  board.add(this.rangePreviewGroup);
-
   // Previous-round Opponent Ghost Silhouettes (shown during Prep so players can counter-position!)
   this.ghostGroup=new T.Group();
   board.add(this.ghostGroup);
@@ -199,6 +177,10 @@ export class GardenRenderer{
  boardPoint(clientX,clientY,clamp=false){
   const point=this.pointerRay(clientX,clientY,clamp)?.ray.intersectPlane(this.boardPlane,new T.Vector3());
   return point?this.scene.worldToLocal(point):null;
+ }
+ arenaPoint(clientX,clientY){
+  const point=this.boardPoint(clientX,clientY);
+  return point&&inArena(point.x,point.z)?point:null;
  }
  pick(clientX,clientY){
   const point=this.boardPoint(clientX,clientY);
@@ -230,21 +212,18 @@ export class GardenRenderer{
  }
  hoverCell(cell,color=0xd5f784){this.hover.visible=!!cell;if(cell){this.hover.position.set(cellX(cell.col),.12,laneZ(cell.lane));this.hover.material.color.setHex(color);this.hover.material.emissive.setHex(color);}}
  setRangePreview(spec){
-  if(!spec){this.rangePreviewGroup.visible=false;this.activeRangePreview=null;return;}
-  this.activeRangePreview=spec;
+  const {guide}=this.arenaSurface;
+  guide.visible=Boolean(spec);
+  if(!spec)return;
   const {x,z,bodyRadius=.52,rangeRadius=5,ok=true,merge=false}=spec;
   const footColor=merge?0xffdf72:ok?0xc8ff75:0xff7b66;
   const rangeColor=merge?0xffe89e:ok?0x8cf4cf:0xff8070;
-  this.rangePreviewGroup.visible=true;
-  this.rangePreviewGroup.position.set(x,0,z);
-  this.footprintFill.scale.setScalar(bodyRadius);
-  this.footprintRim.scale.setScalar(bodyRadius);
-  this.footprintFill.material.color.setHex(footColor);
-  this.footprintRim.material.color.setHex(footColor);
-  this.attackRangeFill.scale.setScalar(Math.max(bodyRadius,rangeRadius));
-  this.attackRangeRim.scale.setScalar(Math.max(bodyRadius,rangeRadius));
-  this.attackRangeFill.material.color.setHex(rangeColor);
-  this.attackRangeRim.material.color.setHex(rangeColor);
+  const uniforms=guide.material.uniforms;
+  uniforms.cursor.value.set(x-BOARD_MID_X,z);
+  uniforms.tint.value.setHex(rangeColor);
+  uniforms.bodyTint.value.setHex(footColor);
+  uniforms.bodyRadius.value=bodyRadius;
+  uniforms.rangeRadius.value=Math.max(bodyRadius,rangeRadius);
  }
  clearGhosts(){
   for(const g of this.ghostEntries.values()){
@@ -254,12 +233,12 @@ export class GardenRenderer{
   this.ghostEntries.clear();
  }
  syncOpponentGhosts(b){
-  const show=Boolean(b.autoChess&&b.phase==='prep'&&b.playerTeam);
+  const show=Boolean(b.autoChess&&!b.training&&b.phase==='prep'&&b.playerTeam);
   const enemyTeam=b.playerTeam==='plants'?'zombies':'plants';
   const ghosts=show?(b.opponentGhosts?.length?b.opponentGhosts:(b.lastRoundFormation?.[enemyTeam]??[])):[];
-  this.prepMidline.visible=show;
+  this.arenaSurface.divide.visible=show;
   if(show){
-   this.enemyHalfShade.position.x=b.playerTeam==='plants'?BOARD_MID_X+2.62:BOARD_MID_X-2.62;
+   this.arenaSurface.divide.material.uniforms.enemySide.value=b.playerTeam==='plants'?1:-1;
   }
   if(!ghosts.length){
    if(this.ghostEntries.size)this.clearGhosts();
@@ -307,7 +286,7 @@ export class GardenRenderer{
   this.reduceFlashes=reduceFlashes;this.reduceShake=reduceShake;
   this.bloom.setReducedFlashes(reduceFlashes);
  }
- clear(keepAtlases){this.resultBoard=null;this.effects.quiet(false);this.merges.clear();this.unitDrag.clear();this.hoverCell(null);this.setRangePreview(null);this.clearGhosts();this.prepMidline.visible=false;this.fortress.clear();this.spikes.clear();this.pumpkins.clear();this.kernel.clear();this.cabbage.clear();this.plantOffense.clear();this.specialPlant.clear();this.economyPlant.clear();this.supportVfx.clear();this.melons.clear();this.garlic.clear();this.cob.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.bobsled.clear();this.digger.clear();this.yeti.clear();this.finalRoster.clear();this.balloon.clear();this.pogo.clear();this.bungee.clear();this.statusTerrain.clear();this.pixel.clear();this.actors.trimCatalog(keepAtlases,true);this.selectRing.visible=false;}
+ clear(keepAtlases){this.resultBoard=null;this.effects.quiet(false);this.merges.clear();this.unitDrag.clear();this.hoverCell(null);this.setRangePreview(null);this.clearGhosts();this.arenaSurface.divide.visible=false;this.fortress.clear();this.spikes.clear();this.pumpkins.clear();this.kernel.clear();this.cabbage.clear();this.plantOffense.clear();this.specialPlant.clear();this.economyPlant.clear();this.supportVfx.clear();this.melons.clear();this.garlic.clear();this.cob.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.bobsled.clear();this.digger.clear();this.yeti.clear();this.finalRoster.clear();this.balloon.clear();this.pogo.clear();this.bungee.clear();this.statusTerrain.clear();this.pixel.clear();this.actors.trimCatalog(keepAtlases,true);this.selectRing.visible=false;}
  renderFinished(b){
   if(!this.resultBoard){
    const units=b.units.filter(u=>u.hp>0).map(({id,team,kind,type,nativeAbility,star,lane,col,x,hp,maxHp,shield,direction,interval,range})=>
@@ -324,6 +303,10 @@ export class GardenRenderer{
   this.renderer.render(this.scene,this.camera);
  }
  update(b,events,dt,selected,interactionDt=dt){this.setPerspective(b.playerTeam);this.factionMarkers.visible=!b.fullBoard;
+  const autoArena=Boolean(b.autoChess&&!b.training);
+  this.arenaSurface.root.visible=autoArena;
+  this.foundation.visible=this.turf.visible=!autoArena;
+  if(b.phase!=='prep')this.setRangePreview(null);
   if(b.phase==='finished'){this.renderFinished(b);return;}
   if(this.resultBoard)this.clear();
   if(events.some(e=>e.type==='roundPrepStart'))this.clear(new Set((b.units??[]).map(u=>u.kind??u.type)));
@@ -437,7 +420,12 @@ export class GardenRenderer{
   if(this.effects.sound)this.effects.rosterAudio?.update(b,events,this.mirrored,this.reduced?'still':this.quality,dt===0);
   this.cob.update(b,events);
   this.syncOpponentGhosts(b);
-  const chosen=(b.units||b.plants).find(p=>p.id===selected&&!p.jackRetreat&&!p.mireCast&&!p.mireSink&&!p.redAscend&&!p.impAction?.ground&&(!b.autoChess||b.phase!=='prep'||p.team===b.playerTeam));this.selectRing.visible=!!chosen;if(chosen){this.selectRing.position.set(chosen.x,.14,laneZ(chosen.lane));this.selectRing.rotation.z=this.visualTime;if(b.autoChess&&!this.activeRangePreview){this.rangePreviewGroup.visible=true;this.rangePreviewGroup.position.set(chosen.x,0,laneZ(chosen.lane));const r=unitBodyRadius(chosen),rng=autoAttackRange(chosen);this.footprintFill.scale.setScalar(r);this.footprintRim.scale.setScalar(r);this.footprintFill.material.color.setHex(0xffe79a);this.footprintRim.material.color.setHex(0xffe79a);this.attackRangeFill.scale.setScalar(Math.max(r,rng));this.attackRangeRim.scale.setScalar(Math.max(r,rng));this.attackRangeFill.material.color.setHex(0x9ff5d4);this.attackRangeRim.material.color.setHex(0x9ff5d4);}}else if(!this.activeRangePreview){this.rangePreviewGroup.visible=false;}
+  const chosen=(b.units||b.plants).find(p=>p.id===selected&&!p.jackRetreat&&!p.mireCast&&!p.mireSink&&!p.redAscend&&!p.impAction?.ground&&(!b.autoChess||b.phase!=='prep'||p.team===b.playerTeam));
+  this.selectRing.visible=Boolean(chosen);
+  if(chosen){
+   this.selectRing.position.set(chosen.x,.14,laneZ(chosen.lane));
+   this.selectRing.rotation.z=this.visualTime;
+  }
   this.camera.position.copy(this.baseCamera);
   const jackScreen=this.jack.screen??this.flag.screen??this.cone.screen??this.bucket.screen??this.ducky.screen??this.armoredDucky.screen;
   const orbitAge=this.cob.cinematic?.age??0;

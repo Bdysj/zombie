@@ -175,10 +175,13 @@ export function tickPixelZombie(b,u){
     }
     if(u.star!==5&&beginApproach(b,u,ranged,targets))return;
   }
-  if(u.cooldown>EPS)return;
-  const target=b.targets(melee).find(unit=>eligible(unit,b.time)&&laneGap(u,unit)===0&&xGap(u,unit)<=u.range);
+  if(u.cooldown>EPS||u.autoSkillTarget&&u.star>2)return;
+  const targets=b.targets(melee).filter(unit=>eligible(unit,b.time));
+  const target=targets.includes(u.autoSkillTarget)?u.autoSkillTarget:
+    targets.find(unit=>laneGap(u,unit)===0&&xGap(u,unit)<=u.range);
   if(target){
     b.beginAbility(u);
+    if(u.autoSkillTarget)event(b,'skillStart',u);
     punch(b,u,target,u.star===2?1:2);
   }
 }

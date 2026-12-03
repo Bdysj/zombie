@@ -1,5 +1,6 @@
 import {laneZ} from './config.js';
 import {clampBoardX,clampBoardZ,footprintRadius} from './board-occupancy.js';
+import {clampArenaPoint} from './arena-layout.js';
 
 const LIFT_TIME=.13;
 const LAND_TIME=.28;
@@ -7,22 +8,27 @@ const easeOut=t=>1-(1-t)**3;
 const mix=(from,to,t)=>from+(to-from)*t;
 
 export class UnitDrag {
-  begin(unit, point) {
+  begin(unit, point, free=false) {
     const x=unit.x,z=laneZ(unit.lane);
     const radius=footprintRadius(unit);
-    return this.active={id:unit.id,x,z,toX:x,toZ:z,lift:0,age:0,phase:'carry',radius,
-      offsetX:x-point.x,offsetZ:z-point.z,height:.68+radius*.24};
+    return this.active={id:unit.id,x,z,toX:x,toZ:z,lift:0,age:0,phase:'carry',radius,free,
+      offsetX:free?0:x-point.x,offsetZ:free?0:z-point.z,height:.68+radius*.24};
   }
 
   follow(state, point) {
     if(this.active!==state||state.phase!=='carry'||!point)return;
+    if(state.free){
+      const {x,z}=clampArenaPoint(point.x,point.z);
+      state.toX=x;state.toZ=z;return;
+    }
     state.toX=clampBoardX(point.x+state.offsetX,state.radius);
     state.toZ=clampBoardZ(point.z+state.offsetZ,state.radius);
   }
 
-  deploy(unit,point) {
-    const state=this.begin(unit,point);
-    this.land(state,{x:clampBoardX(point.x,state.radius),z:clampBoardZ(point.z,state.radius),lift:state.height*.8});
+  deploy(unit,point,free=false) {
+    const state=this.begin(unit,point,free);
+    const start=free?point:{x:clampBoardX(point.x,state.radius),z:clampBoardZ(point.z,state.radius)};
+    this.land(state,{x:start.x,z:start.z,lift:state.height*.8});
   }
 
   land(state,start) {

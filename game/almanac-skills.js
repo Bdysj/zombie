@@ -167,7 +167,7 @@ export function impactAlmanacShot(b,shot,u,target,canHit=()=>true){
  for(const z of hit){
   const damage=shot.damage*(z===target?1:ratio);
   const status=shot.butter?EFFECTS.stun(1.4):shot.kind===BOSS?EFFECTS.burn(2,{damagePerSecond:damage*.14}):undefined;
-  b.strike(u,z,damage,{regularCritical:shot.normalAttack,shieldFace:'top',projectile:true,status,slow:shot.kind===WINTER?2.5:0,sourceTeam:shot.team});
+  b.strike(u,z,damage,{regularCritical:shot.normalAttack,volley:shot.volley,shieldFace:'top',projectile:true,status,slow:shot.kind===WINTER?2.5:0,sourceTeam:shot.team});
  }
  if(ratio)b.emit('reserveImpact',{id:shot.source,kind:shot.kind,...center});
  if(shot.kind===CABBAGE&&target)b.emit('cabbageImpact',{id:shot.source,castId:shot.id,kind:CABBAGE,...center,

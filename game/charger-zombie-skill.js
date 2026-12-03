@@ -200,7 +200,7 @@ export function tickChargerZombie(battle, unit, dt) {
   const nearby = enemies.filter(target => laneGap(unit, target) === 0)
     .sort((a, b) => xGap(unit, a) - xGap(unit, b) || a.id - b.id);
   const contact = nearby.find(target => attack.blindOrigin || xGap(unit, target) <= unit.range + EPSILON);
-  if (contact) {
+  if (contact && !unit.autoSkillTarget) {
     unit.direction = Math.sign(contact.x - unit.x) || unit.direction;
     unit.mode = 'bite';
     if (unit.cooldown <= EPSILON) {

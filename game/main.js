@@ -8,7 +8,8 @@ let cardView;
 import {Remote} from './remote.js';
 import {PLANTS,RULES,cellX,laneZ} from './config.js';
 import {nextLevelCost,shopOdds,autochessNextLevelCost,autochessPopCap,autochessShopOdds} from './shop-rules.js';
-import {AUTOCHESS,autoAttackRange,laneToZ,roundPoints,sellPriceFor,teamPopCap,teamPopCount,unitBodyRadius} from './autochess.js';
+import {AUTOCHESS,autoAttackRange,autoUnitAt,laneToZ,roundPoints,sellPriceFor,teamPopCap,teamPopCount,unitBodyRadius} from './autochess.js';
+import {ARENA_FLOOR} from './arena-layout.js';
 import {columnAt,coversCell,footprintRadius} from './board-occupancy.js';
 import {Vector3} from './three.js';
 import {newspaperDarkness} from './newspaper-zombie-skill.js';
@@ -242,16 +243,12 @@ function showAutoPlacement(point,{cardIndex=-1,benchIndex=-1,unitId=null}={}){
   const item=battle.bench?.[team]?.[benchIndex];
   if(!item){hint.hidden=true;world.setRangePreview(null);return;}
   const name=(team==='plants'?PLANTS:ZOMBIES)[item.unit].name;
-  const r=unitBodyRadius(item.unit),rng=autoAttackRange(item.unit);
-  const res=battle.placementPreviewAt?(() => {
-   // Reuse half-board & spacing checks cleanly
-   const incoming={team,...(team==='plants'?{kind:item.unit}:{type:item.unit}),star:item.star};
-   const halfOk=team==='plants'?point.x<=-.11-r+.02:point.x>=-.11+r-.02;
-   return {ok:halfOk,radius:r,range:rng};
-  })():{ok:true,radius:r,range:rng};
-  world.setRangePreview({x:point.x,z:point.z,bodyRadius:r,rangeRadius:rng,ok:res.ok});
+  const res=battle.benchPreviewAt(team,benchIndex,point.x,point.z);
+  const r=res.radius??unitBodyRadius(item),rng=res.range??autoAttackRange(item);
+  world.setRangePreview({x:res.x??point.x,z:res.z??point.z,bodyRadius:r,rangeRadius:rng,ok:res.ok,merge:Boolean(res.q)});
   hint.hidden=false;
-  hint.textContent=res.ok?`备战席 ${item.star}★ ${name} · 射程 ${rng.toFixed(1)} · 点击或松手上阵`:'备战期只能在己方半场布阵';
+  hint.textContent=res.ok?`备战席 ${item.star}★ ${name} · 射程 ${rng.toFixed(1)} · ${res.q?'可合并':'可部署'}`:res.message;
+  cardGhost?.toggleAttribute('data-blocked',!res.ok);
   return;
  }
  if(unitId!=null){
@@ -323,8 +320,8 @@ async function boardClick(point,cell,event){
    ui();return;
   }
   const visible=battle.units.filter(u=>u.hp>0&&(!battle.autoChess||battle.phase!=='prep'||u.team===battle.playerTeam));
-  const picked=world.pickUnit(visible,event.clientX,event.clientY)??
-   visible.find(u=>Math.hypot(u.x-point.x,laneToZ(u.lane)-point.z)<=unitBodyRadius(u)+.15);
+  const picked=autoUnitAt(visible,point,{preferArmor:event.shiftKey})??
+   (battle.phase!=='prep'?world.pickUnit(visible,event.clientX,event.clientY):null);
   if(picked){selectedUnit=picked.id;selectedCard=-1;selectedBench=-1;}
   else if(selectedUnit&&battle.canArrange()){
    const r=await act({type:'moveAt',id:selectedUnit,x:point.x,z:point.z});
@@ -388,16 +385,18 @@ function followCard(current,x,y){
 }
 function beginArenaGesture(event){
  if(event.button!==0||!event.isPrimary||drag||busy)return;
- const point=world.boardPoint(event.clientX,event.clientY);
- const cell=world.pick(event.clientX,event.clientY);
+ const free=battle.autoChess&&!battle.training;
+ const point=free?world.arenaPoint(event.clientX,event.clientY):world.boardPoint(event.clientX,event.clientY);
+ const cell=free&&cobAim===null?null:world.pick(event.clientX,event.clientY);
  const owned=battle.units.filter(u=>u.hp>0&&u.team===battle.playerTeam&&!u.knockFlight&&!u.chargeHeldBy);
  const cannons=battle.phase==='combat'?owned.filter(u=>u.abilityId===COB):[];
  const cannon=world.pickCobUnit(cannons,event.clientX,event.clientY)??(cell&&cannons.find(u=>coversCell(u,cell)));
- const nearestOwned=battle.autoChess&&point?owned.find(u=>Math.hypot(u.x-point.x,laneToZ(u.lane)-point.z)<=unitBodyRadius(u)+.14):null;
+ const selectable=free&&battle.phase==='prep'?autoUnitAt(owned,point,{preferArmor:event.shiftKey}):
+  (world.pickUnit(owned,event.clientX,event.clientY)??(cell&&unitInCell(owned,cell,event)));
  const unit=cobAim!==null?cannon:(selectedCard>=0||selectedBench>=0)?null:
-  (world.pickUnit(owned,event.clientX,event.clientY)??nearestOwned??(cell&&unitInCell(owned,cell,event))??cannon);
+  (selectable??cannon);
  const grip=unit&&cell&&footprintRadius(unit)&&coversCell(unit,cell);
- drag={unit:unit?.id,aim:cobAim,board:!unit,startCell:cell,startPoint:point,
+ drag={unit:unit?.id,aim:cobAim,board:!unit,free,startCell:cell,startPoint:point,
   laneOffset:grip?Math.round(unit.lane)-cell.lane:0,colOffset:grip?columnAt(unit.x)-cell.col:0,
   x:event.clientX,y:event.clientY,id:event.pointerId,button:$('arena'),moved:false,context:dragContext};
  drag.button.setPointerCapture(drag.id);
@@ -420,7 +419,7 @@ function trackDrag(event){
   if(unit&&battle.canArrange()&&!battle.arrangeLocked(unit)&&battle.canMove(unit)){
    const point=world.boardPoint(current.x,current.y,true);
    if(point){
-    current.pose=world.unitDrag.begin(unit,point);
+    current.pose=world.unitDrag.begin(unit,point,current.free);
     current.button.classList.add('carrying-unit');
    }
   }
@@ -430,7 +429,7 @@ function trackDrag(event){
  if(current.pose)world.unitDrag.follow(current.pose,pt);
  if(current.card!==undefined)followCard(current,clientX,clientY);
  if(battle.autoChess&&!battle.training){
-  const livePt=world.boardPoint(clientX,clientY);
+  const livePt=world.arenaPoint(clientX,clientY);
   if(livePt){
    if(current.card!==undefined)showAutoPlacement(livePt,{cardIndex:current.card});
    else if(current.bench!==undefined)showAutoPlacement(livePt,{benchIndex:current.bench});
@@ -458,7 +457,7 @@ async function endDrag(event,cancel=false){
   if(current.pose)world.unitDrag.land(current.pose);
  }else if(current.moved&&(current.pose||current.card!==undefined||current.bench!==undefined)){
   if(battle.autoChess&&!battle.training){
-   const dropPoint=world.boardPoint(event.clientX,event.clientY);
+   const dropPoint=world.arenaPoint(event.clientX,event.clientY);
    let result=null;
    if(dropPoint){
     if(current.unit)result=await act({type:'moveAt',id:current.unit,x:dropPoint.x,z:dropPoint.z});
@@ -470,7 +469,7 @@ async function endDrag(event,cancel=false){
    if(result?.ok){selectedUnit=result.id;selectedCard=-1;selectedBench=-1;}
    if(dropPoint&&result?.ok&&(current.card!==undefined||current.bench!==undefined)){
     const u=battle.units.find(x=>x.id===result.id);
-    if(u&&!u.rebirthLeft)world.unitDrag.deploy(u,dropPoint);
+    if(u&&!u.rebirthLeft)world.unitDrag.deploy(u,dropPoint,true);
    }
    if(current.pose&&world.unitDrag.active===current.pose){
     if(result?.ok&&result.id!==current.unit)world.unitDrag.clear();
@@ -498,8 +497,8 @@ async function endDrag(event,cancel=false){
    const unit=battle.units.find(u=>u.id===current.unit);
    if(unit&&!clickCob(unit)){selectedUnit=unit.id;selectedCard=-1;selectedBench=-1;}
   }else if(current.board){
-   const pt=world.boardPoint(event.clientX,event.clientY);
-   const cell=world.pick(event.clientX,event.clientY);
+   const pt=current.free?world.arenaPoint(event.clientX,event.clientY):world.boardPoint(event.clientX,event.clientY);
+   const cell=current.free?null:world.pick(event.clientX,event.clientY);
    await boardClick(pt,cell,event);
   }else if(current.bench!==undefined)chooseBench(current.bench);
   else choose(current.card);
@@ -594,6 +593,7 @@ function ui(){
  if(!world)return;
  const t=battle.playerTeam,training=battle.training,room=battle.room;
  const waiting=battle.phase==='waiting',finished=battle.phase==='finished',auto=Boolean(battle.autoChess&&!training);
+ document.querySelector('.lane-legend').hidden=auto;
  if(cobAim!==null&&(finished||battle.newsBlackout?.landed||cobReadiness(battle,battle.units.find(u=>u.id===cobAim&&u.team===t))))setCobAim(null);
  world.setPerspective(t);
 
@@ -690,8 +690,8 @@ async function init(){
   arena.onpointermove=e=>{
    if(cobAim!==null)aimPoint(e.clientX,e.clientY);
    else if(!drag){
-    const pt=world.boardPoint(e.clientX,e.clientY);
-    showPlacement(world.pick(e.clientX,e.clientY),selectedCard,pt);
+    const free=battle.autoChess&&!battle.training;
+    showPlacement(free?null:world.pick(e.clientX,e.clientY),selectedCard,free?world.arenaPoint(e.clientX,e.clientY):null);
    }
   };
   arena.onpointerleave=()=>{if(cobAim!==null)world.cob.preview(null,0);else if(!drag){showPlacement(null);world.setRangePreview(null);}};
@@ -758,7 +758,7 @@ async function init(){
   if(new URLSearchParams(location.search).has('qa'))window.__garden={
    get battle(){return battle;},world,get library(){return library;},get remote(){return remote;},pause:setPause,
    cellScreen(lane,col){const v=new Vector3(cellX(col),.12,laneZ(lane)).applyMatrix4(world.scene.matrixWorld).project(world.camera),r=world.renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2};},
-   worldScreen(x,z){const v=new Vector3(x,.12,z).applyMatrix4(world.scene.matrixWorld).project(world.camera),r=world.renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2};},
+   worldScreen(x,z){const v=new Vector3(x,ARENA_FLOOR,z).applyMatrix4(world.scene.matrixWorld).project(world.camera),r=world.renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2};},
    advance(seconds){for(let t=0;t<seconds;t+=1/60)battle.step(1/60);frameSoon();}
   };
   remote=roomClient();

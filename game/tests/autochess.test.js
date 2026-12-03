@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
-import {AUTOCHESS,BOARD_MID_X,autoAttackRange,laneToZ,setUnitWorldPos,unitBodyRadius} from '../autochess.js';
+import {AUTOCHESS,BOARD_MID_X,autoAttackRange,autoUnitAt,isInPrepHalf,laneToZ,performAutoBasicAttack,setUnitWorldPos,unitBodyRadius} from '../autochess.js';
+import {ARENA_HALF_DEPTH,ARENA_HALF_WIDTH,BOARD_MIN_X,clampArenaPoint,inArena} from '../arena-layout.js';
 import {autochessNextLevelCost,autochessPopCap,autochessShopOdds,rollAutochessStar} from '../shop-rules.js';
 import {EFFECTS} from '../statuses.js';
 import {Rooms} from '../rooms.js';
@@ -56,6 +57,72 @@ test('prep midline blocks crossing into enemy half, enforces same-layer physical
   assert.equal(merged.ok,true);
   assert.equal(b.units.find(u=>u.id===p1.id).star,2);
   assert.equal(b.units.length,4);
+});
+
+test('the rounded arena accepts wider flank positions, clips corners, and picks units by the nearest footprint',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  b.shops.plants=[{unit:'pea',star:1},{unit:'nut',star:1}];
+  const x=BOARD_MIN_X+.65,z=2.7;
+  assert.ok(x<-5.2,'The extended flank reaches past the old deployment boundary');
+  const drop=b.placeAt('plants',0,x,z);
+  assert.ok(drop.ok);
+  const pea=b.units.find(u=>u.id===drop.id);
+  assert.equal(pea.x,x);
+  assert.ok(Math.abs(laneToZ(pea.lane)-z)<1e-8);
+  const offBoard={x:BOARD_MID_X-ARENA_HALF_WIDTH+.03,z:ARENA_HALF_DEPTH-.03};
+  assert.equal(inArena(offBoard.x,offBoard.z),false);
+  assert.equal(b.placeAt('plants',1,offBoard.x,offBoard.z).ok,false);
+  const edge=clampArenaPoint(offBoard.x,offBoard.z,unitBodyRadius('nut'));
+  assert.ok(isInPrepHalf('plants',edge.x,edge.z,unitBodyRadius('nut')));
+  assert.equal(isInPrepHalf('zombies',edge.x,edge.z,unitBodyRadius('nut')),false);
+  const front=b.addUnit('plants','classic-tallnut',1,2,2);
+  setUnitWorldPos(front,x,z+1.3);
+  assert.equal(autoUnitAt([front,pea],{x,z}),pea);
+  assert.equal(autoUnitAt([front,pea],{x:x+.92,z}),null);
+  b.bench.plants=[{unit:'classic-pumpkin',star:1}];
+  assert.equal(b.benchPreviewAt('plants',0,offBoard.x,offBoard.z).ok,false);
+  assert.equal(b.deployFromBench('plants',0,offBoard.x,offBoard.z).ok,false);
+});
+
+test('same-star basic attacks share a narrow DPS budget and one critical per volley',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const pea=b.addUnit('plants','pea',2,4,2);
+  const gatling=b.addUnit('plants','classic-gatling-pea',2,4,2);
+  const jack=b.addUnit('zombies','classic-jack-in-the-box',2,4,3);
+  const weak=b.addUnit('zombies','chibi-zombie',2,4,3);
+  b.start();
+  for(const actor of b.units){actor.hp=actor.maxHp=10000;actor.speed=0;}
+  let rolls=0;b.regularCriticalRandom=()=>{rolls++;return 0;};
+  const hitsFor=unit=>b.events.filter(e=>e.type==='hit'&&e.source===unit.id&&e.basicAttackId!==undefined);
+  performAutoBasicAttack(b,jack,pea);
+  performAutoBasicAttack(b,weak,pea);
+  performAutoBasicAttack(b,gatling,jack);
+  for(let frame=0;frame<55;frame++){b.time+=1/60;b.stepShots(1/60);}
+  const hits=hitsFor(gatling);
+  const dose=unit=>hitsFor(unit).reduce((sum,e)=>sum+e.damageAmount,0);
+  assert.equal(rolls,3,'Roll once for an attack action, regardless of projectile count');
+  assert.equal(hits.length,4);
+  assert.equal(new Set(hits.map(e=>e.basicAttackId)).size,1);
+  assert.ok(hits.every(e=>e.critical));
+  for(const unit of [weak,jack,gatling])assert.ok(dose(unit)>=27&&dose(unit)<=72,`${unit.type??unit.kind}: ${dose(unit)}`);
+  assert.ok(dose(jack)/dose(weak)<1.6);
+});
+
+test('an unsuccessful native skill attempt cannot bypass the basic attack cadence',()=>{
+  const b=new Duel({team:'zombies',ai:false,starter:false,autoChess:true});
+  const paper=b.addUnit('zombies','classic-newspaper',1,4,3);
+  const pea=b.addUnit('plants','pea',2,4,2);
+  setUnitWorldPos(paper,.42,0);setUnitWorldPos(pea,-.35,0);
+  b.start();paper.mp=paper.maxMp;paper.speed=0;
+  paper.basicCooldown=pea.basicCooldown=10;
+  step(b,1.4);
+  assert.ok(b.events.some(e=>e.type==='skillWindup'&&e.id===paper.id));
+  assert.ok(!b.events.some(e=>e.type==='hit'&&e.source===paper.id));
+  assert.equal(paper.mp,paper.maxMp);
+  paper.star=2;
+  step(b,.8);
+  assert.ok(b.events.some(e=>e.type==='skillRelease'&&e.id===paper.id));
+  assert.ok(b.events.some(e=>e.type==='statusStart'&&e.id===pea.id&&e.status==='stun'));
 });
 
 test('basic-attack mana gain replaces timers: 0/30 standard, 0/20 fast, +10 once for Repeater volley, 0 on wait/miss/phantom',()=>{

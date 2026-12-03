@@ -151,7 +151,8 @@ export function tickNewspaperZombie(b,u){
       return;
     }
   }
-  const contact=b.targets(attack).filter(target=>laneGap(u,target)===0&&
+  const enemies=b.targets(attack);
+  const contact=enemies.includes(u.autoSkillTarget)?u.autoSkillTarget:enemies.filter(target=>laneGap(u,target)===0&&
     (attack.blindOrigin||(target.x-u.x)*u.direction>=-.25&&xGap(u,target)<=u.range))
     .sort((a,c)=>xGap(u,a)-xGap(u,c))[0];
   if(!contact)return;
@@ -161,8 +162,9 @@ export function tickNewspaperZombie(b,u){
     event(b,'newsTear',u);
     return;
   }
-  if(u.cooldown>EPSILON)return;
+  if(u.cooldown>EPSILON||u.autoSkillTarget&&u.star!==2)return;
   b.beginAbility(u);
+  if(u.autoSkillTarget)event(b,'skillStart',u);
   const damage=b.damage(u);
   b.strike(u,contact,damage);
   if(u.star>=2&&!contact.invulnerable)b.applyStatus(contact,EFFECTS.stun(STUN,{source:u.id}));

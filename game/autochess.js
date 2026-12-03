@@ -1,5 +1,5 @@
 import {RULES,PLANTS,DOOM_SHROOM,POTATO_MINE,WOODLAND_MUSHROOM,UMBER_MUSHROOM,SNAPPING_VINE,
-  IMP_ZOMBIE,ZOMBONI_ZOMBIE,POLE_ZOMBIE,PIXEL_ZOMBIE,cellX,laneZ,priceFor} from './config.js';
+  IMP_ZOMBIE,ZOMBONI_ZOMBIE,POLE_ZOMBIE,PIXEL_ZOMBIE,laneZ,priceFor} from './config.js';
 import {columnAt,footprintRadius} from './board-occupancy.js';
 import {autochessNextLevelCost,autochessPopCap,autochessShopOdds,rollAutochessStar} from './shop-rules.js';
 import {plantSlot} from './plant-layers.js';
@@ -17,6 +17,9 @@ import {CACTUS} from './cactus-skill.js';
 import {NORMAL_STARS} from './normal-zombie-skill.js';
 import {SHIELD_STARS} from './shield-zombie-skill.js';
 import {SHELL_STARS} from './shell-zombie-skill.js';
+import {BOARD_MIN_X,BOARD_MAX_X,BOARD_MID_X,BOARD_MIN_Z,BOARD_MAX_Z,clampArenaPoint,inArena} from './arena-layout.js';
+import {AUTO_BASIC_BALANCE,autoBasicInterval,autoBasicPower} from './balance.js';
+export {BOARD_MIN_X,BOARD_MAX_X,BOARD_MID_X,BOARD_MIN_Z,BOARD_MAX_Z} from './arena-layout.js';
 
 export const AUTOCHESS=Object.freeze({
   rounds:6,
@@ -34,12 +37,6 @@ export const AUTOCHESS=Object.freeze({
   mpPerBasicAttack:10,
   skillWindup:.22,
 });
-
-export const BOARD_MIN_X=cellX(0)-RULES.cell*.36;
-export const BOARD_MAX_X=cellX(RULES.cols-1)+RULES.cell*.36;
-export const BOARD_MID_X=(cellX(0)+cellX(RULES.cols-1))/2;
-export const BOARD_MIN_Z=laneZ(0)-RULES.laneGap*.34;
-export const BOARD_MAX_Z=laneZ(RULES.lanes-1)+RULES.laneGap*.34;
 
 export const zToLane=z=>z/RULES.laneGap+(RULES.lanes-1)/2;
 export const laneToZ=lane=>laneZ(lane);
@@ -144,20 +141,28 @@ export function autoAttackRange(unit){
 }
 
 export function clampHalfPoint(team,x,z,radius=.52){
-  const minX=team==='plants'?BOARD_MIN_X+radius:BOARD_MID_X+radius+.06;
-  const maxX=team==='plants'?BOARD_MID_X-radius-.06:BOARD_MAX_X-radius;
-  const minZ=BOARD_MIN_Z+radius*.75,maxZ=BOARD_MAX_Z-radius*.75;
-  return {
-    x:Math.max(minX,Math.min(maxX,x)),
-    z:Math.max(minZ,Math.min(maxZ,z)),
-  };
+  const gap=radius+.06;
+  return clampArenaPoint(team==='plants'?Math.min(x,BOARD_MID_X-gap):Math.max(x,BOARD_MID_X+gap),z,radius);
 }
 
 export function isInPrepHalf(team,x,z,radius=.52){
-  const eps=.02;
-  if(z<BOARD_MIN_Z+radius*.65-eps||z>BOARD_MAX_Z-radius*.65+eps)return false;
-  if(team==='plants')return x>=BOARD_MIN_X+radius-eps&&x<=BOARD_MID_X-radius+.02;
-  return x>=BOARD_MID_X+radius-.02&&x<=BOARD_MAX_X-radius+eps;
+  if(!inArena(x,z,radius))return false;
+  return (team==='plants'?BOARD_MID_X-x:x-BOARD_MID_X)>=radius-1e-8;
+}
+
+export function autoUnitAt(units,point,{preferArmor=false}={}){
+  if(!point)return null;
+  let best=null,bestDistance=Infinity,bestLayer=Infinity;
+  for(const unit of units){
+    const distance=Math.hypot(unit.x-point.x,laneToZ(unit.lane)-point.z);
+    if(distance>unitBodyRadius(unit)+.12)continue;
+    const layer=unitLayer(unit);
+    const priority=layer==='armor'&&preferArmor?-1:layer==='ground'||layer==='air'?0:1;
+    if(distance<bestDistance-1e-8||Math.abs(distance-bestDistance)<=1e-8&&priority<bestLayer){
+      best=unit;bestDistance=distance;bestLayer=priority;
+    }
+  }
+  return best;
 }
 
 export function euclideanEdgeDistance(a,b){
@@ -166,9 +171,7 @@ export function euclideanEdgeDistance(a,b){
 }
 
 export function setUnitWorldPos(unit,x,z){
-  const r=unitBodyRadius(unit);
-  const cx=Math.max(BOARD_MIN_X+r*.6,Math.min(BOARD_MAX_X-r*.6,x));
-  const cz=Math.max(BOARD_MIN_Z+r*.6,Math.min(BOARD_MAX_Z-r*.6,z));
+  const {x:cx,z:cz}=clampArenaPoint(x,z,unitBodyRadius(unit)*.6);
   unit.x=cx;
   unit.z=cz;
   unit.lane=zToLane(cz);
@@ -491,6 +494,7 @@ export function fireDiagonalProjectile(battle,u,target,attack,opts={}){
     t:0,duration:Math.max(.26,Math.min(.95,len/speed)),
     damage:opts.damage??battle.damage(u),
     normalAttack:!opts.skill,
+    ...(opts.volley&&{volley:opts.volley}),
     missed:Boolean(opts.missed),
     maxDistance:autoAttackRange(u)+2.5,
   };
@@ -552,6 +556,8 @@ export function gainAutoMana(battle,u,amount=AUTOCHESS.mpPerBasicAttack){
   return true;
 }
 
+const focusedShots={[REPEATER]:2,[GATLING]:4};
+
 export function performAutoBasicAttack(battle,u,target){
   if(!battle.canBasicAttack(u)||!target||target.hp<=0)return false;
   const key=u.kind??u.type;
@@ -560,7 +566,7 @@ export function performAutoBasicAttack(battle,u,target){
   const attack=battle.attackContext(u,isMelee);
   const hitOk=battle.rollBasicHit(u);
   u.direction=Math.sign(target.x-u.x)||u.direction;
-  u.basicCooldown=Math.max(.32,u.interval||1.5);
+  u.basicCooldown=autoBasicInterval(u);
   u.reserveActionAt=battle.time;
   u.classicActionAt=battle.time;
 
@@ -574,28 +580,35 @@ export function performAutoBasicAttack(battle,u,target){
     return false;
   }
 
-  const dmg=Math.max(8,battle.damage(u));
+  const count=focusedShots[key]??1;
+  const damage=autoBasicPower(u,battle.damage(u),count);
+  const {regularCriticalRate,criticalRate,criticalMultiplier}=battle.balance.config;
+  const rate=Math.min(AUTO_BASIC_BALANCE.maxCriticalRate,Math.max(regularCriticalRate,criticalRate));
+  const critical=rate>0&&battle.regularCriticalRandom()*100<rate;
+  const volley={id:battle.nextId++,damage,critical,
+    multiplier:critical?Math.min(criticalMultiplier,AUTO_BASIC_BALANCE.maxCriticalMultiplier):1,spent:{}};
+  const fire=(opts={})=>fireDiagonalProjectile(battle,u,target,attack,{volley,damage:damage/count,...opts});
   if(isMelee){
     u.mode='bite';
     battle.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind:key,star:u.star});
-    battle.strike(u,target,dmg,{regularCritical:true});
+    battle.strike(u,target,damage,{volley});
   }else if(key===REPEATER){
     // Repeater fires 2 bullets in one basic action, grants +10 MP ONCE!
-    fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,announce:true});
-    fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,angleOffset:.04,speed:8.6,announce:false});
+    fire();
+    fire({angleOffset:.04,speed:8.6,announce:false});
   }else if(key===GATLING){
     // Gatling fires 4 bullets in one basic action, grants +10 MP ONCE!
-    for(let i=0;i<4;i++)fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,angleOffset:(i-1.5)*.035,speed:9.6-i*.35,announce:i===0});
+    for(let i=0;i<count;i++)fire({angleOffset:(i-1.5)*.035,speed:9.6-i*.35,announce:i===0});
   }else if(key===THREEPEATER){
-    for(const offset of [-.24,0,.24])fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,angleOffset:offset,announce:offset===0});
+    for(const offset of [-.24,0,.24])fire({angleOffset:offset,announce:offset===0});
   }else if(key===SPLIT_PEA){
-    fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,announce:true});
-    fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,angleOffset:Math.PI,announce:false});
+    fire();
+    fire({angleOffset:Math.PI,announce:false});
   }else if(key===STARFRUIT){
-    for(let i=0;i<5;i++)fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,angleOffset:i*Math.PI*2/5,announce:i===0});
+    for(let i=0;i<5;i++)fire({angleOffset:i*Math.PI*2/5,announce:i===0});
   }else{
     const isLob=[CABBAGE,KERNEL,...MELON_PLANTS,COB,'classic-catapult-zombie','classic-dr-zomboss'].includes(key);
-    fireDiagonalProjectile(battle,u,target,attack,{damage:dmg,lob:isLob,announce:true});
+    fire({kind:key,lob:isLob});
   }
 
   // One valid basic attack action -> +10 MP ONCE!

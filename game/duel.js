@@ -397,6 +397,10 @@ export class Duel{
   if(!Number.isFinite(x)||!Number.isFinite(z))return {ok:false,message:'落点无效'};
   if(this.economy[team]<priceFor(c.star))return {ok:false,message:'金币不足'};
   const incoming={team,...(team==='plants'?{kind:c.unit}:{type:c.unit}),star:c.star};
+  return this.deploymentPreviewAt(incoming,x,z);
+ }
+ deploymentPreviewAt(incoming,x,z){
+  const {team}=incoming;
   const radius=unitBodyRadius(incoming),range=autoAttackRange(incoming);
   if(!isInPrepHalf(team,x,z,radius))return {ok:false,message:'备战期只能在己方半场布阵，开战后可跨中线',radius,range};
   const {mergeCandidate:q,blockers}=findPrepTargetOrBlocker(this,incoming,x,z);
@@ -437,9 +441,12 @@ export class Duel{
    const other=blockers[0];
    // Allow clean swap when dropping directly onto a single teammate if old spot fits them
    const oldX=u.x,oldZ=laneToZ(u.lane);
+   const otherZ=laneToZ(other.lane);
+   if(!isInPrepHalf(team,oldX,oldZ,unitBodyRadius(other))||!isInPrepHalf(team,other.x,otherZ,radius))
+    return {ok:false,message:'交换后有单位超出棋盘边界',radius,range};
    const {blockers:backBlockers}=findPrepTargetOrBlocker(this,other,oldX,oldZ,other.id);
    if(backBlockers.filter(b=>b.id!==u.id).length)return {ok:false,message:'同层单位占地重叠，无法交换',radius,range};
-   return {ok:true,u,q:other,swap:true,x:other.x,z:laneToZ(other.lane),oldX,oldZ,radius,range};
+   return {ok:true,u,q:other,swap:true,x:other.x,z:otherZ,oldX,oldZ,radius,range};
   }
   return {ok:true,u,q:null,x,z,radius,range};
  }
@@ -475,22 +482,22 @@ export class Duel{
   this.shops[team][index]=this.rollCard(team);
   return {ok:true,benchIndex:bench.length-1};
  }
- deployFromBench(team,benchIndex,x,z){
+ benchPreviewAt(team,benchIndex,x,z){
   if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可上阵'};
-  const bench=this.bench[team],item=bench?.[benchIndex];
+  const item=this.bench[team]?.[benchIndex];
   if(!item)return {ok:false,message:'备战席卡槽为空'};
   const incoming={team,...(team==='plants'?{kind:item.unit}:{type:item.unit}),star:item.star};
-  const radius=unitBodyRadius(incoming);
-  if(!isInPrepHalf(team,x,z,radius))return {ok:false,message:'备战期只能在己方半场布阵'};
-  const {mergeCandidate:q,blockers}=findPrepTargetOrBlocker(this,incoming,x,z);
+  return this.deploymentPreviewAt(incoming,x,z);
+ }
+ deployFromBench(team,benchIndex,x,z){
+  const preview=this.benchPreviewAt(team,benchIndex,x,z);
+  if(!preview.ok)return preview;
+  const bench=this.bench[team],item=bench[benchIndex],{q}=preview;
   if(q){
    if(!this.merge(q,null))return {ok:false,message:'单位当前无法合并'};
    bench.splice(benchIndex,1);
    return {ok:true,id:q.id};
   }
-  if(blockers.length)return {ok:false,message:'同层单位占地重叠，请留出空间'};
-  const pop=teamPopCount(this,team),cap=teamPopCap(this,team);
-  if(pop>=cap)return {ok:false,message:`上阵人数已满（${pop}/${cap}）`};
   bench.splice(benchIndex,1);
   const u=this.addUnit(team,item.unit,item.star,zToLane(z),columnAt(x));
   setUnitWorldPos(u,x,z);
@@ -676,12 +683,13 @@ export class Duel{
  hit(z,amount,options={}){
   return this.settleHit(z,this.balance.prepareDamage(amount,options,options.regularCritical?this.regularCriticalRandom:this.criticalRandom));
  }
- settleHit(z,{amount,source=null,sourceTeam,front=true,shieldFace=front?'front':null,armorPiercing=0,guardAmounts,frontAmount,poison=null,slow=0,status,statuses,at=this.time,execute=false,critical=false,swallowed=false,vanished=false,frostShatter=false,cactusDrain=false,cactusAsh=false,feedback,damageStatus,deferredHits,repeaterFinisher=false,commitFinale=false,trueDamage=false,projectile=false}){
+ settleHit(z,{amount,source=null,sourceTeam,front=true,shieldFace=front?'front':null,armorPiercing=0,guardAmounts,frontAmount,poison=null,slow=0,status,statuses,at=this.time,execute=false,critical=false,swallowed=false,vanished=false,frostShatter=false,cactusDrain=false,cactusAsh=false,feedback,damageStatus,deferredHits,repeaterFinisher=false,commitFinale=false,trueDamage=false,projectile=false,basicAttackId}){
   if(!z||z.hp<=0||z.jackRetreat&&!commitFinale||!Number.isFinite(amount)||amount<0)return false;
   if(['sledVerdict','diggerVerdict','yetiVerdict','cobVerdict',GARLIC_VERDICT,'balloonVerdict','pogoVerdict','bungeeVerdict',PUMPKIN_VERDICT,KERNEL_VERDICT,CABBAGE_VERDICT,ROSTER_VERDICT,OFFENSE_VERDICT,ECONOMY_VERDICT,SPECIAL_VERDICT,...SUPPORT_VERDICTS,...SPIKE_VERDICTS].includes(z.finaleLock?.mark)&&feedback!==z.finaleLock.mark)commitFinale=false;
   if(!commitFinale&&!vanished&&(z.invulnerable||(!frostShatter&&!isIlluminated(this,z)&&(isMireHidden(z,this.time)||(!swallowed&&z.mireSink?.full)))))return false;
   const origin={source,sourceTeam:this.damageSources.get(source)??sourceTeam,
-   ...(critical&&{critical}),...(feedback&&{feedback}),damageStatus:damageStatus??(cactusDrain?'bleed':frostShatter?'freeze':undefined)};
+   ...(critical&&{critical}),...(feedback&&{feedback}),...(basicAttackId!==undefined&&{basicAttackId}),
+   damageStatus:damageStatus??(cactusDrain?'bleed':frostShatter?'freeze':undefined)};
   const shellHit=feedback==='pumpkinCover';
   if(!execute&&!trueDamage&&!deferredHits&&!shellHit&&absorbAmberAttack(this,z,source,origin.sourceTeam,amount))return true;
   if(!execute&&!trueDamage&&!deferredHits&&!shellHit){
@@ -760,7 +768,8 @@ export class Duel{
    if(!execute&&feedback!=='spikeCounter')recordSpikeReflection(this,z,source,damageAmount-absorbed);
    if(feedback==='repeaterStorm'&&health>0&&(repeaterFinisher||health<1&&damageAmount>0)&&!z.repeaterExecution)
     z.repeaterExecution={source,sourceTeam:origin.sourceTeam,until:this.time+1};
-   const display={id:z.id,x:z.x,lane:z.lane,...origin,damageAmount:Math.max(0,damageAmount-redirected)};
+   const display={id:z.id,x:z.x,lane:z.lane,...origin,
+    damageAmount:Math.max(0,damageAmount-(basicAttackId===undefined?redirected:absorbed))};
    if(deferredHits?.length){
     // Scale the incoming hits to the total settled after mitigation or overkill.
     display.damageParts=deferredHits.map(({amount:part,...from})=>({...from,damageAmount:display.damageAmount*(part/requested)}));
@@ -831,7 +840,15 @@ export class Duel{
   return true;
  }
  poison(z,source,dps){return this.applyStatus(z,EFFECTS.poison(FIREWORK.poisonTime,{damagePerSecond:dps,source}));}
- strike(u,target,damage,{echo=true,deferStun=false,...opts}={}){
+ strike(u,target,damage,{echo=true,deferStun=false,volley,...opts}={}){
+  if(volley){
+   const spent=volley.spent[target.id]??0;
+   const portion=Math.min(damage,volley.damage-spent);
+   if(portion<=1e-8)return;
+   volley.spent[target.id]=spent+portion;
+   damage=portion*volley.multiplier;
+   opts.critical=volley.critical;opts.basicAttackId=volley.id;
+  }
   const impact={source:u.id,sourceTeam:u.team,shieldFace:opts.front===false?null:opts.front===true?'front':incomingFace(target,target.x-u.x),...opts};
   const offense=this.balance.prepareDamage(damage,impact,impact.regularCritical?this.regularCriticalRandom:this.criticalRandom);
   if(!this.settleHit(target,offense)||target.hp<=0)return;
@@ -902,7 +919,7 @@ export class Duel{
  if(target){
   const shieldFace=s.mode==='lob'?'top':incomingFace(target,s.direction);
   this.reportPeaHit(s,target,shieldFace,contactX);
-  this.strike(u,target,s.damage,{regularCritical:s.normalAttack,shieldFace,projectile:true,slow:s.kind==='frost'?2:CLASSIC_PLANTS[s.kind]?.behavior.slow??0,status:s.kind==='frost'?frostBoltStatus(this,s):undefined});
+  this.strike(u,target,s.damage,{regularCritical:s.normalAttack,volley:s.volley,shieldFace,projectile:true,slow:s.kind==='frost'?2:CLASSIC_PLANTS[s.kind]?.behavior.slow??0,status:s.kind==='frost'?frostBoltStatus(this,s):undefined});
   if(s.kind===REPEATER)plantRepeaterMine(this,s,target);
  }
  }

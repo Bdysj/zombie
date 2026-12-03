@@ -18,6 +18,34 @@ export const BALANCE_FIELDS = Object.freeze([
   {key:'poisonScale', label:'中毒倍率', min:0, max:10, step:'any'}
 ]);
 
+export const AUTO_BASIC_BALANCE = Object.freeze({
+  damagePerSecond: Object.freeze([18,27,40,58,82]),
+  minInterval: .70,
+  maxInterval: 1.55,
+  minRole: .76,
+  maxRole: 1.17,
+  roleExponent: .18,
+  noAttackRole: .70,
+  maxAttackBuff: 1.55,
+  maxCriticalRate: 15,
+  maxCriticalMultiplier: 1.45,
+});
+
+export function autoBasicInterval(unit) {
+  return Math.max(AUTO_BASIC_BALANCE.minInterval, Math.min(AUTO_BASIC_BALANCE.maxInterval, unit.interval || 1.5));
+}
+
+export function autoBasicPower(unit, currentAttack, focusedShots=1) {
+  const config=AUTO_BASIC_BALANCE;
+  const reference=config.damagePerSecond[unit.star-1];
+  const storedRate=unit.damage*focusedShots/(unit.interval||1.5);
+  const role=storedRate>0
+    ?Math.min(config.maxRole,Math.max(config.minRole,(storedRate/reference)**config.roleExponent))
+    :config.noAttackRole;
+  const modifier=unit.damage>0?currentAttack/unit.damage:1+currentAttack/reference;
+  return reference*autoBasicInterval(unit)*role*Math.max(0,Math.min(config.maxAttackBuff,modifier));
+}
+
 const PLANT_ATTACK = [1, 1.7, 2.6, 4, 8];
 const PLANT_HEALTH = [1, 1.4, 1.8666667, 2.4, 3.2];
 const PLANT_INTERVAL = [1, .875, .75, .625, .625];

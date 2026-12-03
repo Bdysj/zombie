@@ -88,8 +88,9 @@ export class DamageNumbers {
     // Combine repeated damage from one source within the display window.
     const rapid=Object.hasOwn(RAPID_HITS,event.feedback);
     const infection=['puffRain','puffShared'].includes(event.feedback);
-    const group=kind==='status'?event.damageStatus:infection?'puffNetwork':rapid?event.feedback:null;
-    const mergeWindow=rapid?RAPID_HITS[event.feedback]:STATUS_MERGE_WINDOW;
+    const basic=event.basicAttackId!==undefined;
+    const group=basic?`basic:${event.basicAttackId}`:kind==='status'?event.damageStatus:infection?'puffNetwork':rapid?event.feedback:null;
+    const mergeWindow=basic?.36:rapid?RAPID_HITS[event.feedback]:STATUS_MERGE_WINDOW;
     const combined = group && labels.findLast(label =>
       label.source === event.source && label.group === group &&
       event.at >= label.at && event.at - label.at < mergeWindow && label.age < (rapid&&group!=='repeaterStorm'?.75:.5));

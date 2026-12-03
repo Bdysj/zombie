@@ -121,12 +121,13 @@ export function tickMireZombie(b,u){
       }
     }
   }
-  if(u.cooldown>EPSILON)return;
-  const contact=enemies.filter(target=>laneGap(u,target)===0&&
+  if(u.cooldown>EPSILON||u.autoSkillTarget&&u.star!==2)return;
+  const contact=enemies.includes(u.autoSkillTarget)?u.autoSkillTarget:enemies.filter(target=>laneGap(u,target)===0&&
     (attack.blindOrigin||(target.x-u.x)*u.direction>=-.25&&xGap(u,target)<=u.range))
     .sort((a,c)=>xGap(u,a)-xGap(u,c))[0];
   if(!contact)return;
   b.beginAbility(u);
+  if(u.autoSkillTarget)event(b,'skillStart',u);
   const damage=b.damage(u);
   b.strike(u,contact,damage);
   if(u.star>=2){

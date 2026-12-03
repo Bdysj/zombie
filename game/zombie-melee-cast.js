@@ -1,5 +1,6 @@
 import {RULES,laneZ} from './config.js';
-import {aimOffset,aimVector,clampBoardX,clampBoardZ,columnAt,laneGap,xGap} from './board-occupancy.js';
+import {aimOffset,aimVector,columnAt,laneGap,xGap} from './board-occupancy.js';
+import {clampArenaPoint} from './arena-layout.js';
 import {lockJudgment,releaseFinale} from './finale-lock.js';
 import {attackRate,isAirborne} from './statuses.js';
 
@@ -69,8 +70,8 @@ export function groundDash(b,u,cast,distance){
       if(Math.abs(offset.side)<.70&&offset.ahead>=0)limit=Math.min(limit,Math.max(0,offset.ahead-.70));
     }
     const next=Math.max(aimOffset(cast,u,aim).ahead,limit);
-    u.x=clampBoardX(cast.x+aim.x*next);
-    const z=clampBoardZ(laneZ(cast.lane)+aim.z*next);
+    const {x,z}=clampArenaPoint(cast.x+aim.x*next,laneZ(cast.lane)+aim.z*next,.3);
+    u.x=x;u.z=z;
     u.lane=z/RULES.laneGap+(RULES.lanes-1)/2;
     u.col=columnAt(u.x);
     return;
@@ -88,6 +89,7 @@ export function groundDash(b,u,cast,distance){
 }
 
 export function biteContact(b,u,dt,idle='walk'){
+  if(u.autoSkillTarget)return;
   u.cooldown=Math.max(0,u.cooldown-dt*attackRate(u,b.time));
   if(!b.canAttack(u))return;
   const attack=b.attackContext(u,true);
