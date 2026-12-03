@@ -79,6 +79,7 @@
 #arena.carrying-unit{cursor:grabbing;user-select:none}
 .drag-ghost.deployment-preview{display:grid;place-items:center;width:84px;height:78px;transform:translate(-50%,-92%)}
 .deployment-preview img{width:100%;height:100%;object-fit:contain}
+.deployment-preview[data-blocked]{opacity:.42}
 .balance-panel summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--lime)}
 .balance-panel p{margin:9px 0}
 .balance-fields,.balance-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

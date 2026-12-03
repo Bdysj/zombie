@@ -356,15 +356,27 @@ export class Duel{
   if(team==='plants'&&doomBlocksPlant(this,footprint(incoming,lane,col)))return {ok:false,message:'坑洞恢复前无法部署植物'};
   if(!this.placementLegal(incoming,lane,col))return {ok:false,message:'五星冲锋僵尸需要棋盘内完整的 3×3 格'};
   const blockers=this.placementBlockers(incoming,lane,col,[],{sameTeamOnly:true}),q=blockers[0];
-  if(q&&(blockers.length>1||(q.kind||q.type)!==c.unit||q.star!==c.star||q.star>=5||q.skill||this.arrangeLocked(q)))return {ok:false,message:'地块被占用；同种同星可合并'};
-  if(q?.type==='charger'&&q.star===4&&!this.chargerUpgradeCell(q))return {ok:false,message:'升至五星需要空出的 3×3 格'};
+  if(blockers.length>1)return {ok:false,message:'范围内有多个同阵营单位，无法部署'};
+  if(q){
+   const roster=team==='plants'?PLANTS:ZOMBIES,occupied=q.kind??q.type;
+   if(occupied!==c.unit){
+    const name=(PLANTS[occupied]??ZOMBIES[occupied])?.name??occupied;
+    return {ok:false,message:`地块上是 ${q.star} 星${name}，不能与${roster[c.unit].name}合并`};
+   }
+   if(q.star!==c.star)return {ok:false,message:`地块上是 ${q.star} 星${roster[c.unit].name}，需要同星卡牌才能合并`};
+   if(q.star>=5)return {ok:false,message:'该单位已达五星'};
+   if(q.rebirthLeft>0)return {ok:false,message:'正在升星，重塑完成后可再次合并'};
+   if(q.finaleLock||q.repeaterExecution)return {ok:false,message:'目标处于待处决状态，暂时无法合并'};
+   if(q.skill||this.arrangeLocked(q))return {ok:false,message:'单位正在施法或处于锁定状态，结束后可合并'};
+   if(q.type==='charger'&&q.star===4&&!this.chargerUpgradeCell(q))return {ok:false,message:'升至五星需要空出的 3×3 格'};
+  }
   return {ok:true,incoming,q,slot:plantSlot(incoming)};
  }
  place(team,index,lane,col){
   const result=this.placementPreview(team,index,lane,col);
   if(!result.ok)return result;
   const {incoming,q}=result,c=this.shops[team][index];
-  if(q&&!this.merge(q,null))return {ok:false,message:'升至五星需要空出的 3×3 格'};
+  if(q&&!this.merge(q,null))return {ok:false,message:'单位当前无法合并'};
   const placedCells=footprint(incoming,lane,col);
   this.occupiedCells=this.occupiedCells.filter(occupied=>!placedCells.some(cell=>cell.lane===occupied.lane&&cell.col===occupied.col));
   this.economy[team]-=priceFor(c.star);const u=q??this.addUnit(team,c.unit,c.star,lane,col);
@@ -408,7 +420,7 @@ export class Duel{
   Object.assign(u,{damage,maxHp,interval,initialShield});
   delete u.potHealthBonus;
   if(u.type==='normal')u.speed=speed;
-  u.hp=u.maxHp*ratio;u.skill=null;delete u.classicBurst;u.rebirthLeft=1.45;
+  u.hp=u.maxHp*ratio;u.skill=null;delete u.classicBurst;delete u.repeaterFollow;u.rebirthLeft=1.45;
   if(q)this.units=this.units.filter(x=>x.id!==q.id);
   if(u.kind)syncPlantLayers(this);
   this.emit('merge',{id:u.id,x:u.x,lane:u.lane,fromId:q?.id,fromX:q?.x??u.x,fromLane:q?.lane??u.lane,

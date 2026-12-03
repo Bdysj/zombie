@@ -28,6 +28,41 @@ test('the two mouths releases are separate and the second directional shot aims 
   assert.ok(front.hp<front.maxHp&&behind.hp<behind.maxHp);
 });
 
+test('two-star repeater merges from the shop during regular fire, while a split pea names the mismatch',()=>{
+  const {b,p}=fixture(2);
+  const tile={lane:p.lane,col:p.col};
+  const split=b.addUnit('plants','classic-split-pea',2,5,2);
+  unit(b,4,3);
+  b.shops.plants[0]={unit:REPEATER,star:2};
+  const coins=b.economy.plants;
+  const blocked=b.place('plants',0,split.lane,split.col);
+  assert.deepEqual(blocked,{ok:false,message:'地块上是 2 星裂荚射手，不能与双发射手合并'});
+  assert.equal(b.economy.plants,coins);
+  assert.equal(b.shops.plants[0].unit,REPEATER);
+  assert.equal(split.star,2);
+
+  advance(b,.05);
+  assert.ok(p.repeaterFollow);
+  const launched=b.projectiles.find(shot=>shot.source===p.id);
+  assert.ok(launched);
+  assert.equal(b.placementPreview('plants',0,tile.lane,tile.col).q,p);
+  assert.deepEqual(b.place('plants',0,tile.lane,tile.col),{ok:true,id:p.id});
+  assert.equal(p.star,3);
+  assert.equal(p.repeaterFollow,undefined);
+  assert.ok(b.projectiles.includes(launched));
+  assert.equal(b.economy.plants,coins-5);
+  assert.equal(b.events.filter(e=>e.type==='merge'&&e.id===p.id).length,1);
+});
+
+test('the merge preview identifies a matching unit that is still rebuilding',()=>{
+  const {b,p}=fixture(2);
+  b.shops.plants[0]={unit:REPEATER,star:2};
+  p.rebirthLeft=.65;
+  assert.deepEqual(b.placementPreview('plants',0,p.lane,p.col),{ok:false,message:'正在升星，重塑完成后可再次合并'});
+  advance(b,.7);
+  assert.equal(b.placementPreview('plants',0,p.lane,p.col).q,p);
+});
+
 test('repeater movement leaves a three-second trap on the vacated tile and applies shared bind on entry',()=>{
   const {b,p}=fixture(3);
   unit(b,4,5);

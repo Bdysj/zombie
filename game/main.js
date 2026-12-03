@@ -116,7 +116,11 @@ function showPlacement(cell,index=selectedCard){
  if(!card){hint.hidden=true;world.hoverCell(null);return;}
  const result=battle.placementPreview(team,index,cell.lane,cell.col);
  const slot=team==='plants'?plantLayerLabel({kind:card.unit}):'';
- hint.hidden=false;hint.textContent=[slot,result.ok?result.q?'可升星':'可部署':result.message].filter(Boolean).join(' · ');
+ const name=(team==='plants'?PLANTS:ZOMBIES)[card.unit].name;
+ const action=result.q?`可升至 ${card.star+1} 星`:'可部署';
+ hint.hidden=false;
+ hint.textContent=result.ok?[`${card.star} 星${name}`,slot,action].filter(Boolean).join(' · '):result.message;
+ cardGhost?.toggleAttribute('data-blocked',!result.ok);
  world.hoverCell(cell,result.ok?(slot==='底座'?0xe4ad74:slot==='辅助'?0xffe593:slot==='护甲'?0xefac7d:undefined):0xff8872);
 }
 function showPlantSlots(unit){
