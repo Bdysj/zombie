@@ -1,6 +1,6 @@
 import {laneZ} from './config.js';
 
-const directModes=new Set(['bolt','repeaterBolt','radial','cactusSpike']);
+const directModes=new Set(['bolt','autoBolt','repeaterBolt','radial','cactusSpike']);
 export const isLob=shot=>shot.mode==='lob'||shot.mode==='almanacArc';
 export const isOrdinaryProjectile=shot=>(directModes.has(shot.mode)||isLob(shot)&&shot.normalAttack)&&
   !shot.altitude&&!shot.lifted&&!shot.attack?.airborne&&

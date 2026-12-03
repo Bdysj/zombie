@@ -8,12 +8,15 @@ import {COB,castCob} from './cob-skill.js';
 import {GARLIC,startGarlic} from './garlic-skill.js';
 import {REPEATER} from './repeater-skill.js';
 import {GATLING} from './gatling-skill.js';
-import {THREEPEATER} from './shooter-mouth.js';
+import {mouthTiming,THREEPEATER} from './shooter-mouth.js';
 import {SPLIT_PEA,STARFRUIT,CHOMPER,GLOOM_SHROOM,PUFF_SHROOM,SEA_SHROOM} from './plant-skill-projectiles.js';
 import {MELON_PLANTS} from './melon-skill.js';
 import {CABBAGE} from './cabbage-skill.js';
 import {KERNEL} from './kernel-skill.js';
 import {CACTUS} from './cactus-skill.js';
+import {NORMAL_STARS} from './normal-zombie-skill.js';
+import {SHIELD_STARS} from './shield-zombie-skill.js';
+import {SHELL_STARS} from './shell-zombie-skill.js';
 
 export const AUTOCHESS=Object.freeze({
   rounds:6,
@@ -29,6 +32,7 @@ export const AUTOCHESS=Object.freeze({
   standardMaxMp:30,
   fastMaxMp:20,
   mpPerBasicAttack:10,
+  skillWindup:.22,
 });
 
 export const BOARD_MIN_X=cellX(0)-RULES.cell*.36;
@@ -423,13 +427,13 @@ export function findNearestAutoEnemy(battle,u,range=Infinity,melee=false){
 }
 
 // Smooth 2D steering & flanking with same-layer separation so units move around tanks cleanly
-export function steerAutoUnit2D(battle,u,target,dt){
+export function steerAutoUnit2D(battle,u,target,dt,range=autoAttackRange(u)){
   const speed=autoMoveSpeed(u)*battle.statuses.movementFactor(u);
   if(speed<=0||!battle.canMove(u))return;
   const uz=laneToZ(u.lane),tz=laneToZ(target.lane);
   const dx=target.x-u.x,dz=tz-uz;
   const dist=Math.hypot(dx,dz);
-  const desiredGap=Math.max(.18,autoAttackRange(u)*.84);
+  const desiredGap=Math.max(.18,range*.84);
   const edgeDist=dist-unitBodyRadius(u)-unitBodyRadius(target);
   if(edgeDist<=desiredGap&&dist>1e-5)return;
   let vx=dist>1e-5?dx/dist:u.direction,vz=dist>1e-5?dz/dist:0;
@@ -467,7 +471,7 @@ export function steerAutoUnit2D(battle,u,target,dt){
 }
 
 // Launch a diagonal 2D basic-attack projectile directly toward target's continuous (x, z)
-function fireDiagonalProjectile(battle,u,target,attack,opts={}){
+export function fireDiagonalProjectile(battle,u,target,attack,opts={}){
   const kind=opts.kind??u.abilityId;
   const uz=laneToZ(u.lane),tz=laneToZ(target.lane);
   const dx=target.x-u.x,dz=tz-uz;
@@ -486,15 +490,23 @@ function fireDiagonalProjectile(battle,u,target,attack,opts={}){
     targetId:target.id,targetX:target.x,targetZ:tz,
     t:0,duration:Math.max(.26,Math.min(.95,len/speed)),
     damage:opts.damage??battle.damage(u),
-    normalAttack:true,
+    normalAttack:!opts.skill,
     missed:Boolean(opts.missed),
     maxDistance:autoAttackRange(u)+2.5,
   };
+  if(!opts.lob){
+    Object.assign(shot,mouthTiming(kind,battle.time),{mouthPrimary:opts.announce!==false});
+    if(shot.mouthUntil!==undefined){
+      u.mouthAttackAt=battle.time;
+      shot.autoManaOnRelease=shot.normalAttack&&shot.mouthPrimary&&!shot.missed;
+    }
+  }
   battle.projectiles.push(shot);
   if(opts.announce!==false){
     battle.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind,star:u.star});
   }
   battle.emit('fire',{...shot});
+  return shot;
 }
 
 export function stepAutoBolt(battle,s,dt){
@@ -587,84 +599,87 @@ export function performAutoBasicAttack(battle,u,target){
   }
 
   // One valid basic attack action -> +10 MP ONCE!
-  gainAutoMana(battle,u,AUTOCHESS.mpPerBasicAttack);
+  if(isMelee||mouthTiming(key,battle.time).mouthUntil===undefined)gainAutoMana(battle,u);
   return true;
 }
 
-// Fire authentic 1–5★ skill when MP is full and valid enemy exists
-function tryTriggerManaSkill(battle,u,dt,runNative){
-  const enemies=battle.enemies(u);
-  if(!enemies.length)return false;
-  const near=findNearestAutoEnemy(battle,u,Infinity,false);
-  if(!near)return false;
-  const {target}=near;
-  u.direction=Math.sign(target.x-u.x)||u.direction;
+const meleeSkills={normal:NORMAL_STARS,shield:SHIELD_STARS,shell:SHELL_STARS};
+const independentStarts=new Set(['classicPlantAction','skillStart','newsRain','newsBlackout']);
 
-  const key=u.kind??u.type;
-  const range=autoAttackRange(u);
-  const mobile=autoMoveSpeed(u)>0;
-  // For mobile melee units with short-range skills (<3★), close distance first if far away
-  const needsClose=mobile&&range<=2.35&&u.star<=2&&near.distance>range+.55;
-  if(needsClose){
-    steerAutoUnit2D(battle,u,target,dt);
-    return false;
+function skillRange(u){
+  const kind=u.abilityId;
+  if(u.star===5&&['pea','frost','bloom',DOOM_SHROOM,WOODLAND_MUSHROOM].includes(kind))return Infinity;
+  if(kind==='bite'&&Object.hasOwn(meleeSkills,u.type)){
+    const spec=meleeSkills[u.type][u.star-1];
+    return (spec.reach??Infinity)*RULES.cell;
   }
-
-  // Unlock all timer cooldowns so the unit's authentic 1–5★ skill starts immediately!
-  unlockSkillTimers(u,battle.time);
-  u.cooldown=0;
-
-  // Special-case active skills that require explicit calls
-  if(u.abilityId===COB){
-    const res=castCob(battle,u.team,{id:u.id,x:target.x,lane:Math.round(target.lane),col:columnAt(target.x)});
-    if(res?.ok){
-      consumeManaForCast(battle,u);
-      return true;
-    }
-  }
-  if(u.abilityId===GARLIC){
-    startGarlic(battle,u);
-    if(u.garlicCastId!==undefined){
-      consumeManaForCast(battle,u);
-      return true;
-    }
-  }
-
-  const eventsBefore=battle.events.length;
-  const shotsBefore=battle.projectiles.length;
-  const origLane=u.lane;
-
-  // Run native 1–5★ skill handler
-  runNative(battle,u,dt);
-  let started=isCastingSkill(u)||battle.events.length>eventsBefore||battle.projectiles.length>shotsBefore;
-
-  // If a rooted/ranged unit's native skill strictly checked integer same-lane targets while nearest enemy is diagonal,
-  // temporarily align lane reference to target's lane just to trigger the native skill cleanly, then restore position!
-  if(!started&&near.distance<=range+2.2&&Math.abs(target.lane-u.lane)>.45){
-    u.lane=Math.round(target.lane);
-    runNative(battle,u,dt);
-    started=isCastingSkill(u)||battle.events.length>eventsBefore||battle.projectiles.length>shotsBefore;
-    u.lane=origLane;
-  }
-
-  if(started){
-    consumeManaForCast(battle,u);
-    return true;
-  }
-  // If still couldn't trigger (e.g. out of range for a rooted melee unit), wait until enemy enters reach!
-  lockSkillTimers(u);
-  return false;
+  return autoAttackRange(u);
 }
 
-function consumeManaForCast(battle,u){
-  u.mp=0;
-  u.manaReadyToCast=false;
-  u.manaCastActive=true;
-  battle.emit('skillWindup',{id:u.id,team:u.team,kind:u.kind??u.type,star:u.star,x:u.x,lane:u.lane});
+const castEvent=(u)=>({id:u.id,team:u.team,kind:PLANTS[u.abilityId]?u.abilityId:u.kind??u.type,
+  star:u.star,x:u.x,lane:u.lane});
+
+function releaseAutoSkill(battle,u,target,runNative){
+  const previousEvent=battle.events.at(-1);
+  const firstId=battle.nextId;
+  unlockSkillTimers(u,battle.time);
+  u.cooldown=0;
+  u.autoSkillTarget=target;
+  try{
+    if(u.abilityId===COB)castCob(battle,u.team,{id:u.id,x:target.x,lane:Math.round(target.lane),col:columnAt(target.x)});
+    else if(u.abilityId===GARLIC)startGarlic(battle,u);
+    else runNative(battle,u,0);
+  }finally{
+    delete u.autoSkillTarget;
+  }
+  const explicitAction=battle.events.slice(battle.events.lastIndexOf(previousEvent)+1)
+    .some(e=>e.id===u.id&&independentStarts.has(e.type));
+  const launched=battle.projectiles.some(shot=>shot.source===u.id&&shot.id>=firstId&&!shot.normalAttack);
+  const started=isCastingSkill(u)||explicitAction||launched;
+  if(!started)lockSkillTimers(u);
+  return started;
+}
+
+function tryTriggerManaSkill(battle,u,dt,runNative){
+  const near=findNearestAutoEnemy(battle,u,Infinity,false);
+  const pending=u.manaWindup;
+  const range=skillRange(u);
+  if(!near||near.distance>range+1e-6){
+    if(pending)battle.cancelSkill(u);
+    if(near&&autoMoveSpeed(u)>0){
+      steerAutoUnit2D(battle,u,near.target,dt,range);
+      return true;
+    }
+    return false;
+  }
+  if(!pending&&(u.manaRetryAt??0)>battle.time)return false;
+  const {target}=near;
+  u.direction=Math.sign(target.x-u.x)||u.direction;
+  if(!pending){
+    u.manaWindup={start:battle.time,end:battle.time+AUTOCHESS.skillWindup};
+    u.mode='skill';
+    battle.emit('skillWindup',castEvent(u));
+    return true;
+  }
+  if(battle.time+1e-8<pending.end)return true;
+  delete u.manaWindup;
+  if(releaseAutoSkill(battle,u,target,runNative)){
+    u.mp=0;
+    u.manaReadyToCast=false;
+    u.manaCastActive=isCastingSkill(u);
+    battle.emit('skillRelease',castEvent(u));
+    return true;
+  }
+  u.mode='idle';
+  u.manaRetryAt=battle.time+.5;
+  return false;
 }
 
 // Step a single unit inside Auto-Chess combat (replaces timer-cooldown loop!)
 export function stepAutoChessUnit(battle,u,dt,runNative){
+  if(u.manaWindup&&(u.knockFlight||u.chargeHeldBy||u.grabbedBy||u.vineSwallow||u.finaleLock&&!u.finaleLock.allowsAttack)){
+    battle.cancelSkill(u);
+  }
   if(u.hp<=0||u.jackRetreat||u.rebirthLeft>0||u.vineSwallow||u.grabbedBy||u.chargeHeldBy||
      u.knockFlight||statusOf(u,'timeStop',battle.time)||(u.finaleLock&&!u.finaleLock.allowsAttack))return;
 
@@ -681,6 +696,7 @@ export function stepAutoChessUnit(battle,u,dt,runNative){
     u.manaCastActive=false;
     lockSkillTimers(u);
   }
+  if(u.manaWindup&&!battle.canAttack(u))battle.cancelSkill(u);
 
   // 2. If MP is full and living enemies remain -> trigger authentic 1–5★ skill!
   const maxMp=u.maxMp??unitMaxMp(u);
@@ -697,10 +713,6 @@ export function stepAutoChessUnit(battle,u,dt,runNative){
     u.direction=Math.sign(inRange.target.x-u.x)||u.direction;
     if(u.basicCooldown<=1e-8&&battle.canBasicAttack(u)){
       performAutoBasicAttack(battle,u,inRange.target);
-      // Edge case: if basic attack killed last enemy AND filled MP, do NOT cast — round ends!
-      if((u.mp??0)>=maxMp&&battle.enemies(u).length>0&&battle.canAttack(u)){
-        tryTriggerManaSkill(battle,u,dt,runNative);
-      }
     }else if(u.type){
       u.mode='idle';
     }

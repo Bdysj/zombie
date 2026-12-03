@@ -20,6 +20,10 @@ const OWNED_FEEDBACK=new Set([
 ]);
 
 const DOT_FEEDBACK=new Set(['burn','doomBurn','bloomPoison','puffPoison','gloomPoison','chompAcidTick','planternBurn','bucketBurn','rosterBurn','specialPlantBurn']);
+const STATUS_SOUNDS={
+  bleed:'bleed',freeze:'freeze',yetiLock:'freeze',poison:'poison',burn:'burn',corrosion:'corrosion',
+  shock:'shock',bind:'bind',steelBind:'bind',stoneLock:'bind',stun:'stun',daze:'stun',
+};
 
 const FEEDBACK_CUES={
   repeaterStorm:['peaHit',.78,1.08],gatlingVolley:['peaHit',.74,1.10],splitSweep:['peaHit',.78,1.04],
@@ -101,7 +105,7 @@ export class CombatAudio extends CuePlayer{
     const cue=characterCueKey(kind,'verdict');
     if(cue)this.playOnce(cue,e,mirrored,{group:'verdict:'+kind,...opts});
     else this.playOnce('megaExplosion',e,mirrored,{group:'verdict:'+(e?.type??'x'),...opts});
-    this.playOnce('state:executionVerdict',e,mirrored,{group:'execGong',window:.15,limit:1,gain:.72});
+    this.playOnce('state:executionVerdict',e,mirrored,{group:'execGong',window:.15,limit:1,gain:cue?.26:.55});
   }
 
   hitCueFor(e){
@@ -143,8 +147,11 @@ export class CombatAudio extends CuePlayer{
     }
     if(t==='skillWindup'){
       this.playOnce('state:skillWindup',e,mirrored,{group:'skillWindup',window:.08,limit:2,gain:.68});
+      return;
+    }
+    if(t==='skillRelease'){
       const k=this.resolveKind(e);
-      if(k)this.playChar(k,'skill',e,mirrored,{group:'windChar:'+k,window:.12,limit:2,gain:.42,pitch:1.12});
+      if(k)this.playChar(k,'cast'+e.star,e,mirrored,{group:'cast:'+k,window:.09,limit:2,gain:.90});
       return;
     }
     if(t==='skillInterrupt'){
@@ -154,6 +161,16 @@ export class CombatAudio extends CuePlayer{
     if(t==='plant'||t==='unitSpawn'){
       const k=e.card??e.zombieType??e.kind;
       if(k&&characterCueKey(k,'spawn'))this.playChar(k,'spawn',e,mirrored,{group:'spawn:'+k,window:.07,limit:3,gain:.86});
+      return;
+    }
+    if(t==='statusStart'||t==='statusEnd'){
+      const unit=b?.units?.find(u=>u.id===e.id);
+      const team=e.team??unit?.team;
+      const cue=t==='statusEnd'?
+        (e.status==='freeze'&&e.last!==false?'thaw':null):
+        (e.status==='frenzy'||e.status==='lastStand'?'frenzy:'+(team==='zombies'?'zombies':'plants'):STATUS_SOUNDS[e.status]);
+      if(cue)this.playOnce('status:'+cue,{...e,id:undefined,source:undefined},mirrored,
+        {group:'status:'+cue,window:.14,limit:2});
       return;
     }
 
@@ -167,6 +184,11 @@ export class CombatAudio extends CuePlayer{
       return;
     }
     if(t==='hit'){
+      if(e.damageStatus==='bleed'){
+        if((e.damageAmount??e.amount)>0)this.playOnce('status:bleedTick',e,mirrored,
+          {group:'status:bleedTick',window:.16,limit:2,gain:e.shield>0?.66:1});
+        return;
+      }
       if(e.feedback&&(OWNED_FEEDBACK.has(e.feedback)||DOT_FEEDBACK.has(e.feedback)))return;
       const srcKind=this.unitKinds.get(e.source);
       // Avoid double-triggering pea normal shots (voiced by ProjectileAudio projectileContact)

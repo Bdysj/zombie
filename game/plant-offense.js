@@ -1,5 +1,5 @@
 import {RULES,cellX,laneZ} from './config.js';
-import {footprintRadius,laneDistance,radialContactDistance} from './board-occupancy.js';
+import {aimOffset,aimVector,footprintRadius,laneDistance,radialContactDistance} from './board-occupancy.js';
 import {finaleTargets,canShareFinale,lockSharedFinale,sharedFinaleVictims,releaseSharedFinale} from './finale-lock.js';
 import {slideOnBoard} from './knock-motion.js';
 import {cellDistance,launchPlantSkill,shotContacts,EPS} from './plant-skill-projectiles.js';
@@ -139,6 +139,11 @@ function inArc(u,c,{range=Infinity,back=.17,rows=0,radius,center}={}){
     const origin=center?c.aim:c;
     return cellDistance(origin.x,origin.lane,u)<=radius+EPS;
   }
+  if(c.aimDir){
+    const d=aimOffset(c,u,c.aimDir),body=footprintRadius(u);
+    return Math.abs(d.side)<=(rows+.32+body)*RULES.laneGap&&d.ahead/RULES.cell+body>=-back-EPS&&
+      d.ahead/RULES.cell-body<=range+EPS;
+  }
   const width=footprintRadius(u),d=(u.x-c.x)*c.direction/RULES.cell;
   return laneDistance(u,c.lane)<=rows+.12&&d+width>=-back-EPS&&d-width<=range+EPS;
 }
@@ -171,6 +176,7 @@ export function startPlantOffense(b,u){
   if(attack.blindOrigin)return false;
   const c={offense:true,kind,star,start:b.time,end:b.time+s.duration,x:u.x,lane:u.lane,
     source:u.id,team:u.team,direction:u.direction,attack,index:0,round:0,paid:{},nearHits:[],power:b.balance.attackValue(base*RULES.gradeScales[star-1])};
+  if(u.autoSkillTarget&&star<5)c.aimDir=aimVector(c,u.autoSkillTarget);
   const locked=star===5?finaleTargets(b,u,{complete:true,acceptLocked:canShareFinale}):null;
   const aim=star===5?locked[0]:targets(b,c,triggerRange(kind,star))[0];
   if(!aim)return false;
@@ -215,7 +221,7 @@ function hitTarget(b,u,c,t,beat,amount=beat.power,incoming){
 
 function launch(b,u,c,beat,index){
   const join=beat.style==='auger'?c.join:null,x=join?.x??c.x;
-  const shot=launchPlantSkill(b,c,c.kind,beat.style,{offense:true,castId:c.id,beat:index,x,life:beat.time??1.2,
+  const shot=launchPlantSkill(b,c,c.kind,beat.style,{offense:true,castId:c.id,beat:index,x,z:join?.z??laneZ(c.lane),life:beat.time??1.2,
     target:c.aim.id,aimX:c.aim.x,aimLane:c.aim.lane,bend:beat.bend??.65,joined:!!join});
   shot.releaseAt=b.time+Math.max(0,beat.at-(b.time-c.start));
   if(c.kind===PEA&&!join){
@@ -238,18 +244,25 @@ export function stepOffenseShot(b,shot,dt){
     }else b.emit('plantSkillMuzzle',castData(c,{style:shot.style}));
   }
   if(beat.speed){
-    const from=shot.x,limit=beat.range===undefined?c.direction>0?RULES.spawnX:RULES.defenseX:c.x+c.direction*beat.range*RULES.cell;
-    shot.x=c.direction>0?Math.min(limit,from+beat.speed*dt):Math.max(limit,from-beat.speed*dt);
+    const from=shot.x,fromZ=shot.z;
+    const aim=c.aimDir??{x:c.direction,z:0};
+    const limit=beat.range===undefined?Infinity:beat.range*RULES.cell;
+    const traveled=aimOffset(c,{x:from,lane:fromZ/RULES.laneGap+(RULES.lanes-1)/2},aim).ahead;
+    const step=Math.min(beat.speed*dt,Math.max(0,limit-traveled));
+    shot.x=from+aim.x*step;
+    shot.z=fromZ+aim.z*step;
     const pool=targets(b,c,beat);
     const width=shot.style==='railEnd'?RULES.laneGap+.24:shot.style==='auger'?.44:.26;
-    for(const t of shotContacts(shot,pool,from-c.direction*(shot.t===0?.16:0),shot.z,width)){
+    const lead=shot.t===0?.16:0;
+    for(const t of shotContacts(shot,pool,from-aim.x*lead,fromZ-aim.z*lead,width)){
       if(c.kind===PEA)b.reportPeaHit({...shot,mode:'bolt',lane:t.lane},t,c.direction*t.direction>0?'rear':'front',t.x);
       hitTarget(b,u,c,t,beat,beat.power,c.direction);
-      if(shot.style==='relay'&&shot.beat>(c.join?.beat??-1))c.join={x:t.x,beat:shot.beat};
+      if(shot.style==='relay'&&shot.beat>(c.join?.beat??-1))c.join={x:t.x,beat:shot.beat,...(c.aimDir&&{z:laneZ(t.lane)})};
       shot.hitIds.push(t.id);
       if(shot.hitIds.length>=(beat.pierce??1)){shot.done=true;break;}
     }
-    if(shot.x===limit)shot.done=true;
+    if(traveled+step>=limit-EPS||shot.x>RULES.spawnX||shot.x<RULES.defenseX||
+      Math.abs(shot.z)>laneZ(RULES.lanes-1)+.7)shot.done=true;
   }else{
     const target=b.units.find(t=>t.id===shot.target&&t.hp>0&&!t.invulnerable&&!t.grabbedBy&&t.team===c.attack.targetTeam);
     const fallback=shot.style==='returnThorn'?null:targets(b,c,{radius:4})[0],aim=target??fallback;

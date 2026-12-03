@@ -722,13 +722,15 @@ export class Actors{
    const clipTime=oneShotFrame!==null?(reduced&&cabbageFrame===null&&!melonKind&&!garlicPose&&!cobCast&&!excavating&&!zombieMelee&&!rosterPose&&!specialMotion&&!offenseMotion&&!economyMotion&&!armorSwim&&![CONE,BUCKET,DUCKY].includes(entity.type)&&clip!==CACTUS_ATTACK&&clip!==faceClip&&bloomPose===null?.32:oneShotFrame)*this.meta[clip].totalMs:
     attackingWithAtlas?(reduced?.53:attackPhase)*this.meta[clip].totalMs:windup?this.meta[clip].totalMs*.5:holding||reduced?0:animationPhase;
    this.frame(e.sprite,clip,clipTime,attackingWithAtlas||oneShotFrame!==null);
-   if(windup){
-    const progress=T.MathUtils.clamp(1-(windup.startsAt-b.time)/windup.windup,0,1);
+   if(windup||entity.manaWindup){
+    const preparation=entity.manaWindup;
+    const progress=T.MathUtils.clamp(preparation?(b.time-preparation.start)/(preparation.end-preparation.start):
+      1-(windup.startsAt-b.time)/windup.windup,0,1);
     const crouch=reduced?.8:T.MathUtils.smoothstep(progress,0,.65);
     const cameraDirection=this.world.mirrored?-entity.direction:entity.direction;
-    e.sprite.scale.x*=1+crouch*.13;e.sprite.scale.y*=1-crouch*.28;
-    e.sprite.position.x=-entity.direction*h*.12*crouch;
-    e.sprite.rotateZ(cameraDirection*crouch*.23);
+    e.sprite.scale.x*=1+crouch*.13;e.sprite.scale.y*=1-crouch*(preparation?.16:.28);
+    e.sprite.position.x=-entity.direction*h*(preparation?.065:.12)*crouch;
+    e.sprite.rotateZ(cameraDirection*crouch*(preparation?.13:.23));
    }else{
     e.sprite.position.x=0;
     if(entity.mode==='charge')e.sprite.rotateZ((this.world.mirrored?entity.direction:-entity.direction)*.23);
@@ -857,7 +859,7 @@ export class Actors{
     }
    }
    if(e.castRing){
-    const casting=Boolean(b.autoChess&&(entity.manaCastActive||isCastingSkill(entity)));
+    const casting=Boolean(b.autoChess&&(entity.manaWindup||entity.manaCastActive||isCastingSkill(entity)));
     const fullMp=Boolean(b.autoChess&&entity.maxMp>0&&(entity.mp??0)>=entity.maxMp);
     const recentInterrupt=e.interruptAt!==undefined&&b.time-e.interruptAt<.45;
     e.castRing.visible=casting||fullMp||recentInterrupt;
@@ -1662,8 +1664,9 @@ export class Actors{
     e.root.position.set(T.MathUtils.lerp(muzzle.x,s.targetX,progress),height,T.MathUtils.lerp(muzzle.z,laneZ(s.lane),progress));
    }
    if(s.mode==='autoBolt'){
-    const z=s.z??laneZ(s.lane);
-    e.root.position.set(s.x,muzzle?.y??.76,z);
+    const z=s.z??laneZ(s.lane),blend=muzzle?Math.max(0,1-s.t/.16):0;
+    e.root.position.set(s.x+((muzzle?.x??s.startX)-s.startX)*blend,
+      T.MathUtils.lerp(.76,muzzle?.y??.76,blend),z+((muzzle?.z??s.startZ)-s.startZ)*blend);
     e.root.rotation.y=-Math.atan2(s.vz??0,s.vx??s.direction);
     e.tails.forEach((t,i)=>{t.visible=!reduced;t.position.x=-(i+1)*.15;});
     continue;
@@ -1714,7 +1717,6 @@ export class Actors{
   }
   if(!e)return;
   if(event.type==='manaFull')e.manaFullAt=event.at;
-  if(event.type==='skillWindup')e.windupAt=event.at;
   if(event.type==='skillInterrupt')e.interruptAt=event.at;
   if(event.type==='hit'&&e.plant&&event.sourceTeam==='zombies'&&event.damageAmount>0&&!event.damageStatus)
    e.zombieContactAt=event.at;

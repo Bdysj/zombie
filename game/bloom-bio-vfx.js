@@ -200,7 +200,7 @@ class BioCast{
       const p=bloomProgress(age,s.launch,s.impact);
       const mouth=this.muzzle();
       this.launchBomb(age,s.launch,bloomBombX(cast,age)+(mouth.x-cast.x)*(1-p),
-        mix(mouth.y,.59,p)+Math.sin(p*Math.PI)*.18,mix(mouth.z,z,p),.24,radians(s.spin)*p);
+        mix(mouth.y,.59,p)+Math.sin(p*Math.PI)*.18,mix(mouth.z,laneZ(cast.aimLane??cast.lane),p),.24,radians(s.spin)*p);
     }else if(cast.star===2&&age>=s.launch){
       const p=bloomProgress(age,s.launch,s.split),midX=cast.x+cast.direction*RULES.cell*1.33;
       if(age<s.split){

@@ -2,6 +2,7 @@ import {PLANTS,RULES,cellX} from './config.js';
 import {columnAt,coversCell,footprintRadius,laneDistance,xDistance} from './board-occupancy.js';
 import {isAirborne} from './statuses.js';
 import {mouthTiming} from './shooter-mouth.js';
+import {fireDiagonalProjectile} from './autochess.js';
 
 const EPSILON = 1e-8;
 const PATCH_DURATION = 5;
@@ -66,7 +67,8 @@ function spray(b,u,attack,target) {
   const distance=reach?1+Math.floor(b.rng()*reach):0;
   const col=sourceCol+direction*distance;
   const spread=attack.blindOrigin?0:Math.max(1,Math.ceil(distance*.75));
-  const minLane=Math.max(0,u.lane-spread),maxLane=Math.min(RULES.lanes-1,u.lane+spread);
+  const row=Math.round(u.lane);
+  const minLane=Math.max(0,row-spread),maxLane=Math.min(RULES.lanes-1,row+spread);
   const lane=minLane+Math.floor(b.rng()*(maxLane-minLane+1));
   const shot={id:b.nextId++,source:u.id,team:u.team,kind:'frost',star:4,mode:'frostArc',attack,
     direction,startX:u.x,startLane:u.lane,targetX:cellX(col),targetLane:lane,col,
@@ -99,11 +101,13 @@ export function tickFrost(b,u) {
   const forward=target=>attack.blindOrigin||((target.x-u.x)*u.direction>=-.25-footprintRadius(target)*RULES.cell&&xDistance(target,u.x)<=u.range);
   const shots=star<4?b.basicProjectileTargets(attack):enemies;
   const targets=shots.filter(target=>forward(target)&&(star===4||laneDistance(target,u.lane)===0));
-  const target=targets.sort((a,c)=>xDistance(a,u.x)-xDistance(c,u.x)||a.id-c.id)[0];
+  const target=u.autoSkillTarget??targets.sort((a,c)=>xDistance(a,u.x)-xDistance(c,u.x)||a.id-c.id)[0];
   if(star===4){
+    if(u.frostSpray?.end!==undefined&&ready(b.time,u.frostSpray.end)){delete u.frostSpray;return;}
     if(!target){delete u.frostSpray;return;}
     const direction=attack.blindOrigin?(Math.sign(target.x-u.x)||u.direction):u.direction;
-    if(u.frostSpray?.direction!==direction)u.frostSpray={direction};
+    if(!u.frostSpray||u.frostSpray.direction!==direction)u.frostSpray={direction,end:u.frostSpray?.end};
+    if(u.autoSkillTarget)u.frostSpray.end=b.time+4*SPRAY_INTERVAL;
     if(!ready(b.time,u.frostNextShotAt??0))return;
     b.beginAbility(u);
     u.frostNextShotAt=b.time+SPRAY_INTERVAL;
@@ -119,7 +123,8 @@ export function tickFrost(b,u) {
   b.beginAbility(u);
   const base=u.nativeAbility==='frost'?PLANTS.frost.interval:u.interval;
   u.cooldown=base*(star===1?1:.76);
-  b.launch(u,target,'bolt',attack);
+  if(u.autoSkillTarget)fireDiagonalProjectile(b,u,target,attack,{skill:true});
+  else b.launch(u,target,'bolt',attack);
 }
 
 export function frostBoltStatus(b,shot) {

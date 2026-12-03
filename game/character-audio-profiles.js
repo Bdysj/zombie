@@ -211,13 +211,13 @@ function buildCharacterCues(spec,isZombie){
   // 4. Unique Skill Cast / Burst cue (1–4★ signature beats)
   const skillDur=titan?1.02:heavy?.72:nimble?.42:.56;
   const skill=sound(skillDur,titan?.94:heavy?.88:.82,6,[
-    layer(Math.max(30,subHz*1.22),Math.max(22,subHz*.45),.86*wt,.002,3.6,{wave:heavy?'taiko':'sub',punch:pn*1.2,punchMs:.022}),
-    layer(f1,f1*(playful?1.65:.48),.58*wt,.003,4.2,{wave:w1,modulation:.44,pitchLfo:lfo,pitchLfoRate:lfoRate}),
+    ...(heavy?[layer(Math.max(38,subHz*1.22),Math.max(25,subHz*.55),.33*wt,.003,4.5,{wave:'sub'})]:[]),
+    layer(f1,f1*(playful?1.65:.62),.68*wt,.003,4.2,{wave:w1,modulation:.44,pitchLfo:lfo,pitchLfoRate:lfoRate}),
     layer(f2,f2*(playful?1.32:.64),.38,.006,4.6,{wave:w2,delay:.024,pitchLfo:lfo*.7,pitchLfoRate:lfoRate}),
     layer(f2*1.5,f2*1.18,.22,.012,5.0,{wave:w1==='musicbox'||w2==='musicbox'?'musicbox':w2,delay:.065}),
   ],[
     layer(nf*1.18,nf*.20,1.08*wt,.002,4.0,{noiseType:nt,filter:flt,q:1.3,flutter:.35}),
-    layer(Math.min(520,nf*.48),68,1.04*wt,.005,3.2,{noiseType:'brown',filter:'lp'}),
+    layer(nf*1.1,nf*.32,.35*wt,.005,4.6,{noiseType:nt,filter:'bp',q:1.55}),
   ],{
     drive:Math.min(2.4,drv+.24),
     reverb:Math.min(.68,rev+.14),
@@ -230,14 +230,13 @@ function buildCharacterCues(spec,isZombie){
   // 5. Unique 5★ Signature Verdict / Execution cue (every character has its OWN unmistakable finale!)
   const verdictDur=titan?2.45:heavy?1.88:1.42;
   const verdict=sound(verdictDur,titan?1.0:.95,2,[
-    layer(Math.max(26,subHz*1.15),Math.max(20,subHz*.42),.96*wt,.002,2.7,{wave:'taiko',punch:Math.min(2.3,pn*1.25),punchMs:.028,length:verdictDur*.68}),
-    layer(Math.max(24,subHz*.78),21,.70*wt,.08,2.1,{wave:'sub',delay:.12,length:verdictDur*.84}),
+    ...(heavy?[layer(Math.max(26,subHz*1.15),Math.max(20,subHz*.42),.58*wt,.002,2.7,{wave:'taiko',punch:Math.min(1.6,pn),punchMs:.028,length:verdictDur*.68})]:[]),
     layer(f1*1.04,f1*(playful?1.45:.42),.58*wt,.003,3.5,{wave:w1,modulation:.52,pitchLfo:lfo,pitchLfoRate:lfoRate,length:verdictDur*.58}),
     layer(f2*1.12,f2*.62,.42,.010,3.8,{wave:w2,delay:.035,length:verdictDur*.62}),
     layer(f2*1.5,f2*1.02,.28,.024,4.2,{wave:w2,delay:.095,length:verdictDur*.52}),
   ],[
     layer(nf*1.25,nf*.16,1.22*wt,.002,3.4,{noiseType:nt,filter:flt,q:1.25}),
-    layer(480,52,1.38*wt,.005,2.2,{noiseType:'brown',filter:'lp'}),
+    layer(nf*.82,nf*.18,.68*wt,.005,2.7,{noiseType:nt,filter:flt}),
     layer(Math.min(3400,nf*1.4),360,.76*wt,.02,3.2,{delay:.055,noiseType:'crackle',filter:'lp',flutter:.52}),
   ],{
     drive:Math.min(2.6,drv+.45),
@@ -255,6 +254,25 @@ function buildCharacterCues(spec,isZombie){
     [`char:${id}:hit`]:hit,
     [`char:${id}:skill`]:skill,
     [`char:${id}:verdict`]:verdict,
+    ...Object.fromEntries([
+      [[1,1],.22],
+      [[1.1,.78],.29],
+      [[.83,1.25,.96],.37],
+      [[1.35,.91,.72],.43],
+      [[.76,1.32,1.64,1.0],.59],
+    ].map(([intervals,duration],index)=>{
+      const offsets=[0,.042,.091,.15];
+      const tones=intervals.map((ratio,h)=>{
+        const start=(h%2?f2:f1*1.45)*ratio;
+        return layer(start,start*(h%2?1.18:.67),h===0?.56:.36,.008,5.6,{
+          wave:h%2?w2:w1,delay:offsets[h],length:duration-offsets[h],
+          pitchLfo:lfo*.55,pitchLfoRate:lfoRate,
+        });
+      });
+      return [`char:${id}:cast${index+1}`,sound(duration,.68,3,tones,[
+        layer(nf*(1+index*.14),nf*.48,.46,.006,5.4,{noiseType:nt,filter:'bp',q:1.7,flutter:.33}),
+      ],{reverb:rev*.44,reverbTime:.25+index*.065,reverbTone:revTone,seed:seed^(0x5431+index)})];
+    })),
   };
 }
 

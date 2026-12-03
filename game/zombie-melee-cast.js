@@ -1,12 +1,17 @@
-import {RULES} from './config.js';
-import {columnAt,laneGap,xGap} from './board-occupancy.js';
+import {RULES,laneZ} from './config.js';
+import {aimOffset,aimVector,clampBoardX,clampBoardZ,columnAt,laneGap,xGap} from './board-occupancy.js';
 import {lockJudgment,releaseFinale} from './finale-lock.js';
 import {attackRate,isAirborne} from './statuses.js';
 
 export const EPSILON=1e-8;
 export const ahead=(origin,target)=>(target.x-origin.x)*origin.direction;
 export const onLane=(u,t)=>laneGap(u,t)<=EPSILON;
-export const forward=(u,t,reach)=>onLane(u,t)&&ahead(u,t)>=-EPSILON&&ahead(u,t)<=reach*RULES.cell+EPSILON;
+export function forward(u,t,reach){
+  const aim=u.aim??(u.autoSkillTarget&&aimVector(u,u.autoSkillTarget));
+  if(!aim)return onLane(u,t)&&ahead(u,t)>=-EPSILON&&ahead(u,t)<=reach*RULES.cell+EPSILON;
+  const d=aimOffset(u,t,aim);
+  return Math.abs(d.side)<=.65&&d.ahead>=-.12&&d.ahead<=reach*RULES.cell+.70;
+}
 export const ready=(age,at)=>age+EPSILON>=at;
 
 export function meleePlants(b,u){
@@ -21,7 +26,8 @@ export function executionPlants(b,u,{complete=false}={}){
 
 export function beginMeleeCast(b,u,spec){
   const cast={id:b.nextId++,source:u.id,team:u.team,kind:u.type,star:u.star,started:b.time,
-    x:u.x,lane:u.lane,direction:u.direction,power:u.damage,resolved:0};
+    x:u.x,lane:u.lane,direction:u.direction,power:u.damage,resolved:0,
+    ...(u.autoSkillTarget&&{aim:aimVector(u,u.autoSkillTarget)})};
   u.meleeCast=cast;
   u.meleeReadyAt=b.time+spec.duration+spec.cooldown;
   u.biteTarget=null;
@@ -54,6 +60,21 @@ export function strikeMelee(b,u,target,cast,ratio,cue,statuses,amount=b.damage(u
 }
 
 export function groundDash(b,u,cast,distance){
+  if(cast.aim){
+    const aim=cast.aim;
+    let limit=distance;
+    for(const t of b.units){
+      if(!t.kind||t.hp<=0||isAirborne(t,b.time))continue;
+      const offset=aimOffset(cast,t,aim);
+      if(Math.abs(offset.side)<.70&&offset.ahead>=0)limit=Math.min(limit,Math.max(0,offset.ahead-.70));
+    }
+    const next=Math.max(aimOffset(cast,u,aim).ahead,limit);
+    u.x=clampBoardX(cast.x+aim.x*next);
+    const z=clampBoardZ(laneZ(cast.lane)+aim.z*next);
+    u.lane=z/RULES.laneGap+(RULES.lanes-1)/2;
+    u.col=columnAt(u.x);
+    return;
+  }
   const edge=cast.direction<0?RULES.firstX:RULES.firstX+(RULES.cols-1)*RULES.cell;
   let limit=Math.max(0,(edge-cast.x)*cast.direction);
   for(const t of b.units){

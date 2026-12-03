@@ -59,7 +59,7 @@ export function tickNormalZombie(b,u,dt){
       }
     }else{
       const targets=meleePlants(b,u).filter(t=>u.star===4?nearby(u,t,s):
-        t.id===cast.targetId&&forward({...u,direction:cast.direction},t,u.star===3?u.range/RULES.cell:s.reach));
+        t.id===cast.targetId&&forward({...u,aim:cast.aim,direction:cast.direction},t,u.star===3?u.range/RULES.cell:s.reach));
       for(const target of targets)strikeMelee(b,u,target,cast,s.ratios[index],impact,s.stun?[EFFECTS.stun(s.stun)]:undefined);
     }
   }

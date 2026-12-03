@@ -211,7 +211,7 @@ test('all 34 zombies and all 53 plants have unique non-reused audio signatures a
   const seenKeys=new Set();
   for(const kind of [...Object.keys(ZOMBIES),...Object.keys(PLANTS)]){
     assert.ok(CHARACTER_ARCHETYPES[kind],`Missing archetype profile for ${kind}`);
-    for(const role of ['spawn','attack','hit','skill','verdict']){
+    for(const role of ['spawn','attack','hit','skill','verdict','cast1','cast2','cast3','cast4','cast5']){
       const key=characterCueKey(kind,role);
       assert.ok(key,`Missing ${role} cue for ${kind}`);
       assert.ok(!seenKeys.has(key),`Duplicate cue key ${key}`);
@@ -258,4 +258,29 @@ test('auto-battler combat state cues (manaFull, skillWindup, skillInterrupt, exe
     const buf=renderCueBuffer(audio,characterCues[c]);
     assert.ok(rms(buf.getChannelData(0),16000,0,Math.min(.4,buf.duration))>.02,`state cue ${c} is too quiet`);
   }
+});
+
+test('combat audio distinguishes character and tier at release, bleed ticks, ice formation and recovery, and frenzy',()=>{
+  const audio=stereoFakeAudio(12000);
+  const combat=new CombatAudio(audio,audio.destination);
+  const played=[];
+  combat.play=(cue,e)=>played.push([cue,e.at]);
+  const seq=[
+    {type:'skillRelease',id:1,kind:'bloom',star:1,at:1},
+    {type:'skillRelease',id:1,kind:'bloom',star:2,at:2},
+    {type:'skillRelease',id:2,kind:'classic-dolphin-rider',star:1,at:3},
+    {type:'statusStart',id:1,status:'bleed',at:4},
+    {type:'hit',id:1,damageStatus:'bleed',damageAmount:8,at:4.5},
+    {type:'statusStart',id:2,status:'freeze',at:5},
+    {type:'statusEnd',id:2,status:'freeze',last:false,at:5.25},
+    {type:'statusEnd',id:2,status:'freeze',last:true,at:6},
+    {type:'statusStart',id:1,team:'plants',status:'frenzy',at:7},
+    {type:'statusStart',id:2,team:'zombies',status:'frenzy',at:7},
+  ];
+  combat.update(seq,{units:[]});
+  assert.deepEqual(played.map(([cue])=>cue).sort(),[
+    'char:bloom:cast1','char:bloom:cast2','char:classic-dolphin-rider:cast1',
+    'status:bleed','status:bleedTick','status:freeze','status:thaw','status:frenzy:plants','status:frenzy:zombies',
+  ].sort());
+  assert.ok(played.every(([cue])=>combat.cues[cue]));
 });

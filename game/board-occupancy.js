@@ -10,6 +10,17 @@ export const laneGap = (a, b) => Math.max(0, laneDistance(a, b.lane) - footprint
 export const xDistance = (unit, x) => Math.max(0, Math.abs(unit.x - x) - footprintRadius(unit) * RULES.cell);
 export const xGap = (a, b) => Math.max(0, xDistance(a, b.x) - footprintRadius(b) * RULES.cell);
 
+export function aimVector(from,to){
+  const x=to.x-from.x,z=laneZ(to.lane)-laneZ(from.lane);
+  const length=Math.hypot(x,z);
+  return length>1e-8?{x:x/length,z:z/length}:{x:from.direction,z:0};
+}
+
+export function aimOffset(from,target,aim){
+  const x=target.x-from.x,z=laneZ(target.lane)-laneZ(from.lane);
+  return {ahead:x*aim.x+z*aim.z,side:z*aim.x-x*aim.z};
+}
+
 export function radialContactDistance(unit,fromX,fromZ,dx,dz,width=.3){
   const radius=footprintRadius(unit),lengthSq=dx*dx+dz*dz;
   let nearest=Infinity;

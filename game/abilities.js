@@ -218,6 +218,7 @@ export function runAbility(b,u,dt){
  const pool=id==='pea'?b.basicProjectileTargets(attack):enemies;
  const target=pool.filter(z=>(melee?laneGap(z,u)===0:laneDistance(z,u.lane)===0)&&forward(z)&&(attack.blindOrigin||(melee?xGap(z,u):Math.abs(z.x-u.x))<=u.range)).sort((a,c)=>Math.abs(a.x-u.x)-Math.abs(c.x-u.x))[0];
  if(!target)return;
+ if(u.autoSkillTarget)return;
  b.beginAbility(u);
  u.cooldown=u.interval;
  if(id==='bite'){

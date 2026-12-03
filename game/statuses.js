@@ -221,7 +221,7 @@ export class StatusManager {
       status.deferredFront = 0;
     }
     statuses.push(status);
-    this.battle.emit('statusStart', {id: unit.id, status: kind, x: unit.x, lane: unit.lane, source, ...(feedback&&{feedback})});
+    this.battle.emit('statusStart', {id: unit.id, team:unit.team,status: kind, x: unit.x, lane: unit.lane, source, ...(feedback&&{feedback})});
     return true;
   }
 
@@ -236,7 +236,8 @@ export class StatusManager {
     const index=unit.statuses?.findIndex(status=>status.kind===kind&&status.source===source&&(!expected||status===expected))??-1;
     if(index<0)return false;
     unit.statuses.splice(index,1);
-    this.battle.emit('statusEnd',{id:unit.id,status:kind,x:unit.x,lane:unit.lane,source});
+    this.battle.emit('statusEnd',{id:unit.id,status:kind,x:unit.x,lane:unit.lane,source,
+      last:!statusOf(unit,kind,this.battle.time)});
     return true;
   }
 
@@ -291,6 +292,7 @@ export class StatusManager {
         });
       }
       this.battle.emit('statusEnd', {id: unit.id, status: due.kind, x: unit.x, lane: unit.lane, source:due.source,
+        last:!statusOf(unit,due.kind,at),
         ...(due.feedback&&{feedback:due.feedback})});
       if(due.then)this.battle.applyStatus(unit,{...due.then.effect,source:due.then.source});
     }

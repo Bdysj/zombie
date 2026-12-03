@@ -4,6 +4,8 @@ import {Duel} from '../duel.js';
 import {AUTOCHESS,BOARD_MID_X,autoAttackRange,laneToZ,setUnitWorldPos,unitBodyRadius} from '../autochess.js';
 import {autochessNextLevelCost,autochessPopCap,autochessShopOdds,rollAutochessStar} from '../shop-rules.js';
 import {EFFECTS} from '../statuses.js';
+import {Rooms} from '../rooms.js';
+import {Remote} from '../remote.js';
 
 function step(b,sec){
   const frames=Math.round(sec*60);
@@ -110,6 +112,8 @@ test('basic-attack mana gain replaces timers: 0/30 standard, 0/20 fast, +10 once
   // Repeater fires 2 bullets in ONE basic attack action and gains +10 MP ONCE!
   step(b,.1);
   assert.equal(b.projectiles.filter(s=>s.source===rep.id).length,2,'Repeater fires 2 bullets in one basic action');
+  assert.equal(rep.mp,0,'The shot is still winding up');
+  step(b,.15);
   assert.equal(rep.mp,10,'Repeater multi-shot volley only grants +10 MP ONCE');
 });
 
@@ -172,6 +176,89 @@ test('interrupting a unit during skill windup emits skillInterrupt and cancels c
   // Interrupt shield zombie during windup!
   b.applyStatus(shield,EFFECTS.stun(2));
   assert.ok(b.events.some(e=>e.type==='skillInterrupt'&&e.id===shield.id),'Stunning during cast must emit skillInterrupt');
+});
+
+test('diagonal skills enter the original animation before releasing and hitting, even beyond the legacy match clock',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const bloom=b.addUnit('plants','bloom',1,4,2);
+  const zombie=b.addUnit('zombies','normal',1,4,4);
+  setUnitWorldPos(bloom,-1.5,-.55);
+  setUnitWorldPos(zombie,1.4,1.05);
+  zombie.speed=0;
+  zombie.hp=zombie.maxHp=4000;
+  b.time=600;
+  b.start();bloom.mp=bloom.maxMp;zombie.basicCooldown=10;
+  step(b,.1);
+  assert.ok(bloom.manaWindup);
+  assert.equal(bloom.skill,undefined);
+  assert.equal(zombie.hp,zombie.maxHp);
+  step(b,.22);
+  assert.equal(bloom.skill?.kind,'bloom');
+  assert.equal(bloom.skill.lane,bloom.lane);
+  assert.equal(bloom.skill.aimLane,zombie.lane);
+  assert.equal(zombie.hp,zombie.maxHp);
+  step(b,1.05);
+  const start=b.events.find(e=>e.type==='skillWindup'&&e.id===bloom.id);
+  const launch=b.events.find(e=>e.type==='bloomSkill'&&e.cue==='launch');
+  const hit=b.events.find(e=>e.type==='hit'&&e.source===bloom.id);
+  assert.ok(start.at+.5<launch.at&&launch.at<hit.at);
+  assert.ok(zombie.hp<zombie.maxHp);
+});
+
+test('a stun in the shared windup stops native releases and a missing native target does not spend mana',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const mine=b.addUnit('plants','classic-potato-mine',1,4,2);
+  const zombie=b.addUnit('zombies','normal',1,4,4);
+  setUnitWorldPos(mine,-1.5,0);
+  setUnitWorldPos(zombie,1.4,0);
+  zombie.speed=0;zombie.maxHp=4000;
+  b.start();mine.mp=mine.maxMp;zombie.basicCooldown=10;
+  step(b,.1);
+  assert.ok(mine.manaWindup);
+  b.applyStatus(mine,EFFECTS.stun(.4));
+  assert.equal(mine.manaWindup,undefined);
+  assert.ok(b.events.some(e=>e.type==='skillInterrupt'&&e.id===mine.id));
+  step(b,1);
+  assert.equal(mine.mp,mine.maxMp);
+  assert.equal(b.events.some(e=>e.type==='skillRelease'&&e.id===mine.id),false);
+});
+
+test('both multiplayer views receive the same native shield cast and one release after windup',()=>{
+  const rooms=new Rooms(()=>0);
+  const host=rooms.create(),guest=rooms.join(host.code);
+  rooms.action(host.code,host.token,{type:'start'});
+  const room=rooms.rooms.get(host.code),b=room.battle;
+  const plant=b.addUnit('plants','pea',1,4,3);
+  const shield=b.addUnit('zombies','shield',1,4,3);
+  setUnitWorldPos(plant,-.75,-.2);setUnitWorldPos(shield,.75,.3);
+  plant.maxHp=4000;
+  rooms.action(host.code,host.token,{type:'ready'});
+  rooms.action(host.code,guest.token,{type:'ready'});
+  shield.mp=shield.maxMp;
+  const panels=['host','guest'].map(seat=>{
+    const events=[];
+    const client=new Remote((state,batch)=>events.push(...batch),()=>{});
+    return {seat,client,events};
+  });
+  const deliver=()=>{
+    for(const {client,seat} of panels)client.accept(JSON.parse(JSON.stringify(rooms.state(room,seat,client.seq))));
+  };
+  for(let frame=0;frame<32;frame++){
+    rooms.tick(1/30);
+    if(frame%3===0)deliver();
+  }
+  deliver();deliver();
+  for(const {events} of panels){
+    const own=events.filter(e=>e.id===shield.id);
+    const windup=own.find(e=>e.type==='skillWindup');
+    const starts=own.filter(e=>e.type==='meleeSkill'&&e.cue==='start');
+    const contacts=own.filter(e=>e.type==='meleeSkill'&&e.cue==='contact');
+    assert.equal(starts.length,1);
+    assert.equal(contacts.length,1);
+    assert.equal(own.filter(e=>e.type==='skillRelease').length,1);
+    assert.ok(windup.at<starts[0].at&&starts[0].at<contacts[0].at);
+  }
+  assert.deepEqual(panels[0].events,panels[1].events);
 });
 
 test('6-round scoring (R1-4 = 1pt, R5-6 = 2pt), overtime tiebreaker, Round-5 Targeted 5-star Ascension, and consumable persistence',()=>{

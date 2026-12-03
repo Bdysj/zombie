@@ -1,0 +1,56 @@
+import {cueLayer as layer,cueSound as sound} from './cue-player.js';
+
+export const statusAudioCues={
+  'status:bleed':sound(.30,.56,4,[
+    layer(540,230,.42,.004,6.1,{wave:'bubble',delay:.05}),
+    layer(360,160,.31,.004,6.4,{wave:'bubble',delay:.11}),
+  ],[layer(4600,1250,.72,.001,7,{noiseType:'white',filter:'bp',q:1.6})],{seed:0x7111}),
+  'status:bleedTick':sound(.18,.42,3,[
+    layer(940,290,.58,.001,7.4,{wave:'bubble',modulation:.30}),
+    layer(440,170,.24,.003,8,{wave:'bubble',delay:.035}),
+  ],[layer(1700,520,.38,.003,7,{noiseType:'pink',filter:'bp'})],{seed:0x7112}),
+  'status:freeze':sound(.46,.69,4,[
+    layer(2020,1170,.54,.002,4.8,{wave:'glass'}),
+    layer(2880,2090,.23,.01,5.8,{wave:'glass',delay:.052}),
+    layer(1280,1760,.26,.008,6,{wave:'glass',delay:.10}),
+  ],[layer(6200,2100,.66,.002,4.8,{noiseType:'crackle',filter:'hp',q:1.3})],
+  {reverb:.22,reverbTime:.38,reverbTone:4700,seed:0x7121}),
+  'status:thaw':sound(.28,.48,3,[
+    layer(2110,1300,.43,.002,6.4,{wave:'glass'}),
+    layer(770,290,.35,.004,8,{wave:'bubble',delay:.091}),
+  ],[layer(3800,1450,.54,.003,6.9,{noiseType:'crackle',filter:'bp',q:1.45})],{seed:0x7122}),
+  'status:frenzy:plants':sound(.53,.67,4,[
+    layer(280,445,.71,.045,3.9,{wave:'effort',pitchLfo:.19,pitchLfoRate:8}),
+    layer(588,880,.33,.039,4.8,{wave:'reed',delay:.035}),
+    layer(880,1090,.21,.031,5.1,{wave:'bell',delay:.12}),
+  ],[layer(1750,3050,.72,.035,4.3,{noiseType:'pink',filter:'bp',q:1.55,flutter:.4})],
+  {reverb:.16,reverbTime:.32,seed:0x7131}),
+  'status:frenzy:zombies':sound(.56,.67,4,[
+    layer(135,249,.83,.055,3.5,{wave:'effort',modulation:.23,pitchLfo:.28,pitchLfoRate:12}),
+    layer(328,530,.38,.035,4.6,{wave:'effort',delay:.062,flutter:.18}),
+  ],[layer(900,2230,.57,.03,4.4,{noiseType:'pink',filter:'bp',q:1.35,flutter:.42})],
+  {reverb:.16,reverbTime:.35,seed:0x7132}),
+  'status:poison':sound(.31,.51,4,[
+    layer(260,490,.52,.008,5,{wave:'bubble'}),
+    layer(610,215,.49,.004,6,{wave:'bubble',delay:.062}),
+  ],[layer(2520,1020,.50,.02,4.8,{noiseType:'crackle',filter:'bp',flutter:.71})],{seed:0x7141}),
+  'status:burn':sound(.34,.54,4,[],
+  [layer(5300,750,.89,.009,5.2,{noiseType:'crackle',filter:'bp',flutter:.47}),
+    layer(1600,720,.51,.050,4.3,{noiseType:'pink',filter:'bp'})],{seed:0x7142}),
+  'status:corrosion':sound(.29,.55,4,[
+    layer(860,290,.37,.009,5.4,{wave:'metal',modulation:.28}),
+  ],[layer(4250,1240,.86,.004,5,{noiseType:'crackle',filter:'bp',flutter:.56})],{seed:0x7143}),
+  'status:shock':sound(.26,.56,4,[
+    layer(1390,780,.42,.002,5.4,{wave:'sq',flutter:.82,flutterRate:61}),
+    layer(780,1250,.27,.002,6,{wave:'tri',delay:.053}),
+  ],[layer(5400,1290,.62,.001,6,{noiseType:'crackle',filter:'bp',flutter:.63})],{seed:0x7144}),
+  'status:bind':sound(.27,.52,3,[
+    layer(440,235,.47,.004,6,{wave:'wood'}),
+    layer(870,530,.42,.003,7,{wave:'metal',delay:.063}),
+  ],[layer(2250,750,.60,.003,7,{noiseType:'pink',filter:'bp'})],{seed:0x7145}),
+  'status:stun':sound(.28,.48,4,[
+    layer(960,1040,.43,.003,5,{wave:'bell'}),
+    layer(1470,1550,.28,.003,5.5,{wave:'bell',delay:.053}),
+    layer(1190,1060,.30,.003,6,{wave:'bell',delay:.104}),
+  ],[],{seed:0x7146}),
+};

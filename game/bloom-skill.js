@@ -1,5 +1,5 @@
-import {RULES,cellX} from './config.js';
-import {clampBoardX,laneDistance,xDistance} from './board-occupancy.js';
+import {RULES,cellX,laneZ} from './config.js';
+import {aimOffset,aimVector,clampBoardX,laneDistance,radialContactDistance,xDistance} from './board-occupancy.js';
 import {anchorFinale,judgmentTargets,lockFinale,releaseFinale} from './finale-lock.js';
 import {EPS,skillStrike} from './plant-skill-projectiles.js';
 import {EFFECTS,statusOf} from './statuses.js';
@@ -67,6 +67,10 @@ export function bloomBand(lane){
 function targets(b,cast,s){
   const list=b.targets(cast.attack).filter(t=>!t.invulnerable);
   if(cast.star===4)return list.filter(t=>cast.rows.some(row=>laneDistance(t,row)<.5-EPS));
+  if(cast.star===1&&cast.aimDir)return list.filter(t=>{
+    const d=aimOffset(cast,t,cast.aimDir);
+    return Math.abs(d.side)<.5&&d.ahead>=-EPS&&d.ahead<=s.reach*RULES.cell+EPS;
+  });
   return list.filter(t=>(cast.star===1?laneDistance(t,cast.lane)<=EPS:cast.rows.some(row=>laneDistance(t,row)<.5-EPS))&&
     atDistance(cast,t)>=-EPS&&atDistance(cast,t)<=s.reach*RULES.cell+EPS);
 }
@@ -122,11 +126,16 @@ export function bloomBombX(cast,age){
 function finishBomb(b,cast,s,age){
   if(cast.blast||!ready(age,s.launch))return;
   const x=bloomBombX(cast,age),from=cast.bombX??cast.x;
+  const lane=cast.lane+((cast.aimLane??cast.lane)-cast.lane)*bloomProgress(age,s.launch,s.impact);
+  const fromZ=laneZ(cast.bombLane??cast.lane);
   cast.bombX=x;
-  const hit=targets(b,cast,s).filter(t=>xDistance(t,(from+x)*.5)<=Math.abs(x-from)*.5+.12)
+  cast.bombLane=lane;
+  const hit=targets(b,cast,s).filter(t=>cast.aimDir?
+    Number.isFinite(radialContactDistance(t,from,fromZ,x-from,laneZ(lane)-fromZ,.28)):
+    xDistance(t,(from+x)*.5)<=Math.abs(x-from)*.5+.12)
     .sort((a,c)=>atDistance(cast,a)-atDistance(cast,c)||a.id-c.id)[0];
   if(!hit&&!ready(age,s.impact))return;
-  const impact={x:hit?clampBoardX(hit.x):x,lane:cast.lane};
+  const impact={x:hit?clampBoardX(hit.x):x,lane:hit?.lane??lane};
   cast.blast=true;cast.impactX=impact.x;cast.blastAt=age;
   emit(b,cast,'bomb',impact);
   const limit=s.limit*(1-s.poisonShare);
@@ -215,12 +224,13 @@ export function tickBloom(b,u){
   if(!cast){
     if((u.bloomReadyAt??0)>b.time+EPS||b.time+s.duration>b.timeLimit+EPS)return;
     const aim={star:u.star,x:u.x,lane:u.lane,direction:u.direction,attack:b.attackContext(u),rows:bloomBand(u.lane)};
+    if(u.star===1&&u.autoSkillTarget)aim.aimDir=aimVector(u,u.autoSkillTarget);
     const wanted=u.star===5?(aim.attack.blindOrigin?[]:judgmentTargets(b,u)):
       targets(b,aim,s).sort((a,c)=>atDistance(aim,a)-atDistance(aim,c));
     if(!wanted.length)return;
     b.beginAbility(u);
     cast=u.skill={...aim,kind:BLOOM,id:b.nextId++,source:u.id,team:u.team,power:Math.min(u.damage,b.damage(u)),start:b.time,end:b.time+s.duration,
-      index:0,hits:{},aimX:clampBoardX(wanted[0].x)};
+      index:0,hits:{},aimX:clampBoardX(wanted[0].x),aimLane:aim.aimDir?wanted[0].lane:u.lane};
     u.bloomReadyAt=cast.end+s.cooldown;
     if(u.star===2||u.star===4)cast.sites=bloomSites(cast);
     if(u.star===2)cast.landed=0;

@@ -66,6 +66,9 @@ function oscSample(wave,phase,mod=0){
       // Breathy stealth bamboo flute / odd-harmonic clarinet woodwind
       return Math.sin(p)*.64+Math.sin(p*3)*.26+Math.sin(p*5)*.12+Math.sin(p*2)*.06;
     }
+    case 'effort':
+      return Math.tanh((Math.sin(p)*.52+Math.sin(p*2)*.39+Math.sin(p*3)*.29+
+        Math.sin(p*5)*.22+Math.sin(p*6)*.15)*1.2);
     case 'rubber':{
       // Comedic elastic spring / rubber ducky / pogo nasal twang
       return Math.sin(p)*.55+Math.sin(p*2.18)*.32+Math.sin(p*3.45)*.18+Math.sin(p*4.82)*.08;

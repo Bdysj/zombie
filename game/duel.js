@@ -13,7 +13,7 @@ import {configureShellTargets,pullShellProjectile,shellDamageFactor,tickShellZom
 import {RULES,PLANTS,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,cellX,laneZ,seededRandom,priceFor} from './config.js';
 import {nextLevelCost,rollShopStar,autochessNextLevelCost,autochessPopCap,autochessShopOdds} from './shop-rules.js';
 import {AUTOCHESS,BOARD_MID_X,advanceToNextPrep,autoAttackRange,beginAutoCombat,checkAutoRoundEnd,
-  findPrepTargetOrBlocker,initAutoChess,isCastingSkill,isConsumableUnit,isInPrepHalf,laneToZ,lockSkillTimers,
+  findPrepTargetOrBlocker,gainAutoMana,initAutoChess,isCastingSkill,isConsumableUnit,isInPrepHalf,laneToZ,lockSkillTimers,
   rollAutoCard,roundPoints,sellPriceFor,setUnitWorldPos,stepAutoBolt,stepAutoChessAI,stepAutoChessUnit,
   teamPopCap,teamPopCount,unitBodyRadius,unitMaxMp,zToLane} from './autochess.js';
 import {doomBlocksPlant,stepDoom,syncDoomCraters} from './doom-skill.js';
@@ -157,7 +157,11 @@ export class Duel{
  redRingouts=[];
  damageSources=new Map();
  get combatTime(){return this.phase==='prep'?0:Math.max(0,this.time-(this.combatStartedAt??0));}
- get timeLimit(){return this.training?Infinity:MATCH.duration;}
+ get timeLimit(){
+  if(this.training)return Infinity;
+  if(this.autoChess)return this.time+(this.phaseTimeLeft??0);
+  return MATCH.duration;
+ }
  get statuses(){return this.statusManager ??= new StatusManager(this);}
  get demoHost(){return this.units.find(u=>u.id===this.lab?.hostId);}
  warnings(){return [];}
@@ -173,7 +177,9 @@ export class Duel{
  rollBasicHit(u){const accuracy=normalAccuracy(u,this.time);return accuracy>=1||this.rng()<accuracy;}
  basicStrike(u,target,damage,options){if(this.canBasicAttack(u)&&this.rollBasicHit(u))return this.strike(u,target,damage,{...options,regularCritical:true});}
  cancelSkill(u){
-  const wasInterrupted=this.autoChess&&this.phase==='combat'&&u.manaCastActive&&isCastingSkill(u)&&u.hp>0;
+  const wasInterrupted=this.autoChess&&this.phase==='combat'&&u.hp>0&&
+   (u.manaWindup||u.manaCastActive&&isCastingSkill(u));
+  delete u.manaWindup;
   cancelSpecialPlant(this,u);
   finishFinalRoster(this,u);
   endMeleeCast(this,u,true);
@@ -912,7 +918,6 @@ export class Duel{
   if(!shotPreparing(s)&&pullShellProjectile(this,s)){
    reportProjectileContact(this,s,{surface:'intercept'});s.done=true;continue;
   }
-  if(s.mode==='autoBolt'){stepAutoBolt(this,s,dt);continue;}
   if(s.mode==='threepeater'){stepThreepeaterShot(this,s,dt);continue;}
   if(s.mode==='plantSkill'){
    if(s.specialPlant)stepSpecialShot(this,s,dt);
@@ -932,7 +937,7 @@ export class Duel{
    s.lane+=caster.lane-s.startLane;
    s.startLane=caster.lane;
    s.x=s.startX=caster.x;
-   if(s.mode==='radial')s.z=laneZ(caster.lane);
+   if(s.mode==='radial'||s.mode==='autoBolt')s.z=s.startZ=laneZ(caster.lane);
    if(s.mode==='repeaterBolt'){
     s.z=laneZ(caster.lane);
     const target=this.projectileTarget(s.targetId,s.attack);
@@ -940,6 +945,7 @@ export class Duel{
     s.direction=Math.sign(s.targetX-caster.x)||caster.direction;
    }
    s.launchedAt=this.time;
+   if(s.autoManaOnRelease)gainAutoMana(this,caster);
    if(s.mouthPrimary!==false){
     caster.mouthReleasedAt=this.time;
     caster.mouthReleasedDirection=s.direction;
@@ -949,6 +955,9 @@ export class Duel{
   }
   if(reflectSteelDomain(this,s)){
    reportProjectileContact(this,s,{surface:'armor'});s.done=true;continue;
+  }
+  if(s.mode==='autoBolt'){
+   s.t+=dt;stepAutoBolt(this,s,dt);continue;
   }
   s.t+=dt;
   const ordinaryGround=['bolt','repeaterBolt','radial'].includes(s.mode)&&!s.altitude&&!s.lifted&&!s.attack?.airborne;
@@ -1019,7 +1028,7 @@ export class Duel{
   const held=Math.max(0,Math.min(this.time,stop.until)-Math.max(this.time-dt,stop.started));
   if(!held)return;
   // Unit motions keep their current pose. Effects already released have their own clocks.
-  for(const motion of [unit.meleeCast,unit.knockFlight,unit.danceCast,unit.kingCast,unit.kingRise,unit.dolphinCast,unit.snorkelCast,unit.jackCast,unit.flagCast,unit.woodlandBasic,(['melee',THREEPEATER,BLOOM,KERNEL,CABBAGE,...SUPPORT_PLANTS,...OFFENSE_PLANTS,...ECONOMY_PLANTS,...SPECIAL_PLANTS,...SKILL_PLANTS,...FORTRESS_PLANTS].includes(unit.skill?.kind)||[DOOM_SHROOM,...MELON_PLANTS].includes(unit.skill?.kind)&&unit.skill.star<5||unit.skill?.kind===WOODLAND_MUSHROOM&&unit.skill.star!==3)?unit.skill:null,unit.impAction,unit.pixelCast,unit.charge,unit.redFlash,
+  for(const motion of [unit.manaWindup,unit.meleeCast,unit.knockFlight,unit.danceCast,unit.kingCast,unit.kingRise,unit.dolphinCast,unit.snorkelCast,unit.jackCast,unit.flagCast,unit.woodlandBasic,(['melee',THREEPEATER,BLOOM,KERNEL,CABBAGE,...SUPPORT_PLANTS,...OFFENSE_PLANTS,...ECONOMY_PLANTS,...SPECIAL_PLANTS,...SKILL_PLANTS,...FORTRESS_PLANTS].includes(unit.skill?.kind)||[DOOM_SHROOM,...MELON_PLANTS].includes(unit.skill?.kind)&&unit.skill.star<5||unit.skill?.kind===WOODLAND_MUSHROOM&&unit.skill.star!==3)?unit.skill:null,unit.impAction,unit.pixelCast,unit.charge,unit.redFlash,
    unit.redPunch,unit.redAscend,unit.zomboniCast,unit.newsTear,unit.reserveCast,unit.almanacCast,
    unit.poleCast&&!unit.poleCast.launched?unit.poleCast:null]){
     if(!motion)continue;
@@ -1138,11 +1147,12 @@ export class Duel{
       (!this.canAttack(u)||u.vineSwallow||u.grabbedBy||u.jackRetreat)){
     cancelDancer(this,u);cancelKing(this,u);
    }
-   if(u.hp<=0||u.reserveCharm?.special||u.supportLostAt!==undefined||u.jackRetreat||u.finaleLock&&!u.finaleLock.allowsAttack||u.vineSwallow||u.grabbedBy||u.chargeHeldBy||u.knockFlight||u.rebirthLeft>0||statusOf(u,'timeStop',this.time))continue;
+   if(u.hp<=0||u.reserveCharm?.special||u.supportLostAt!==undefined)continue;
    if(this.autoChess){
     stepAutoChessUnit(this,u,dt,runNativeUnit);
     continue;
    }
+   if(u.jackRetreat||u.finaleLock&&!u.finaleLock.allowsAttack||u.vineSwallow||u.grabbedBy||u.chargeHeldBy||u.knockFlight||u.rebirthLeft>0||statusOf(u,'timeStop',this.time))continue;
    if((this.fullBoard||this.aiTeam)&&this.canAttack(u))this.faceArenaOpponent(u);
    const wasCasting=u.danceCast||u.flagCast;
    if(u.type===IMP_ZOMBIE||u.type===ZOMBONI_ZOMBIE||u.type===PIXEL_ZOMBIE||RESERVE_ZOMBIES[u.type])u.mode='idle';
