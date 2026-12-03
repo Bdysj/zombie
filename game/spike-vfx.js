@@ -185,13 +185,10 @@ export class SpikeVFX{
   if(e.type==='spikeCancel')return;
   if(e.type==='spikeStart'){
    this.burst(rock,e.x,.12,laneZ(e.lane),quality.burst,e.at);
-   effects.spikeAudio(rock,'rise');
   }else if(e.type==='spikeVerdict'){
    effects.shake=Math.max(effects.shake,rock?.45:.32);
-   effects.spikeAudio(rock,'verdict');
    for(const t of e.targets)this.burst(rock,t.x,.74,laneZ(t.lane),quality.burst*2,e.at,true,(t.id%6)*.71+.1);
   }else if(e.type==='spikeBeat'){
-   effects.spikeAudio(rock,e.hold?'hold':e.clash?'clash':'rise');
    if(e.hold)return;
    if(e.clash)effects.shake=Math.max(effects.shake,rock?.32:.19);
    const wide=e.star===5,sites=wide?9:6;
@@ -200,7 +197,6 @@ export class SpikeVFX{
     this.burst(rock,x,.12,wide?laneZ(i%RULES.lanes):laneZ(e.lane)+(i%3-1)*.98,quality.burst,e.at,e.clash);
    }
   }else if(['spikeHit','spikeReflect','spikeInfect','spikeLockHit'].includes(e.type)){
-   effects.spikeAudio(rock,e.type==='spikeInfect'?'rise':'hit');
    if(e.type==='spikeHit'&&rock)effects.shake=Math.max(effects.shake,e.star>=3?.13:.055);
    for(const t of e.targets)this.burst(rock,t.x,.14,laneZ(t.lane),quality.burst*(e.type==='spikeLockHit'?.43:1),e.at);
   }

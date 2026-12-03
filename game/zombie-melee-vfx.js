@@ -241,14 +241,13 @@ export class ZombieMeleeVFX{
             {air:true,y:.69,width:.96,height:.43,life:.27,rotation:direction<0?Math.PI:0,strength:.84});
           effects.shake=Math.max(effects.shake,cue==='slam'?.049:.023);
         }
-        effects.tone(heavy?'boom':cue==='bite'?'break':'shot');
       }
       if(cue==='verdict'){
         this.surface(x+direction*1.22,lane,at,'claw',0xdf303a,
           {air:true,y:.67,width:2.35,height:1.09,rotation:-direction*.15,life:.49});
         this.surface(x,lane,at,'fan',0x74a959,{width:3.95,height:1.13,
           rotation:direction===-1?Math.PI:0,strength:.77,life:.52});
-        haze(DARK,2.1);effects.shake=Math.max(effects.shake,.067);effects.tone('boom');
+        haze(DARK,2.1);effects.shake=Math.max(effects.shake,.067);
         for(const mark of e.victims)this.shatter(mark,at,'undead',quality);
       }
       return;
@@ -264,36 +263,36 @@ export class ZombieMeleeVFX{
           strength:.83,life:final?.70:.41});
         this.surface(lead,lane,at,'haze',0x8c7b60,{width:final?3.7:1.7,height:1.24,strength:.44});
         burst(final?GOLD:SILVER,final?46:20,final?3.7:2.8);
-        effects.shake=Math.max(effects.shake,final?.087:.036);effects.metalTone(final?1:.45);
+        effects.shake=Math.max(effects.shake,final?.087:.036);
         break;
       }
       case 'catch':
-        burst(GOLD,28,2.2,.048,{y:.15});wave(SILVER,1.05,{strength:.53});effects.metalTone(.35);break;
+        burst(GOLD,28,2.2,.048,{y:.15});wave(SILVER,1.05,{strength:.53});break;
       case 'absorb':{
         const entry=this.entries.get(e.id);
         if(entry)entry.absorbAt=at-(entry.cast.started??at);
         const p=groundPoint(x+direction*.53,lane,.72);
         this.splinters.burst(p,at,{count:Math.ceil(13*quality),color:GOLD,speed:1.3,life:.36,
           pull:{position:p,from:at+.09,until:at+.32}});
-        this.flares.set(e.id,at);effects.metalTone(.18);break;
+        this.flares.set(e.id,at);break;
       }
       case 'fan':
         this.surface(x,lane,at,'fan',0xe9a84d,{width:5.8,height:3.22,rotation:direction===-1?Math.PI:0,life:.67});
         this.surface(x,lane,at,'fan',SILVER,{width:4.45,height:2.2,rotation:direction===-1?Math.PI:0,life:.42,strength:.80});
         for(let i=0;i<6;i++)this.surface(x+direction*(.96+i*.37),lane+(i%3-1)*.52,at,'rift',GOLD,
           {air:true,y:.62+(i%2)*.22,width:.69,height:.17,rotation:i%2?.3:-.25,delay:i*.025,life:.32});
-        burst(SILVER,40,3.8);effects.shake=Math.max(effects.shake,.041);effects.metalTone(.7);break;
+        burst(SILVER,40,3.8);effects.shake=Math.max(effects.shake,.041);break;
       case 'plantShield':
         for(let i=0;i<3;i++)wave(i%2?GOLD:SILVER,2.25+i*.68,{delay:i*.063,life:.60,strength:.87-i*.17});
-        haze(0x8b7951,2.36);burst(SILVER,78,3.8,.064);effects.metalTone(1);effects.shake=Math.max(effects.shake,.064);break;
+        haze(0x8b7951,2.36);burst(SILVER,78,3.8,.064);effects.shake=Math.max(effects.shake,.064);break;
       case 'rift':
-        burst(GOLD,35,3.2,.077,{y:2.3,life:.93});effects.metalTone(.61);break;
+        burst(GOLD,35,3.2,.077,{y:2.3,life:.93});break;
       case 'lockPlates':
         for(const i of [-1,1]){
           this.surface(i*5.7,4+i*2.7,at,'wave',SILVER,{width:2.1,height:1.6,strength:.68});
           this.splinters.burst(groundPoint(i*5.7,4+i*2.7,1.4),at,{count:Math.ceil(19*quality),color:GOLD,speed:2.6});
         }
-        effects.metalTone(.54);break;
+        break;
       case 'refract':
         for(let i=0;i<10;i++){
           const px=Math.cos(i*2.7+at)*6,r=4+Math.sin(i*1.9-at)*3.8;
@@ -318,7 +317,7 @@ export class ZombieMeleeVFX{
         this.splinters.burst(groundPoint(0,4,1.8),at,{color:GOLD,count:Math.ceil(128*quality),speed:4.1,life:1.80,
           pull:{position:groundPoint(0,4,3.5),from:at+.24,until:at+.94}});
         break;
-      case 'heartbeat':effects.metalTone(1,true);break;
+      case 'heartbeat':break;
       case 'drop':
         for(let i=0;i<7;i++)this.surface((i-3)*1.43,4+(i%2)*.64,at,'rift',i%2?GOLD:SILVER,
           {air:true,y:2.8-(i%3)*.48,width:1.60,height:.32,life:.25,rotation:1.44+(i-3)*.15});
@@ -337,7 +336,7 @@ export class ZombieMeleeVFX{
         const pull={position:groundPoint(x+direction*.32,lane,.76),from:at+.59,until:at+1.29};
         for(let i=0;i<7;i++)this.splinters.burst(groundPoint((i-3)*1.83,4+Math.sin(i*2.2)*2.6,.6),at,
           {count:Math.ceil(42*quality),color:i%2?GOLD:SILVER,speed:5.4+(i%3)*1.04,size:.089,life:1.52,pull,trail:true});
-        effects.shake=Math.max(effects.shake,.144);effects.metalTone(1);break;
+        effects.shake=Math.max(effects.shake,.144);break;
       }
       case 'verdict':
         for(const mark of e.victims)this.shatter(mark,at,'steel',quality);

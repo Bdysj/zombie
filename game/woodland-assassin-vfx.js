@@ -541,15 +541,11 @@ export class WoodlandAssassinVFX{
     const {effects,reduced}=this.world;
     if(e.type==='woodlandBasicHit'||e.type==='woodlandContact'){
       this.swings.push(e);
-      if(e.type==='woodlandBasicHit')effects.tone('shot');
     }
-    if(e.type==='woodlandHold')effects.metalTone(.36,true);
     if(e.type==='woodlandFinish'){
-      effects.metalTone(e.star===4?.79:.38);
       if(!reduced&&e.star===4)effects.shake=Math.max(effects.shake,.052);
     }
     if(e.type==='woodlandVerdict'){
-      effects.metalTone(1);effects.tone('break');
       if(!reduced)effects.shake=Math.max(effects.shake,.086);
     }
   }

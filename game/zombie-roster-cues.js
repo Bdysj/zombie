@@ -2,98 +2,326 @@ import {cueLayer as layer,cueSound as sound} from './cue-player.js';
 import {PINK,ARCADE,LADDER,CATAPULT,GIANT,MECH,CATAPULT_FINALE_RELEASES,
  CATAPULT_FINALE_LANDINGS,LADDER_FINALE_LANDINGS,MECH_FINALE_PINS} from './final-roster-cards.js';
 
-const tone=(from,to,level,delay=0)=>layer(from,to,level,.004,5.3,{delay,modulation:.4});
-const noise=(from,to,level,delay=0,flutter=0)=>layer(from,to,level,.007,4.1,{delay,flutter});
-const cue=(duration,gain,tones=[],noises=[])=>sound(duration,gain,6,tones,noises);
-const chip=(from,to,level,delay=0)=>[tone(from,to,level,delay),tone(from*3,to*3,level*.25,delay),
- tone(from*5,to*5,level*.11,delay)];
-const stone=[tone(146,61,.71),tone(395,208,.37),tone(782,565,.13)];
-const steel=[tone(309,178,.46),tone(1028,812,.27),tone(2411,2240,.18)];
-const wood=[tone(215,110,.64),tone(480,316,.31),tone(826,590,.14)];
-const split=[noise(4140,1010,.72),noise(1880,630,.44,.029)];
+const tone=(from,to,level,delay=0,extra={})=>layer(from,to,level,.003,5.0,{delay,modulation:.34,...extra});
+const noise=(from,to,level,delay=0,flutter=0,extra={})=>layer(from,to,level,.005,3.9,{delay,flutter,noiseType:'pink',filter:'lp',...extra});
+const cue=(duration,gain,tones=[],noises=[],fx={})=>sound(duration,gain,6,tones,noises,fx);
+
+// Authentic retro 8-bit chiptune square-wave stack with punchy low triangle body
+const chip=(from,to,level,delay=0)=>[
+  layer(from,to,level,.002,5.2,{delay,wave:'sq'}),
+  layer(from*.5,to*.5,level*.58,.002,4.8,{delay,wave:'tri'}),
+  layer(from*2,to*2,level*.22,.002,6.4,{delay,wave:'sq'}),
+];
+const stone=[
+  layer(118,40,.84,.002,4.4,{wave:'sub',punch:1.55}),
+  layer(280,126,.44,.002,5.6,{wave:'punch'}),
+  layer(640,380,.20,.003,6.0,{wave:'wood'}),
+];
+const steel=[
+  layer(186,74,.58,.002,5.2,{wave:'sub',punch:1.2}),
+  layer(520,390,.42,.001,4.6,{wave:'metal'}),
+  layer(1620,1440,.24,.001,5.2,{wave:'metal',delay:.005}),
+];
+const wood=[
+  layer(174,78,.72,.002,5.4,{wave:'wood',punch:1.2}),
+  layer(410,248,.36,.002,5.8,{wave:'wood'}),
+  layer(760,510,.16,.003,6.2,{wave:'tri'}),
+];
+const split=[
+  noise(3200,720,.82,0,.22,{noiseType:'crackle',filter:'lp'}),
+  noise(1360,360,.62,.022,.28),
+];
 
 export const zombieRosterCues={
- cloth:cue(.17,.37,[],[noise(520,2070,.91,0,.30),noise(3380,870,.43,.043,.22)]),
- reel:cue(.32,.42,[tone(715,465,.45),tone(1430,1230,.17,.068)],
-  [noise(2730,660,.64,.014,.82)]),
- ribbon:cue(.22,.45,[tone(620,273,.17)],[noise(2460,602,.84,0,.37)]),
- ribbonTight:cue(.19,.58,[tone(870,1290,.41),tone(1500,725,.22,.041)],[noise(4220,1510,.76)]),
- clawUp:cue(.13,.59,[tone(579,290,.39)],[noise(2520,1420,1)]),
- clawDown:cue(.20,.66,[tone(384,173,.58)],[noise(3220,710,.89),noise(1200,402,.35,.038)]),
- scissors:cue(.35,.72,steel,[noise(4530,1530,.87),noise(2530,750,.65,.027)]),
- pinkVerdict:cue(.83,.89,[...steel,tone(171,92,.48),tone(1160,663,.22,.037)],
-  [noise(5600,2010,1.05),noise(3030,510,.61,.021),noise(2630,943,.47,.13,.65)]),
- silkShard:cue(.36,.53,[tone(995,463,.19)],[noise(4470,730,.86,0,.55)]),
+ // ---- 1. 粉发僵尸 (PINK): crisp silk whips, spool whir, razor-sharp steel shears ----
+ cloth:cue(.20,.48,[],[
+  noise(620,2150,.92,0,.28,{filter:'bp',q:1.2}),
+  noise(2600,680,.48,.038,.20,{filter:'bp'}),
+ ],{drive:1.25,reverb:.20,reverbTime:.38,reverbTone:2200}),
 
- select:cue(.35,.39,[...chip(280,280,.29),...chip(428,428,.24,.077),...chip(571,571,.18,.156)]),
- dash:cue(.20,.34,[...chip(180,280,.36),...chip(280,430,.31,.058)], [noise(1710,620,.49,.08)]),
- frameScan:cue(.43,.40,[...chip(305,305,.26),...chip(458,320,.21,.09)], [noise(1360,2520,.52,0,.63)]),
- reverseScan:cue(.48,.40,[...chip(605,305,.28,.038),...chip(218,218,.24,.16)], [noise(2600,1090,.52,.06,.58)]),
- jab:cue(.13,.61,chip(359,245,.61),[noise(1660,720,.80)]),
- hook:cue(.21,.69,[...chip(295,149,.62),tone(113,76,.38)],[noise(2340,507,.78)]),
- recordCyan:cue(.16,.53,chip(507,399,.46),[noise(1090,570,.56)]),
- recordPink:cue(.18,.54,chip(556,780,.46,.012),[noise(2840,1110,.59)]),
- recordGold:cue(.20,.56,[tone(462,212,.56),tone(1391,637,.22)],[noise(1840,627,.58)]),
- frameJoin:cue(.30,.72,[...chip(390,206,.37),...chip(525,262,.28),...chip(660,330,.18),tone(133,64,.57)],
-  [noise(2610,692,.85)]),
- arcadeVerdict:cue(.72,.85,[...chip(450,182,.43),tone(123,61,.78),...chip(685,433,.26,.083),...chip(330,164,.22,.196)],
-  [noise(3300,830,1.03),noise(2230,693,.41,.105,.88)]),
- pixelShard:cue(.37,.47,[...chip(740,493,.21),...chip(412,190,.29,.046),...chip(295,163,.12,.104)], [noise(1980,1170,.35)]),
+ reel:cue(.36,.52,[
+  tone(640,420,.42,0,{wave:'metal'}),
+  tone(1280,1080,.22,.06,{wave:'glass'}),
+ ],[noise(2280,580,.66,.012,.78,{filter:'bp'})],{drive:1.28,reverb:.26,reverbTime:.48}),
 
- latch:cue(.22,.48,[tone(692,558,.52),tone(1234,962,.36,.048)],[noise(2590,633,.56)]),
- cable:cue(.44,.43,[tone(237,471,.42),tone(313,700,.22,.057)],[noise(1230,2330,.54,.03,.52)]),
- rung:cue(.18,.49,wood,[noise(1620,848,.48)]),
- ladderSet:cue(.26,.56,wood,[noise(1230,360,.78),noise(2220,685,.38,.043)]),
- ladderSweep:cue(.24,.63,[...wood,tone(1190,806,.19,.041)],[noise(2770,613,.73)]),
- ladderBack:cue(.28,.67,[...wood,tone(1480,906,.28,.027)],[noise(3070,781,.85)]),
- railLow:cue(.26,.61,[tone(178,89,.59),tone(508,293,.31)],[noise(1540,470,.86)]),
- railHigh:cue(.30,.66,[...wood,tone(1420,1070,.37)],[noise(2890,806,.68)]),
- bridgeDrop:cue(.45,.75,[...wood,tone(110,61,.59),tone(861,468,.21,.081)],[noise(2250,323,1.12),noise(1630,430,.41,.11,.33)]),
- ladderVerdict:cue(.91,.88,[...wood,tone(124,57,.77),tone(620,405,.36,.038),tone(979,624,.22,.092)],
-  [noise(2550,430,.96),noise(1860,531,.70,.07,.66)]),
- woodShard:cue(.43,.51,[tone(712,395,.36),tone(1201,901,.22,.035)],[noise(3890,724,.76,0,.37)]),
+ ribbon:cue(.26,.58,[
+  tone(480,210,.28,0,{wave:'tri'}),
+ ],[noise(2180,520,.92,0,.34,{filter:'bp',q:1.35})],{drive:1.32,reverb:.24,reverbTime:.46}),
 
- wheel:cue(.36,.45,[tone(373,184,.48),tone(663,268,.23,.069)],[noise(1450,407,.88,0,.56)]),
- sling:cue(.24,.59,[tone(177,89,.60),tone(392,175,.29)],[noise(2030,593,.76),noise(926,350,.64,.023,.63)]),
- airStone:cue(.83,.27,[tone(594,461,.28)],[noise(1270,2000,.71,0,.61)]),
- airWeight:cue(.83,.32,[tone(353,257,.43)],[noise(841,1570,.84,0,.46)]),
- pebble:cue(.21,.61,[tone(286,141,.51),tone(779,497,.32)],[noise(2090,619,.81)]),
- stoneHit:cue(.38,.72,stone,[noise(1830,429,1.02),noise(2680,711,.55,.063,.62)]),
- stoneSkip:cue(.19,.63,[tone(326,197,.49),tone(613,568,.29)],[noise(2810,828,.86)]),
- stoneSplit:cue(.39,.68,[...stone,tone(629,476,.21,.066)],[noise(4260,908,.93),noise(2880,420,.64,.061,.72)]),
- stoneDrill:cue(.55,.74,[...stone,tone(113,62,.68,.10)],[noise(1400,209,1.04,0,.41),noise(3160,543,.64,.094,.69)]),
- catapultVerdict:cue(.91,.90,[...stone,tone(124,53,.78),tone(233,83,.53,.071)],
-  [noise(2910,370,1.06),noise(2110,692,.66,.064,.77)]),
- gravelShard:cue(.40,.49,[tone(753,456,.36)],[noise(3930,892,.75,0,.74),noise(2360,633,.41,.084,.62)]),
+ ribbonTight:cue(.24,.68,[
+  tone(780,1240,.46,0,{wave:'metal'}),
+  tone(1420,690,.28,.038,{wave:'glass'}),
+ ],[noise(3400,1150,.82,0,.2,{filter:'bp'})],{drive:1.42,reverb:.32,reverbTime:.58}),
 
- grip:cue(.24,.43,[tone(195,146,.38)],[noise(894,363,.83,0,.44),noise(1840,678,.32,.041)]),
- rockDrag:cue(.54,.43,[tone(137,114,.54)],[noise(713,1104,.92,0,.69),noise(2280,580,.47,.095,.65)]),
- stomp:cue(.29,.65,[tone(128,73,.69),tone(379,238,.40)],[noise(1360,276,.94)]),
- rockNear:cue(.38,.67,stone,[noise(1310,305,.99,0,.51)]),
- rockFar:cue(.52,.73,[...stone,tone(104,55,.53,.07)],[noise(1700,388,1,.012,.62)]),
- hammer:cue(.48,.79,[...stone,tone(102,57,.64)],[noise(2300,382,1.02),noise(1320,316,.47,.068)]),
- giantVerdict:cue(1.05,.89,[...stone,tone(118,54,.82),tone(389,181,.42,.054),tone(95,55,.44,.14)],
-  [noise(3050,399,1.02),noise(1720,320,.63,.08,.62)]),
+ clawUp:cue(.18,.72,[
+  layer(164,68,.54,.002,6.0,{wave:'sub',punch:1.1}),
+  tone(520,250,.42,0,{wave:'metal'}),
+ ],[noise(2380,980,.96,0,0,{filter:'bp'})],{drive:1.52,reverb:.24,reverbTime:.44}),
 
- cockpit:cue(.21,.39,[tone(488,340,.42),tone(783,729,.23,.057)],[noise(2500,760,.54)]),
- piston:cue(.37,.58,[tone(171,80,.65),tone(425,266,.31)],[noise(1540,353,.82,0,.45)]),
- coldValve:cue(.25,.63,[tone(993,463,.36),tone(1486,978,.23)],[noise(4150,1490,.83,0,.26)]),
- ignition:cue(.29,.68,[tone(181,75,.63),tone(325,153,.29)],[noise(806,259,.93,0,.65),noise(2420,707,.55)]),
- airIce:cue(.83,.30,[tone(853,535,.19)],[noise(2950,1250,.76,0,.62)]),
- airFire:cue(.83,.30,[tone(133,109,.37)],[noise(1070,605,.85,0,.63)]),
- iceContact:cue(.32,.68,[tone(1130,460,.32),tone(2470,1380,.19)],split),
- fireContact:cue(.36,.71,[tone(146,68,.62),tone(308,154,.26)],[noise(2670,501,1.01,0,.75)]),
- steam:cue(.48,.72,[tone(254,91,.62),tone(128,56,.50)],[noise(2260,478,.92,0,.49),noise(3460,1080,.46,.08,.45)]),
- mechPin:cue(.35,.71,[...steel,tone(157,68,.57)],[noise(2630,440,.99)]),
- reactorCold:cue(.90,.17,[tone(532,501,.28),tone(1180,1003,.12)],[noise(2680,1430,.73,0,.61)]),
- reactorHot:cue(.90,.18,[tone(134,97,.45),tone(246,187,.19)],[noise(965,395,.84,0,.71)]),
- mechVerdict:cue(.96,.90,[...steel,tone(124,54,.83),tone(429,179,.37,.058)],
-  [...split,noise(1620,439,.96),noise(3220,1090,.45,.12,.67)]),
- thermalShard:cue(.39,.55,[tone(1640,948,.23),tone(608,251,.28,.043)],split),
- armoredContact:cue(.23,.55,steel,[noise(4430,1070,.79)]),
- blockedStone:cue(.20,.56,[tone(407,137,.49)],[noise(1840,594,.83)]),
- bodyContact:cue(.16,.43,[tone(491,171,.49)],[noise(2420,814,.66)]),
- ember:cue(.26,.26,[tone(269,118,.15)],[noise(2860,912,.84,0,.78)]),
+ clawDown:cue(.25,.78,[
+  layer(136,48,.68,.002,5.2,{wave:'sub',punch:1.35}),
+  tone(340,148,.52,0,{wave:'wood'}),
+ ],[noise(2800,580,.94),noise(920,240,.58,.025,0,{noiseType:'brown'})],{drive:1.68,reverb:.30,reverbTime:.55}),
+
+ scissors:cue(.40,.84,steel,[
+  noise(3800,1150,.92,0,0,{filter:'bp',q:1.5}),
+  noise(1950,520,.72,.024),
+ ],{drive:1.65,reverb:.38,reverbTime:.78,reverbTone:2400}),
+
+ pinkVerdict:cue(1.15,.94,[
+  ...steel,
+  layer(96,34,.86,.002,3.4,{wave:'sub',punch:1.85}),
+  tone(1040,580,.30,.036,{wave:'metal'}),
+ ],[
+  noise(4200,1350,1.06,0,0,{filter:'bp'}),
+  noise(2200,360,.82,.020),
+  noise(1950,620,.58,.12,.60,{noiseType:'crackle'}),
+ ],{drive:2.05,reverb:.64,reverbTime:1.55,reverbTone:1900,
+  echo:[{delay:.20,gain:.30,pan:-.48,lp:1700},{delay:.44,gain:.18,pan:.50,lp:1100}]}),
+
+ silkShard:cue(.38,.58,[tone(880,410,.24,0,{wave:'glass'})],[
+  noise(3600,620,.88,0,.52,{filter:'bp'}),
+ ],{drive:1.25,reverb:.36,reverbTime:.72,reverbTone:2400}),
+
+ // ---- 2. 复古像素僵尸 (ARCADE): punchy 8-bit chiptune square/tri + CRT glitch bursts ----
+ select:cue(.36,.52,[...chip(280,280,.36),...chip(428,428,.30,.075),...chip(571,571,.24,.152)],[],{drive:1.35,reverb:.18,reverbTime:.35}),
+ dash:cue(.22,.46,[...chip(180,300,.42),...chip(300,460,.36,.054)],[noise(1620,540,.54,.07)],{drive:1.4,reverb:.14,reverbTime:.28}),
+ frameScan:cue(.45,.48,[...chip(305,305,.30),...chip(458,320,.26,.09)],[noise(1280,2350,.56,0,.60,{filter:'bp'})],{drive:1.3,reverb:.10,reverbTime:.24}),
+ reverseScan:cue(.48,.48,[...chip(605,305,.32,.038),...chip(218,218,.28,.16)],[noise(2380,980,.56,.05,.55,{filter:'bp'})],{drive:1.3,reverb:.18,reverbTime:.34}),
+
+ jab:cue(.17,.74,[
+  layer(156,52,.62,.002,6.0,{wave:'sub',punch:1.35}),
+  ...chip(340,210,.58),
+ ],[noise(1520,540,.84)],{drive:1.68,reverb:.16,reverbTime:.30}),
+
+ hook:cue(.25,.82,[
+  layer(118,38,.78,.002,4.8,{wave:'sub',punch:1.6}),
+  ...chip(280,136,.64),
+ ],[noise(2050,390,.86),noise(560,120,.64,.012,0,{noiseType:'brown'})],{drive:1.85,reverb:.24,reverbTime:.48}),
+
+ recordCyan:cue(.18,.64,[...chip(495,380,.52)],[noise(1080,520,.58)],{drive:1.45,reverb:.18,reverbTime:.34}),
+ recordPink:cue(.20,.64,[...chip(540,760,.52,.010)],[noise(2480,960,.62)],{drive:1.45,reverb:.20,reverbTime:.38}),
+ recordGold:cue(.22,.66,[layer(440,196,.58,.002,5.0,{wave:'sq'}),layer(1320,587,.26,.002,5.6,{wave:'tri'})],[noise(1720,560,.62)],{drive:1.5,reverb:.22,reverbTime:.42}),
+
+ frameJoin:cue(.38,.84,[
+  layer(108,36,.80,.002,4.2,{wave:'sub',punch:1.7}),
+  ...chip(390,196,.42),...chip(523,262,.32),...chip(659,330,.22),
+ ],[noise(2280,520,.92)],{drive:1.88,reverb:.38,reverbTime:.80,reverbTone:1800}),
+
+ arcadeVerdict:cue(1.08,.94,[
+  layer(96,28,.92,.002,3.2,{wave:'sub',punch:2.0}),
+  ...chip(440,165,.52),...chip(660,392,.34,.082),...chip(330,146,.28,.192),
+ ],[
+  noise(2800,580,1.08),
+  noise(620,96,1.02,.010,0,{noiseType:'brown'}),
+  noise(1980,580,.52,.10,.82,{noiseType:'crackle'}),
+ ],{drive:2.15,reverb:.62,reverbTime:1.45,reverbTone:1550,
+  echo:[{delay:.18,gain:.34,pan:-.50,lp:1400},{delay:.38,gain:.22,pan:.52,lp:950}]}),
+
+ pixelShard:cue(.40,.54,[...chip(720,460,.26),...chip(392,184,.34,.045),...chip(280,152,.18,.102)],[noise(1760,960,.38)],{drive:1.35,reverb:.30,reverbTime:.58}),
+
+ // ---- 3. 扶梯僵尸 (LADDER): hollow wood rungs, steel clasps, collapsing truss bridge ----
+ latch:cue(.24,.58,[tone(620,490,.54,0,{wave:'metal'}),tone(1180,910,.38,.044,{wave:'metal'})],[noise(2280,560,.58)],{drive:1.45,reverb:.24,reverbTime:.46}),
+ cable:cue(.48,.52,[tone(215,440,.46,0,{wave:'metal'}),tone(295,660,.26,.054,{wave:'tri'})],[noise(1120,2150,.58,.03,.48,{filter:'bp'})],{drive:1.35,reverb:.26,reverbTime:.55}),
+ rung:cue(.22,.62,wood,[noise(1480,680,.56)],{drive:1.48,reverb:.22,reverbTime:.40}),
+ ladderSet:cue(.30,.70,wood,[noise(1080,290,.86),noise(1960,560,.44,.038)],{drive:1.65,reverb:.28,reverbTime:.52}),
+ ladderSweep:cue(.28,.74,[...wood,tone(1080,720,.24,.036,{wave:'metal'})],[noise(2400,520,.82)],{drive:1.62,reverb:.26,reverbTime:.48}),
+ ladderBack:cue(.32,.78,[...wood,tone(1360,820,.32,.024,{wave:'metal'})],[noise(2650,640,.90)],{drive:1.7,reverb:.30,reverbTime:.56}),
+ railLow:cue(.30,.74,[layer(146,52,.72,.002,5.0,{wave:'sub',punch:1.4}),tone(460,250,.36,0,{wave:'wood'})],[noise(1360,360,.92)],{drive:1.72,reverb:.30,reverbTime:.58}),
+ railHigh:cue(.34,.78,[...wood,tone(1280,960,.42,0,{wave:'metal'})],[noise(2520,660,.76)],{drive:1.68,reverb:.32,reverbTime:.62}),
+
+ bridgeDrop:cue(.64,.88,[
+  ...wood,
+  layer(96,34,.86,.002,3.6,{wave:'sub',punch:1.75}),
+  tone(780,410,.28,.075,{wave:'metal'}),
+ ],[
+  noise(1920,240,1.16),
+  noise(460,76,1.12,.010,0,{noiseType:'brown'}),
+  noise(1420,360,.50,.10,.36,{noiseType:'crackle'}),
+ ],{drive:2.05,reverb:.52,reverbTime:1.25,reverbTone:820,
+  echo:[{delay:.20,gain:.28,pan:-.45,lp:720}]}),
+
+ ladderVerdict:cue(1.26,.95,[
+  ...wood,
+  layer(88,28,.92,.002,3.2,{wave:'sub',punch:1.95}),
+  tone(580,360,.40,.035,{wave:'metal'}),
+  tone(920,560,.26,.088,{wave:'metal'}),
+ ],[
+  noise(2150,310,1.08),
+  noise(480,68,1.22,.008,0,{noiseType:'brown'}),
+  noise(1620,420,.76,.065,.60,{noiseType:'crackle'}),
+ ],{drive:2.2,reverb:.66,reverbTime:1.65,reverbTone:780,
+  echo:[{delay:.22,gain:.34,pan:-.50,lp:680},{delay:.48,gain:.22,pan:.50,lp:460}]}),
+
+ woodShard:cue(.45,.58,[tone(640,340,.42,0,{wave:'wood'}),tone(1120,820,.26,.032,{wave:'wood'})],[noise(3200,580,.78,0,.35)],{drive:1.4,reverb:.32,reverbTime:.65}),
+
+ // ---- 4. 投石车僵尸 (CATAPULT): creaking timber sling, heavy boulders, shattering craters ----
+ wheel:cue(.40,.54,[tone(320,148,.54,0,{wave:'wood'}),tone(580,225,.28,.064,{wave:'wood'})],[noise(1240,320,.88,0,.52)],{drive:1.48,reverb:.24,reverbTime:.48}),
+ sling:cue(.28,.72,[layer(146,54,.72,.002,4.8,{wave:'wood',punch:1.35}),tone(350,146,.36,0,{wave:'wood'})],[
+  noise(1780,460,.82),noise(780,240,.72,.02,.56,{noiseType:'brown'}),
+ ],{drive:1.65,reverb:.28,reverbTime:.55}),
+ airStone:cue(.84,.32,[tone(510,390,.28,0,{wave:'tri'})],[noise(1080,1760,.74,0,.56,{filter:'bp'})],{drive:1.2}),
+ airWeight:cue(.84,.38,[tone(295,198,.46,0,{wave:'sub'})],[noise(680,1320,.88,0,.44,{filter:'lp'})],{drive:1.35}),
+ pebble:cue(.24,.70,[layer(220,84,.60,.002,5.6,{wave:'punch',punch:1.2}),tone(680,410,.34,0,{wave:'wood'})],[noise(1820,480,.84)],{drive:1.62,reverb:.24,reverbTime:.45}),
+
+ stoneHit:cue(.52,.86,stone,[
+  noise(1520,310,1.08),
+  noise(440,78,1.04,.008,0,{noiseType:'brown'}),
+  noise(2200,540,.60,.055,.58,{noiseType:'crackle'}),
+ ],{drive:2.0,reverb:.48,reverbTime:1.15,reverbTone:680}),
+
+ stoneSkip:cue(.24,.74,[layer(240,118,.58,.002,5.4,{wave:'punch',punch:1.2}),tone(540,480,.32,0,{wave:'wood'})],[noise(2380,640,.88)],{drive:1.62,reverb:.26,reverbTime:.48}),
+ stoneSplit:cue(.50,.82,[...stone,tone(560,390,.28,.055,{wave:'wood'})],[
+  noise(3400,680,.96,0,0,{noiseType:'crackle'}),
+  noise(1920,320,.78,.048,.66),
+ ],{drive:1.92,reverb:.44,reverbTime:1.05,reverbTone:820}),
+
+ stoneDrill:cue(.76,.88,[...stone,layer(86,32,.84,.08,3.2,{wave:'sub',punch:1.4})],[
+  noise(1120,165,1.14,0,.38,{noiseType:'brown'}),
+  noise(2650,420,.72,.082,.64,{noiseType:'crackle'}),
+ ],{drive:2.12,reverb:.56,reverbTime:1.35,reverbTone:640,echo:[{delay:.20,gain:.30,pan:-.44,lp:580}]}),
+
+ catapultVerdict:cue(1.38,.96,[
+  ...stone,
+  layer(84,26,.94,.002,3.0,{wave:'sub',punch:2.0}),
+  layer(184,58,.62,.065,3.8,{wave:'punch'}),
+ ],[
+  noise(2350,280,1.16),
+  noise(460,60,1.34,.006,0,{noiseType:'brown'}),
+  noise(1780,520,.76,.060,.70,{noiseType:'crackle'}),
+ ],{drive:2.35,reverb:.72,reverbTime:1.85,reverbTone:620,
+  echo:[{delay:.24,gain:.38,pan:-.54,lp:600},{delay:.54,gain:.26,pan:.54,lp:400}]}),
+
+ gravelShard:cue(.44,.56,[tone(640,360,.40,0,{wave:'wood'})],[
+  noise(3200,680,.80,0,.68,{noiseType:'crackle'}),
+  noise(1880,480,.48,.075,.56),
+ ],{drive:1.45,reverb:.36,reverbTime:.75}),
+
+ // ---- 5. 巨人僵尸 (GIANT): earth-shaking stomps, basalt rock grind, canyon-echoing war-hammer ----
+ grip:cue(.28,.54,[layer(148,96,.48,.004,4.8,{wave:'sub'})],[
+  noise(740,260,.88,0,.40,{noiseType:'brown'}),noise(1520,520,.38,.038),
+ ],{drive:1.55,reverb:.28,reverbTime:.55}),
+
+ rockDrag:cue(.62,.56,[layer(96,72,.64,.02,3.2,{wave:'sub'})],[
+  noise(580,920,.98,0,.62,{noiseType:'brown'}),noise(1880,420,.54,.085,.60,{noiseType:'crackle'}),
+ ],{drive:1.72,reverb:.36,reverbTime:.85,reverbTone:680}),
+
+ stomp:cue(.46,.86,[
+  layer(96,32,.90,.002,4.0,{wave:'sub',punch:1.85}),
+  layer(265,112,.46,.002,5.6,{wave:'punch'}),
+ ],[
+  noise(1040,185,1.08),
+  noise(380,68,1.14,.006,0,{noiseType:'brown'}),
+ ],{drive:2.05,reverb:.48,reverbTime:1.15,reverbTone:560}),
+
+ rockNear:cue(.54,.84,stone,[
+  noise(1080,220,1.06,0,.46),
+  noise(380,72,1.02,.008,0,{noiseType:'brown'}),
+ ],{drive:1.95,reverb:.46,reverbTime:1.1,reverbTone:620}),
+
+ rockFar:cue(.68,.88,[...stone,layer(84,34,.72,.06,3.4,{wave:'sub'})],[
+  noise(1380,280,1.10,.010,.56),
+  noise(420,64,1.16,.016,0,{noiseType:'brown'}),
+ ],{drive:2.08,reverb:.56,reverbTime:1.35,reverbTone:580}),
+
+ hammer:cue(.74,.94,[
+  ...stone,
+  layer(78,26,.94,.002,3.4,{wave:'sub',punch:2.0}),
+ ],[
+  noise(1860,260,1.16),
+  noise(460,64,1.30,.006,0,{noiseType:'brown'}),
+  noise(1120,240,.62,.062,0,{noiseType:'crackle'}),
+ ],{drive:2.25,reverb:.62,reverbTime:1.55,reverbTone:580,
+  echo:[{delay:.22,gain:.32,pan:-.48,lp:520}]}),
+
+ giantVerdict:cue(1.68,.98,[
+  ...stone,
+  layer(76,24,.98,.002,2.8,{wave:'sub',punch:2.15,length:1.1}),
+  layer(52,22,.68,.10,2.2,{delay:.12,wave:'sub',length:1.35}),
+  tone(320,136,.46,.048,{wave:'punch'}),
+ ],[
+  noise(2250,240,1.18),
+  noise(480,54,1.46,.005,0,{noiseType:'brown'}),
+  noise(1420,240,.82,.075,.58,{noiseType:'crackle'}),
+ ],{drive:2.48,reverb:.78,reverbTime:2.15,reverbTone:520,
+  echo:[{delay:.25,gain:.42,pan:-.56,lp:540},{delay:.56,gain:.30,pan:.56,lp:360},{delay:.95,gain:.20,pan:-.42,lp:240}]}),
+
+ // ---- 6. 僵王博士及僵王机甲 (MECH): hydraulic steel pistons, cryo-thermal reactors, booming furnace ----
+ cockpit:cue(.24,.50,[tone(440,305,.46,0,{wave:'metal'}),tone(740,680,.28,.052,{wave:'metal'})],[noise(2100,620,.56)],{drive:1.38,reverb:.22,reverbTime:.42}),
+
+ piston:cue(.44,.76,[
+  layer(128,44,.78,.002,4.4,{wave:'sub',punch:1.5}),
+  tone(360,196,.42,0,{wave:'metal'}),
+ ],[noise(1320,275,.90,0,.40),noise(420,96,.82,.01,0,{noiseType:'brown'})],{drive:1.85,reverb:.36,reverbTime:.78,reverbTone:920}),
+
+ coldValve:cue(.30,.74,[
+  tone(880,410,.40,0,{wave:'glass'}),
+  tone(1420,920,.26,0,{wave:'glass'}),
+ ],[noise(3400,1080,.90,0,.22,{filter:'bp'})],{drive:1.45,reverb:.38,reverbTime:.78,reverbTone:2400}),
+
+ ignition:cue(.42,.84,[
+  layer(128,42,.80,.002,4.0,{wave:'sub',punch:1.65}),
+  tone(285,126,.38,0,{wave:'saw'}),
+ ],[
+  noise(640,175,1.12,0,.58,{noiseType:'brown'}),
+  noise(1980,520,.68,0,0,{noiseType:'crackle'}),
+ ],{drive:2.0,reverb:.44,reverbTime:1.05,reverbTone:740}),
+
+ airIce:cue(.84,.34,[tone(780,480,.24,0,{wave:'glass'})],[noise(2550,1020,.78,0,.58,{filter:'bp'})],{drive:1.2}),
+ airFire:cue(.84,.38,[layer(108,82,.48,.02,2.5,{wave:'sub'})],[noise(860,440,.90,0,.60,{noiseType:'brown'})],{drive:1.45}),
+
+ iceContact:cue(.40,.80,[
+  layer(156,56,.60,.002,5.4,{wave:'sub',punch:1.25}),
+  tone(1040,420,.38,0,{wave:'glass'}),
+  tone(2280,1260,.24,0,{wave:'glass'}),
+ ],split,{drive:1.65,reverb:.44,reverbTime:.95,reverbTone:2300}),
+
+ fireContact:cue(.48,.86,[
+  layer(112,38,.82,.002,4.2,{wave:'sub',punch:1.65}),
+  tone(268,124,.36,0,{wave:'punch'}),
+ ],[
+  noise(2150,360,1.08,0,.66,{noiseType:'pink'}),
+  noise(520,84,1.12,.008,0,{noiseType:'brown'}),
+ ],{drive:2.05,reverb:.48,reverbTime:1.15,reverbTone:720}),
+
+ steam:cue(.64,.86,[
+  layer(176,56,.72,.002,4.2,{wave:'sub',punch:1.4}),
+  layer(108,42,.62,.010,3.6,{wave:'sub'}),
+ ],[
+  noise(1980,380,1.04,0,.44,{filter:'bp'}),
+  noise(3100,920,.60,.065,.42,{filter:'bp'}),
+  noise(460,92,.88,.012,0,{noiseType:'brown'}),
+ ],{drive:1.85,reverb:.52,reverbTime:1.25,reverbTone:1350}),
+
+ mechPin:cue(.48,.86,[
+  ...steel,
+  layer(118,40,.80,.002,4.4,{wave:'sub',punch:1.65}),
+ ],[
+  noise(2200,340,1.04),
+  noise(460,82,.96,.008,0,{noiseType:'brown'}),
+ ],{drive:1.98,reverb:.46,reverbTime:1.05,reverbTone:1100}),
+
+ reactorCold:cue(.90,.22,[tone(480,452,.32,0,{wave:'glass'}),tone(1080,940,.16,0,{wave:'glass'})],[noise(2320,1180,.74,0,.58,{filter:'bp'})],{drive:1.2}),
+ reactorHot:cue(.90,.24,[layer(98,74,.56,.02,2.4,{wave:'sub'}),tone(210,164,.24,0,{wave:'saw'})],[noise(780,320,.88,0,.66,{noiseType:'brown'})],{drive:1.45}),
+
+ mechVerdict:cue(1.62,.98,[
+  ...steel,
+  layer(80,25,.96,.002,2.9,{wave:'sub',punch:2.1,length:1.05}),
+  layer(52,23,.62,.09,2.3,{delay:.10,wave:'sub',length:1.25}),
+  tone(392,165,.42,.052,{wave:'metal'}),
+ ],[
+  ...split,
+  noise(1420,310,1.12),
+  noise(460,58,1.38,.006,0,{noiseType:'brown'}),
+  noise(2680,820,.58,.11,.62,{noiseType:'crackle'}),
+ ],{drive:2.4,reverb:.76,reverbTime:2.05,reverbTone:880,
+  echo:[{delay:.24,gain:.40,pan:-.54,lp:820},{delay:.54,gain:.28,pan:.56,lp:540},{delay:.92,gain:.18,pan:-.42,lp:360}]}),
+
+ thermalShard:cue(.44,.62,[tone(1480,840,.28,0,{wave:'glass'}),tone(540,215,.34,.04,{wave:'metal'})],split,{drive:1.48,reverb:.38,reverbTime:.80,reverbTone:1900}),
+ armoredContact:cue(.28,.68,steel,[noise(3400,820,.84,0,0,{filter:'bp'})],{drive:1.6,reverb:.28,reverbTime:.52,reverbTone:1850}),
+ blockedStone:cue(.24,.68,[layer(265,92,.62,.002,5.4,{wave:'wood',punch:1.2})],[noise(1580,460,.86)],{drive:1.58,reverb:.24,reverbTime:.45}),
+ bodyContact:cue(.19,.58,[layer(184,62,.62,.002,6.2,{wave:'punch',punch:1.25}),tone(410,148,.34,0,{wave:'wood'})],[noise(1920,560,.74)],{drive:1.58,reverb:.18,reverbTime:.34}),
+ ember:cue(.28,.34,[layer(164,74,.24,.005,4.8,{wave:'sub'})],[noise(2380,680,.82,0,.72,{noiseType:'crackle'})],{drive:1.35,reverb:.22,reverbTime:.42}),
 };
 
 export const rosterSound={

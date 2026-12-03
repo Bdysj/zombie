@@ -4,135 +4,323 @@ import {CuePlayer,cueLayer as layer,cueSound as sound} from './cue-player.js';
 import {doomCues,playDoomCue} from './doom-audio.js';
 import {AMBER_NUT} from './nut-fortress-skill.js';
 
-// Amber uses dry shell strikes with inharmonic rings and a recurring rising chord.
+// Amber Wall-nut (坚果守卫): deep hollow nut-shell wood/stone resonance + tectonic slams + warm harmonic brass-bell chords.
 const shell=[
-  layer(168,72,.64,.003,8,{length:.23}),
-  layer(418,332,.29,.001,8,{length:.16}),
-  layer(1138,1056,.17,.001,6,{length:.24}),
+  layer(148,54,.76,.002,6.4,{length:.28,wave:'sub',punch:1.35}),
+  layer(340,248,.38,.001,6.6,{length:.20,wave:'wood'}),
+  layer(960,840,.20,.001,5.6,{length:.26,wave:'bell'}),
 ];
-const crack=layer(3100,580,.93,.001,7,{length:.18});
+const crack=layer(1850,360,.94,.001,6.2,{length:.20,noiseType:'pink',filter:'lp',q:1.3});
 const amberChord=[196,293.66,392,587.33].map((note,i)=>
-  layer(note*.975,note,.22-i*.035,.012+i*.006,2.9,{delay:i*.047,length:.44}));
+  layer(note*.98,note,.26-i*.04,.012+i*.006,2.6,{delay:i*.045,length:.52,wave:'bell'}));
 
-// Bloom uses elastic pitch bends, bubbling pressure, and broken noise tails.
+// Bloom (爆裂菇): juicy pressurized spore-bubble swells, wet elastic pops, heavy fungal bass heartbeats & reverberant detonations.
 const bubble=[
-  layer(103,187,.53,.013,5,{length:.19,modulation:.85,flutter:.34}),
-  layer(571,193,.26,.006,6,{length:.145,modulation:1.35}),
+  layer(98,196,.62,.010,4.6,{length:.22,wave:'punch',modulation:.72,flutter:.30}),
+  layer(480,156,.34,.005,5.6,{length:.16,wave:'tri',modulation:1.1}),
 ];
-const fizz=layer(3760,1120,.91,.003,5.2,{length:.23,flutter:.42});
-const sporeWind=layer(632,2870,.54,.11,2.35,{flutter:.67});
+const fizz=layer(2480,620,.92,.003,4.8,{length:.26,noiseType:'pink',filter:'lp',q:1.25,flutter:.38});
+const sporeWind=layer(520,2100,.62,.10,2.2,{noiseType:'pink',filter:'bp',q:1.1,flutter:.58});
 const waterDrops=[.015,.064,.13,.186,.27,.36,.45,.57,.72,.83].map((delay,i)=>
-  layer(620+(i%4)*92,225+(i%5)*56,.18+(i<4?.09:0),.006,4.8,{
-    delay,length:.116+(i%3)*.029,modulation:.42
+  layer(560+(i%4)*86,195+(i%5)*52,.22+(i<4?.10:0),.005,4.6,{
+    delay,length:.13+(i%3)*.03,wave:'wood',modulation:.36
   }));
+
 const cues={
   ...doomCues,
-  amberBrace:sound(.42,.72,3,[layer(159,210,.36,.14,1.7,{modulation:.45})],
-    [layer(640,960,.81,.044,1.2,{flutter:.38})]),
-  amberPulse:sound(.51,.87,3,[...shell,layer(99,53,.41,.007,4.4)],
-    [crack,layer(770,360,.50,.009,3.9,{delay:.034})]),
-  amberWard:sound(.62,.66,3,amberChord,[layer(1720,670,.45,.007,3.8)]),
-  amberShieldLaunch:sound(.25,.57,4,[layer(218,91,.43,.006,4.6,{modulation:.52})],
-    [layer(950,258,.86,.010,4.1,{flutter:.31})]),
-  amberShieldHit:sound(.29,.74,8,shell,[crack]),
-  amberShieldReturn:sound(.18,.51,3,[layer(990,391,.33,.007,6,{modulation:.36}),
-    layer(375,290,.29,.003,6,{delay:.052})],[layer(2200,510,.50,.008,7)]),
-  amberLink:sound(.82,.65,3,[...amberChord,layer(98,148,.30,.085,2.4)],
-    [layer(830,1820,.43,.16,2.9)]),
-  amberBlock:sound(.23,.64,4,[layer(268,170,.39,.002,7),layer(1547,1410,.21,.001,4.8)],
-    [layer(3970,1440,.85,.001,8)]),
-  amberReflect:sound(.27,.59,4,[layer(342,1020,.31,.004,4.8,{modulation:.6}),
-    layer(1265,770,.20,.003,6.4,{delay:.042})],[layer(2340,740,.65,.003,7.5)]),
-  amberCitadel:sound(.98,.72,3,[layer(82,147,.63,.24,2.35),...amberChord],
-    [layer(586,1630,.83,.20,2.1,{flutter:.45})]),
-  amberWeapon:sound(.33,.68,4,[...shell,layer(665,242,.27,.007,4.9,{modulation:.65})],
-    [layer(2670,740,.81,.008,4.8),crack]),
-  amberSeal:sound(.46,.77,3,[...shell,layer(232,112,.32,.012,4.3,{delay:.09})],
-    [layer(1170,250,.73,.014,4.7,{delay:.08})]),
-  amberAwaken:sound(.94,.77,2,[layer(57,110,.51,.20,1.9),
-    layer(108,141,.24,.13,2.1,{modulation:.58}),...amberChord],
-    [layer(612,1603,.52,.24,1.7,{flutter:.62})]),
-  amberDraw:sound(.85,.72,2,[layer(333,100,.34,.25,1.7,{modulation:.85,flutter:.4})],
-    [layer(2370,460,1.04,.19,2.5,{flutter:.55})]),
-  amberFall:sound(.58,.74,2,[layer(310,82,.43,.046,2.5,{modulation:.65}),
-    layer(89,51,.45,.09,2.7)],[layer(2890,360,.85,.052,2.2,{flutter:.65})]),
-  amberGround:sound(.30,.67,5,[layer(138,61,.56,.002,6.6),layer(473,337,.22,.002,7),
-    layer(1037,936,.15,.003,6.3)],[crack,layer(716,247,.62,.008,4.8)]),
-  amberVerdict:sound(1.02,.88,2,[...shell,layer(88,43,.73,.003,3.8),
-    layer(55,36,.35,.006,3.2,{delay:.053}),layer(218,105,.34,.003,6.2,{delay:.073})],
-    [crack,layer(1420,198,.91,.002,3.9),layer(2710,460,.58,.003,5.1,{delay:.098})]),
-  amberRenew:sound(.30,.68,2,[layer(1046,988,.43,.002,4.7),
-    layer(702,652,.25,.003,4.3),layer(1412,1300,.20,.002,5.2,{delay:.022})],
-    [layer(4070,1500,.33,.004,6.7)]),
-  amberRecall:sound(1.16,.69,2,[...amberChord.map(note=>({...note,length:.70})),
-    layer(123,196,.36,.061,2.8),layer(91,57,.26,.050,3.5,{delay:.25})],
-    [layer(844,1680,.59,.066,2.4,{flutter:.52}),layer(2085,771,.31,.049,2.7,{delay:.23})]),
-  bloomLoad:sound(.35,.68,3,[layer(125,234,.43,.088,2.3,{modulation:.9,flutter:.62})],
-    [layer(552,2280,.65,.10,1.9,{flutter:.76})]),
-  bloomSpit:sound(.31,.72,4,[layer(136,60,.55,.003,5.1),layer(233,121,.26,.011,4.4,{modulation:.95})],
-    [layer(970,286,1.21,.005,4.5,{flutter:.52}),layer(472,176,.74,.016,3.7)]),
-  bloomBurst:sound(.46,.77,7,[...bubble,layer(182,52,.68,.003,6)],
-    [fizz,layer(1520,230,.79,.004,3.6,{delay:.031,flutter:.64})]),
-  bloomSplit:sound(.37,.69,3,[...bubble,layer(742,351,.31,.005,5.4,{delay:.065,modulation:1.35}),
-    layer(960,423,.23,.003,5.7,{delay:.115,modulation:1.1})],[fizz]),
-  bloomLand:sound(.155,.43,8,[layer(378,124,.43,.003,5.1,{modulation:1.16})],
-    [layer(3140,780,.60,.0015,6.2)]),
-  bloomChildBurst:sound(.23,.48,8,[...bubble,layer(238,94,.51,.002,6.3)],
-    [layer(3940,1140,.82,.001,6.2,{flutter:.52})]),
-  bloomFireworkLift:sound(.94,.82,3,[layer(116,54,.70,.003,5.6,{length:.25}),
-    layer(76,104,.44,.018,3.3,{modulation:.73,flutter:.40}),
-    layer(155,212,.25,.044,3.8,{modulation:.82,flutter:.42})],
-    [layer(584,328,1.43,.009,3.0,{flutter:.48}),
-      layer(1250,532,.92,.011,3.5,{flutter:.72}),
-      layer(346,177,.72,.024,2.6,{delay:.06})]),
-  bloomFireworkBurst:sound(.73,.83,3,[layer(129,53,.67,.002,5.5),
-    layer(220,108,.24,.004,6.9)],
-    [layer(2810,602,1.26,.001,6.2,{length:.25}),
-      layer(1130,231,.97,.014,3.5,{flutter:.38}),
-      layer(1640,493,.35,.075,3.4,{delay:.17,flutter:.64})]),
-  bloomFireworkSplash:sound(1.20,.91,3,waterDrops,
-    [layer(1560,604,.97,.011,3.9,{length:.56,flutter:.53}),
-      layer(2331,673,.85,.027,2.4,{delay:.12,length:1.0,flutter:.83}),
-      layer(894,358,.51,.036,2.8,{delay:.28,length:.84,flutter:.78}),
-      layer(3195,970,.42,.028,3.6,{delay:.52,length:.64,flutter:.79})]),
-  bloomToxicContact:sound(.23,.41,5,[layer(716,355,.20,.003,5.3,{modulation:1.1})],
-    [layer(3850,1420,.69,.006,3.9,{flutter:.7})]),
-  bloomGrowth:sound(.42,.57,8,[layer(82,184,.48,.045,2.1,{modulation:1.44,flutter:.6}),
-    layer(281,445,.20,.025,2.6,{delay:.05,modulation:1.1})],[sporeWind]),
-  bloomPressure:sound(.96,.70,3,[layer(44,67,.48,.21,1.4,{flutter:.46}),
-    layer(100,142,.35,.18,2.6,{modulation:1.54,flutter:.63})],
-    [layer(411,1960,.73,.14,2.5,{flutter:.72})]),
-  bloomPodBlast:sound(.41,.75,8,[...bubble,layer(137,65,.69,.004,5.0),
-    layer(71,48,.25,.009,3.7)],[fizz,layer(1180,330,.80,.006,4.7,{flutter:.67})]),
-  bloomNetwork:sound(1.24,.86,2,[...bubble,layer(118,48,.74,.003,3.6),
-    layer(63,34,.37,.013,2.8,{delay:.08}),layer(151,75,.34,.004,4.6,{delay:.17}),
-    layer(513,152,.30,.034,4.1,{modulation:1.7,flutter:.57})],
-    [fizz,layer(3110,380,1.01,.006,3.7,{flutter:.64}),
-      layer(5630,1040,.57,.075,2,{delay:.24,flutter:.80}),
-      layer(6900,1560,.26,.10,2.4,{delay:.43,flutter:.86})]),
-  bloomHeart:sound(.29,.70,3,[layer(117,61,.66,.008,5.1,{length:.17}),
-    layer(61,42,.34,.007,4.0,{length:.24}),
-    layer(101,52,.46,.007,4.1,{delay:.092,length:.18,modulation:.63})],
-    [layer(880,290,.61,.006,5.1,{flutter:.44})]),
-  bloomSpread:sound(.71,.72,3,[layer(81,138,.55,.11,2.9,{modulation:1.5,flutter:.64}),
-    layer(58,41,.38,.10,2.4,{flutter:.55}),
-    layer(716,390,.23,.11,3,{modulation:1.65,flutter:.77})],
-    [sporeWind,layer(3090,1120,.53,.13,2.6,{delay:.12,flutter:.7})]),
-  bloomFusion:sound(.89,.81,2,[layer(530,132,.48,.25,1.2,{modulation:1.53,flutter:.67}),
-    layer(105,52,.57,.18,1.5,{flutter:.51}),layer(55,44,.49,.22,1.4,{modulation:.55})],
-    [layer(3180,540,.88,.24,1.3,{flutter:.68})]),
-  bloomOpen:sound(.66,.79,2,[layer(104,221,.53,.066,2.3,{modulation:1.5,flutter:.56}),
-    layer(58,81,.41,.071,2.6),
-    layer(264,787,.23,.08,2.7,{modulation:1.4})],
-    [layer(840,3900,.86,.056,2.66,{flutter:.68})]),
-  bloomVerdict:sound(1.34,.87,2,[...bubble,layer(91,46,.69,.003,3.4),
-    layer(55,34,.45,.014,2.7,{delay:.08}),layer(146,65,.37,.006,4.2,{delay:.12}),
-    layer(227,79,.35,.004,4.6,{modulation:1.13})],
-    [fizz,layer(3690,340,1.18,.004,3.1,{flutter:.65}),
-      layer(731,165,.55,.036,2.6,{delay:.09,flutter:.60}),
-      layer(5030,840,.64,.024,2.65,{delay:.20,flutter:.74})]),
-  bloomWilt:sound(.73,.63,2,[layer(324,87,.52,.06,3.1,{modulation:1.14,flutter:.65})],
-    [layer(2610,345,.75,.066,2.9,{flutter:.69})]),
+  amberBrace:sound(.46,.78,3,[
+    layer(128,186,.50,.12,1.9,{wave:'wood'}),
+    layer(72,102,.44,.14,2.1,{wave:'sub'}),
+  ],[
+    layer(520,860,.78,.04,1.6,{noiseType:'pink',filter:'lp',flutter:.32}),
+  ],{drive:1.5,reverb:.28,reverbTime:.6}),
+
+  amberPulse:sound(.62,.90,3,[
+    ...shell,
+    layer(82,36,.68,.004,3.8,{wave:'sub',punch:1.55}),
+  ],[
+    crack,
+    layer(620,165,.88,.006,3.4,{noiseType:'brown',filter:'lp',delay:.024}),
+  ],{drive:1.85,reverb:.44,reverbTime:1.05,reverbTone:720}),
+
+  amberWard:sound(.70,.72,3,amberChord,[
+    layer(1380,460,.50,.008,3.6,{noiseType:'pink',filter:'lp'}),
+  ],{drive:1.3,reverb:.42,reverbTime:1.0,reverbTone:1500}),
+
+  amberShieldLaunch:sound(.28,.66,4,[
+    layer(192,72,.58,.004,4.6,{wave:'wood',punch:1.1}),
+  ],[
+    layer(860,210,.88,.008,4.0,{noiseType:'pink',filter:'lp',flutter:.28}),
+  ],{drive:1.48,reverb:.20,reverbTime:.42}),
+
+  amberShieldHit:sound(.34,.82,8,[...shell,layer(96,42,.52,.002,5.6,{wave:'sub'})],[crack],{drive:1.72,reverb:.28,reverbTime:.55}),
+
+  amberShieldReturn:sound(.22,.58,3,[
+    layer(840,340,.38,.006,5.6,{wave:'bell'}),
+    layer(340,260,.34,.003,5.6,{delay:.048,wave:'wood'}),
+  ],[
+    layer(1850,420,.50,.008,6.4,{noiseType:'pink',filter:'lp'}),
+  ],{drive:1.3,reverb:.24,reverbTime:.48}),
+
+  amberLink:sound(.88,.72,3,[...amberChord,layer(86,138,.44,.08,2.2,{wave:'sub'})],[
+    layer(720,1520,.48,.14,2.6,{noiseType:'pink',filter:'lp'}),
+  ],{drive:1.38,reverb:.46,reverbTime:1.15,reverbTone:1400}),
+
+  amberBlock:sound(.26,.72,4,[
+    layer(220,128,.50,.002,6.2,{wave:'wood',punch:1.1}),
+    layer(1280,1140,.28,.001,4.6,{wave:'metal'}),
+  ],[
+    layer(2900,820,.82,.001,7.2,{noiseType:'pink',filter:'bp',q:1.6}),
+  ],{drive:1.52,reverb:.24,reverbTime:.48}),
+
+  amberReflect:sound(.32,.68,4,[
+    layer(298,890,.36,.004,4.6,{wave:'bell',modulation:.52}),
+    layer(1120,690,.24,.003,6.0,{delay:.04,wave:'metal'}),
+  ],[
+    layer(2100,620,.64,.003,6.8,{noiseType:'pink',filter:'lp'}),
+  ],{drive:1.4,reverb:.30,reverbTime:.65}),
+
+  amberCitadel:sound(1.12,.80,3,[
+    layer(68,128,.76,.22,2.1,{wave:'sub'}),
+    ...amberChord,
+  ],[
+    layer(480,1320,.88,.18,2.0,{noiseType:'brown',filter:'lp',flutter:.42}),
+  ],{drive:1.72,reverb:.54,reverbTime:1.35,reverbTone:880}),
+
+  amberWeapon:sound(.38,.76,4,[
+    ...shell,
+    layer(540,185,.34,.006,4.8,{wave:'wood',modulation:.55}),
+  ],[
+    layer(1980,480,.84,.006,4.6,{noiseType:'pink',filter:'lp'}),
+    crack,
+  ],{drive:1.68,reverb:.32,reverbTime:.68}),
+
+  amberSeal:sound(.54,.84,3,[
+    ...shell,
+    layer(184,78,.48,.010,3.8,{delay:.08,wave:'sub'}),
+  ],[
+    layer(940,195,.82,.012,4.2,{delay:.07,noiseType:'brown',filter:'lp'}),
+  ],{drive:1.75,reverb:.44,reverbTime:1.05}),
+
+  amberAwaken:sound(1.08,.84,2,[
+    layer(48,96,.68,.18,1.8,{wave:'sub'}),
+    layer(96,138,.36,.12,2.0,{wave:'wood',modulation:.52}),
+    ...amberChord,
+  ],[
+    layer(480,1280,.72,.22,1.6,{noiseType:'brown',filter:'lp',flutter:.52}),
+  ],{drive:1.78,reverb:.58,reverbTime:1.5,reverbTone:920}),
+
+  amberDraw:sound(.92,.76,2,[
+    layer(280,74,.48,.22,1.6,{wave:'sub',modulation:.72,flutter:.35}),
+  ],[
+    layer(1840,320,1.02,.18,2.2,{noiseType:'pink',filter:'lp',flutter:.48}),
+  ],{drive:1.65,reverb:.48,reverbTime:1.15}),
+
+  amberFall:sound(.68,.80,2,[
+    layer(265,62,.58,.04,2.3,{wave:'sub',modulation:.58}),
+    layer(76,38,.62,.08,2.4,{wave:'sub'}),
+  ],[
+    layer(2100,260,.96,.04,2.0,{noiseType:'brown',filter:'lp',flutter:.55}),
+  ],{drive:1.82,reverb:.48,reverbTime:1.15}),
+
+  amberGround:sound(.38,.78,5,[
+    layer(118,44,.72,.002,5.6,{wave:'sub',punch:1.45}),
+    layer(410,275,.28,.002,6.4,{wave:'wood'}),
+    layer(880,760,.18,.003,5.8,{wave:'bell'}),
+  ],[
+    crack,
+    layer(580,165,.84,.006,4.2,{noiseType:'brown',filter:'lp'}),
+  ],{drive:1.85,reverb:.38,reverbTime:.85}),
+
+  // 5★ Amber Wall-nut Verdict: tectonic fortress slam + echoing golden bell chord
+  amberVerdict:sound(1.42,.95,2,[
+    ...shell,
+    layer(78,28,.92,.002,3.2,{wave:'sub',punch:1.95,length:.85}),
+    layer(48,25,.58,.008,2.4,{delay:.055,wave:'sub',length:1.1}),
+    ...amberChord.map(n=>({...n,delay:(n.delay??0)+.08,level:n.level*.85})),
+  ],[
+    crack,
+    layer(1120,145,1.18,.002,3.2,{noiseType:'pink',filter:'lp'}),
+    layer(420,64,1.22,.006,2.5,{noiseType:'brown',filter:'lp'}),
+  ],{drive:2.25,reverb:.72,reverbTime:1.95,reverbTone:760,
+    echo:[{delay:.24,gain:.34,pan:-.50,lp:640},{delay:.52,gain:.22,pan:.52,lp:420}]}),
+
+  amberRenew:sound(.38,.72,2,[
+    layer(880,820,.42,.002,4.2,{wave:'bell'}),
+    layer(588,548,.28,.003,4.0,{wave:'bell'}),
+    layer(1174,1080,.22,.002,4.8,{delay:.024,wave:'bell'}),
+  ],[
+    layer(3200,1150,.32,.004,6.2,{noiseType:'pink',filter:'lp'}),
+  ],{drive:1.2,reverb:.40,reverbTime:.95,reverbTone:2200}),
+
+  amberRecall:sound(1.26,.74,2,[
+    ...amberChord.map(note=>({...note,length:.78})),
+    layer(108,184,.44,.058,2.6,{wave:'sub'}),
+    layer(82,46,.38,.048,3.2,{delay:.24,wave:'sub'}),
+  ],[
+    layer(720,1380,.62,.06,2.3,{noiseType:'pink',filter:'lp',flutter:.46}),
+  ],{drive:1.4,reverb:.55,reverbTime:1.45,reverbTone:1350}),
+
+  // ---- Bloom (爆裂菇) 1–5★ ----
+  bloomLoad:sound(.38,.72,3,[
+    layer(108,224,.54,.08,2.2,{wave:'punch',modulation:.75,flutter:.54}),
+  ],[
+    layer(480,1880,.66,.09,1.9,{noiseType:'pink',filter:'lp',flutter:.68}),
+  ],{drive:1.5,reverb:.26,reverbTime:.55}),
+
+  bloomSpit:sound(.34,.78,4,[
+    layer(132,48,.68,.002,4.8,{wave:'sub',punch:1.4}),
+    layer(225,108,.34,.009,4.4,{wave:'wood',modulation:.82}),
+  ],[
+    layer(880,220,1.16,.004,4.2,{noiseType:'pink',filter:'lp',flutter:.46}),
+    layer(380,124,.78,.012,3.6,{noiseType:'brown',filter:'lp'}),
+  ],{drive:1.65,reverb:.24,reverbTime:.5}),
+
+  bloomBurst:sound(.58,.86,7,[
+    ...bubble,
+    layer(146,40,.82,.002,4.8,{wave:'sub',punch:1.65}),
+  ],[
+    fizz,
+    layer(1120,175,.96,.003,3.2,{delay:.025,noiseType:'brown',filter:'lp',flutter:.52}),
+  ],{drive:1.92,reverb:.44,reverbTime:1.05,reverbTone:820}),
+
+  bloomSplit:sound(.42,.74,3,[
+    ...bubble,
+    layer(620,295,.34,.004,5.0,{delay:.06,wave:'wood',modulation:1.1}),
+    layer(840,365,.26,.003,5.4,{delay:.11,wave:'tri',modulation:.95}),
+  ],[fizz],{drive:1.55,reverb:.30,reverbTime:.68}),
+
+  bloomLand:sound(.18,.52,8,[
+    layer(310,96,.52,.002,5.0,{wave:'punch',modulation:.92}),
+  ],[
+    layer(2280,560,.62,.0015,5.8,{noiseType:'pink',filter:'lp'}),
+  ],{drive:1.42,reverb:.18,reverbTime:.35}),
+
+  bloomChildBurst:sound(.28,.58,8,[
+    ...bubble,
+    layer(198,74,.60,.002,5.8,{wave:'sub',punch:1.25}),
+  ],[
+    layer(2850,760,.82,.001,5.6,{noiseType:'pink',filter:'lp',flutter:.45}),
+  ],{drive:1.62,reverb:.26,reverbTime:.55}),
+
+  bloomFireworkLift:sound(1.02,.86,3,[
+    layer(108,42,.78,.002,5.0,{length:.28,wave:'sub',punch:1.5}),
+    layer(68,108,.54,.018,3.1,{wave:'sub',modulation:.65,flutter:.36}),
+    layer(146,218,.30,.042,3.6,{wave:'tri',modulation:.72,flutter:.38}),
+  ],[
+    layer(520,245,1.32,.008,2.8,{noiseType:'brown',filter:'lp',flutter:.44}),
+    layer(1180,440,.90,.010,3.3,{noiseType:'pink',filter:'lp',flutter:.64}),
+  ],{drive:1.85,reverb:.46,reverbTime:1.15,reverbTone:780}),
+
+  bloomFireworkBurst:sound(.92,.90,3,[
+    layer(112,36,.86,.002,4.4,{wave:'sub',punch:1.8}),
+    layer(196,86,.34,.004,6.2,{wave:'punch'}),
+  ],[
+    layer(2100,420,1.18,.001,5.4,{length:.28,noiseType:'pink',filter:'lp'}),
+    layer(620,120,1.16,.010,2.9,{noiseType:'brown',filter:'lp',flutter:.36}),
+    layer(1420,380,.48,.06,3.1,{delay:.14,noiseType:'crackle',filter:'lp',flutter:.58}),
+  ],{drive:2.1,reverb:.62,reverbTime:1.55,reverbTone:740,
+    echo:[{delay:.22,gain:.32,pan:-.45,lp:620},{delay:.48,gain:.20,pan:.48,lp:420}]}),
+
+  bloomFireworkSplash:sound(1.28,.92,3,waterDrops,[
+    layer(1320,460,.98,.010,3.6,{length:.58,noiseType:'pink',filter:'lp',flutter:.48}),
+    layer(1980,520,.86,.024,2.3,{delay:.12,length:1.0,noiseType:'pink',filter:'lp',flutter:.74}),
+    layer(740,240,.62,.032,2.6,{delay:.26,length:.88,noiseType:'brown',filter:'lp',flutter:.70}),
+  ],{drive:1.52,reverb:.50,reverbTime:1.25,reverbTone:1250}),
+
+  bloomToxicContact:sound(.25,.48,5,[
+    layer(580,265,.26,.003,5.0,{wave:'tri',modulation:.95}),
+  ],[
+    layer(2850,960,.70,.005,3.8,{noiseType:'crackle',filter:'lp',flutter:.64}),
+  ],{drive:1.35,reverb:.20,reverbTime:.42}),
+
+  bloomGrowth:sound(.48,.64,8,[
+    layer(74,174,.56,.042,2.1,{wave:'sub',modulation:1.1,flutter:.52}),
+    layer(245,410,.24,.024,2.6,{delay:.048,wave:'tri',modulation:.92}),
+  ],[sporeWind],{drive:1.5,reverb:.34,reverbTime:.75}),
+
+  bloomPressure:sound(1.04,.78,3,[
+    layer(40,66,.66,.18,1.5,{wave:'sub',flutter:.42}),
+    layer(92,144,.42,.16,2.4,{wave:'tri',modulation:1.25,flutter:.55}),
+  ],[
+    layer(360,1520,.84,.12,2.3,{noiseType:'brown',filter:'lp',flutter:.64}),
+  ],{drive:1.8,reverb:.48,reverbTime:1.2,reverbTone:620}),
+
+  bloomPodBlast:sound(.52,.84,8,[
+    ...bubble,
+    layer(118,46,.80,.003,4.4,{wave:'sub',punch:1.55}),
+    layer(62,36,.42,.008,3.4,{wave:'sub'}),
+  ],[
+    fizz,
+    layer(780,180,.96,.005,4.0,{noiseType:'brown',filter:'lp',flutter:.58}),
+  ],{drive:1.9,reverb:.44,reverbTime:1.05,reverbTone:760}),
+
+  bloomNetwork:sound(1.52,.92,2,[
+    ...bubble,
+    layer(98,34,.88,.002,3.2,{wave:'sub',punch:1.85}),
+    layer(54,28,.56,.012,2.5,{delay:.08,wave:'sub'}),
+    layer(136,58,.44,.004,4.0,{delay:.16,wave:'punch'}),
+    layer(440,126,.34,.030,3.8,{wave:'tri',modulation:1.4,flutter:.52}),
+  ],[
+    fizz,
+    layer(1880,260,1.12,.005,3.2,{noiseType:'pink',filter:'lp',flutter:.58}),
+    layer(520,84,1.16,.014,2.6,{noiseType:'brown',filter:'lp'}),
+    layer(3800,760,.52,.07,2.2,{delay:.22,noiseType:'crackle',filter:'lp',flutter:.72}),
+  ],{drive:2.15,reverb:.68,reverbTime:1.75,reverbTone:720,
+    echo:[{delay:.24,gain:.34,pan:-.50,lp:620},{delay:.54,gain:.22,pan:.50,lp:420}]}),
+
+  bloomHeart:sound(.34,.78,3,[
+    layer(96,44,.82,.006,4.8,{length:.18,wave:'sub',punch:1.25}),
+    layer(54,34,.48,.006,3.8,{length:.26,wave:'sub'}),
+    layer(88,40,.58,.006,4.0,{delay:.095,length:.20,wave:'sub',modulation:.52}),
+  ],[
+    layer(640,190,.66,.006,4.8,{noiseType:'brown',filter:'lp',flutter:.38}),
+  ],{drive:1.7,reverb:.36,reverbTime:.85,reverbTone:580}),
+
+  bloomSpread:sound(.78,.78,3,[
+    layer(74,134,.62,.10,2.7,{wave:'sub',modulation:1.2,flutter:.56}),
+    layer(52,34,.48,.09,2.2,{wave:'sub',flutter:.48}),
+    layer(620,320,.26,.10,2.9,{wave:'tri',modulation:1.3,flutter:.68}),
+  ],[
+    sporeWind,
+    layer(2200,760,.56,.12,2.5,{delay:.11,noiseType:'pink',filter:'lp',flutter:.62}),
+  ],{drive:1.65,reverb:.44,reverbTime:1.05}),
+
+  bloomFusion:sound(.96,.85,2,[
+    layer(420,98,.54,.22,1.3,{wave:'tri',modulation:1.28,flutter:.58}),
+    layer(92,40,.72,.16,1.5,{wave:'sub',flutter:.45}),
+    layer(48,36,.62,.20,1.4,{wave:'sub'}),
+  ],[
+    layer(2100,360,.92,.22,1.4,{noiseType:'brown',filter:'lp',flutter:.60}),
+  ],{drive:1.85,reverb:.52,reverbTime:1.25}),
+
+  bloomOpen:sound(.74,.84,2,[
+    layer(94,210,.62,.06,2.2,{wave:'punch',modulation:1.2,flutter:.48}),
+    layer(52,76,.54,.065,2.4,{wave:'sub'}),
+    layer(240,720,.28,.075,2.6,{wave:'tri',modulation:1.1}),
+  ],[
+    layer(720,2900,.90,.05,2.4,{noiseType:'pink',filter:'lp',flutter:.60}),
+  ],{drive:1.75,reverb:.48,reverbTime:1.15}),
+
+  // 5★ Bloom Verdict: colossal toxic spore detonation with rolling sub-bass & wet echoing splatter
+  bloomVerdict:sound(1.78,.95,2,[
+    ...bubble,
+    layer(84,28,.94,.002,3.0,{wave:'sub',punch:1.95,length:.95}),
+    layer(48,24,.64,.012,2.3,{delay:.08,wave:'sub',length:1.25}),
+    layer(134,52,.48,.005,3.8,{delay:.14,wave:'punch'}),
+  ],[
+    fizz,
+    layer(1950,240,1.22,.003,2.9,{noiseType:'pink',filter:'lp',flutter:.58}),
+    layer(480,68,1.30,.008,2.4,{noiseType:'brown',filter:'lp',flutter:.50}),
+    layer(3600,620,.64,.02,2.6,{delay:.18,noiseType:'crackle',filter:'lp',flutter:.68}),
+  ],{drive:2.3,reverb:.74,reverbTime:2.05,reverbTone:640,
+    echo:[{delay:.25,gain:.38,pan:-.54,lp:620},{delay:.55,gain:.26,pan:.56,lp:420},{delay:.92,gain:.16,pan:-.40,lp:280}]}),
+
+  bloomWilt:sound(.80,.68,2,[
+    layer(280,68,.58,.055,2.9,{wave:'sub',modulation:.95,flutter:.58}),
+  ],[
+    layer(1950,260,.78,.06,2.7,{noiseType:'pink',filter:'lp',flutter:.62}),
+  ],{drive:1.45,reverb:.42,reverbTime:1.0}),
 };
 
 const amberStart=['amberBrace','amberWard','amberLink','amberCitadel','amberAwaken'];
@@ -145,7 +333,7 @@ const bloomStages={launch:'bloomSpit',bomb:'bloomBurst',split:'bloomSplit',land:
 export class PlantAudio extends CuePlayer{
   constructor(audio,bus){
     const mix=audio.createGain();
-    mix.gain.value=.86;
+    mix.gain.value=.88;
     mix.connect(bus);
     super(audio,mix,cues);
   }
@@ -172,12 +360,12 @@ export class PlantAudio extends CuePlayer{
       this.play('amberBlock',e,mirrored,{group:'amberBlock',window:.065,limit:2,gain:Math.min(1,.58+.14*Math.log10(1+e.amount))});
       break;
      case 'hit':this.play('amberReflect',e,mirrored,{group:'amberReflect',window:.06,limit:2});break;
-     case 'fortressShieldLand':this.play('amberShieldHit',e,mirrored,{gain:.73});break;
+     case 'fortressShieldLand':this.play('amberShieldHit',e,mirrored,{gain:.78});break;
      case 'fortressWeapon':this.play('amberWeapon',e,mirrored);break;
      case 'fortressFormation':this.play(e.stage===1?'amberWard':'amberSeal',e,mirrored);break;
      case 'fortressImpact':
       if(e.star===2)this.play('amberShieldHit',e,mirrored,{group:'amberHit',window:.052,limit:2});
-      else this.play('amberPulse',e,mirrored,{group:'amberPulse',window:.075,limit:2,gain:e.star===3?.76:1,pitch:e.star===4?.76:1});
+      else this.play('amberPulse',e,mirrored,{group:'amberPulse',window:.075,limit:2,gain:e.star===3?.80:1.02,pitch:e.star===4?.78:1});
       break;
      case 'fortressRiteBeat':this.play(amberRite[e.stage-1],e,mirrored,{variation:0});break;
      case 'fortressRiteLand':this.play('amberGround',e,mirrored,{pitch:1.05-.09*e.index,variation:0});break;
@@ -199,7 +387,7 @@ export class PlantAudio extends CuePlayer{
       if(e.mode==='firework')this.play('bloomFireworkLift',e,mirrored,{variation:0});
       break;
      case 'toxicFirework':case 'toxicZone':
-      this.play('bloomFireworkBurst',e,mirrored,{gain:e.type==='toxicZone'?.72:1});
+      this.play('bloomFireworkBurst',e,mirrored,{gain:e.type==='toxicZone'?.76:1});
       break;
      case 'toxicSplash':this.play('bloomFireworkSplash',e,mirrored,{variation:0});break;
      case 'statusStart':
@@ -214,8 +402,8 @@ export class PlantAudio extends CuePlayer{
       }else{
         let gain=1,pitch=1;
         if(e.cue==='child')pitch=1+.025*(e.index%4);
-        if(e.cue==='pod'){gain=.66+e.index*.018;pitch=1.10-e.index*.022;}
-        if(e.cue==='grow')gain=.48;
+        if(e.cue==='pod'){gain=.68+e.index*.018;pitch=1.10-e.index*.022;}
+        if(e.cue==='grow')gain=.52;
         if(e.cue==='launch'&&e.star===2)pitch=.78;
         this.play(bloomStages[e.cue],e,mirrored,{gain,pitch});
       }

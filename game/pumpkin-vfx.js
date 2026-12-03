@@ -202,7 +202,6 @@ export class PumpkinVFX{
   const fx=this.world.effects,z=laneZ(e.lane),p=xyz(e.x,.20,z),count=this.quality.burst;
   switch(e.type){
    case 'pumpkinStart':
-    fx.pumpkinAudio('start');
     this.puff(p,e.at,count);
     break;
    case 'pumpkinBlock':{
@@ -215,16 +214,14 @@ export class PumpkinVFX{
     break;
    }
    case 'pumpkinBeat':
-    fx.pumpkinAudio(e.hold?'hold':e.release?'fire':'beat');
     if(!e.hold)this.puff(p,e.at,count);
     if(e.release)fx.shake=Math.max(fx.shake,.17);
     break;
    case 'pumpkinHit':case 'pumpkinReflect':case 'pumpkinHaunt':
-    if(e.type!=='pumpkinHaunt')fx.pumpkinAudio(e.type==='pumpkinReflect'?'block':'hit');
     for(const t of e.targets)this.puff(xyz(t.x,.50,laneZ(t.lane)),e.at,count*(e.type==='pumpkinHaunt'?.37:.88));
     break;
    case 'pumpkinVerdict':
-    fx.pumpkinAudio('verdict');fx.shake=Math.max(fx.shake,.35);
+    fx.shake=Math.max(fx.shake,.35);
     for(const [i,t] of e.targets.entries()){
      const ally=e.guards[i%e.guards.length];
      const to=ally?xyz(ally.x,.49,laneZ(ally.lane)):p;

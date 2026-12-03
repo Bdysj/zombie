@@ -167,8 +167,7 @@ export class DiggerVFX{
  event(e,now){
   if((!e.type.startsWith('digger')&&e.type!=='almanacTunnelLaunch')||now-e.at>.65)return;
   const {type,star,x,lane,direction:d=1,at}=e,effects=this.world.effects,p=v(x,base,laneZ(lane));
-  if(type==='diggerStart')effects.mineTone(star>=4?'launch':'lift');
-  else if(type==='diggerStrike'){
+  if(type==='diggerStrike'){
    const primary=e.targets[0];
    this.hit(primary?v(primary.x,base,laneZ(primary.lane)):p,at,d,star);
    for(const mark of e.targets.slice(1))this.hit(v(mark.x,base,laneZ(mark.lane)),at,d,star,false);
@@ -179,19 +178,13 @@ export class DiggerVFX{
       tilt:-.93,color:e.index%2?0xffaf51:0xffdc87});
     }
    }
-   effects.mineTone(star===4?'hammer':star===3?'ore':'strike');
    effects.shake=Math.max(effects.shake,star===4?.086:star===3?.028:.04);
   }else if(type==='diggerEmerge'||type==='diggerDisarmed'||type==='almanacTunnelLaunch'){
    this.mark(p,at,{mode:1,w:.67,h:.60,life:.79,color:earth,heat:.42});
    this.hit(p,at,d,2,true);
    if(type==='diggerDisarmed'){
     this.spray('bolt',p.clone().add(v(0,.50,0)),at,9,{force:1.23,lift:1.49,direction:-d,life:.87,size:1.14});
-    effects.mineTone('strike');
    }
-  }else if(type==='diggerStage'&&star===5){
-   if(e.index===2)effects.mineTone('engine');
-   if(e.index===3)effects.mineTone('launch');
-   if(e.index===5)effects.mineTone('collapse');
   }else if(type==='diggerJolt'){
    for(const unit of e.targets){
     this.jolts.set(unit.id,at);
@@ -208,7 +201,6 @@ export class DiggerVFX{
     this.mark(q.setY(base),at,{mode:1,w:1.62,h:1.28,life:1.16,heat:1.4,opacity:1});
    }
    effects.shake=Math.max(effects.shake,this.world.reduced?0:.18);
-   effects.mineTone('collapse');
   }
  }
  poseRig(u,actor,b){
@@ -408,7 +400,7 @@ export class DiggerVFX{
    const start=director.c.start;
    const hold=Math.min(b.time,start+6)-Math.max(previous,start+DIGGER_STILL_AT);
    this.particleDelay+=Math.max(0,hold)*(1-DIGGER_MOTION.stillFactor);
-   if(director.hold&&!this.wasQuiet)this.world.effects.mineTone('hold');
+   if(director.hold&&!this.wasQuiet)this.world.effects.playCombatCue('heartbeat',{x:director.c.x,lane:director.c.lane});
   }
   this.wasQuiet=Boolean(director?.hold);this.lastTime=b.time;
   for(const e of events)this.event(e,b.time);

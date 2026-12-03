@@ -124,7 +124,6 @@ export class PotatoVFX{
       this.beginQuake(event);
       this.blasts.push({...event,power:2.65});
     }else return;
-    this.world.effects.tone('boom');
     if(!this.world.reduced)this.world.effects.shake=Math.max(this.world.effects.shake,event.type==='potatoBlast'?.075:event.type==='potatoChain'?.18:.32);
   }
 

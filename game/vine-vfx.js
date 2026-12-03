@@ -223,7 +223,6 @@ export class VineVFX{
         effects.flash(event.x,event.lane,0xffe2a0,3.8);
         effects.pulse(event.x,event.lane,0xff9d49,3.4,.56);
         effects.burst(event.x,event.lane,0xffcc76,38,2.1);
-        effects.tone('boom');
         if(event.execute)effects.number(event.x,event.lane,'重砸','#fff0ae');
         if(!this.world.reduced)effects.shake=Math.max(effects.shake,.13);
       }

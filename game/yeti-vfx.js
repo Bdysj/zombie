@@ -309,7 +309,7 @@ export class YetiVFX{
   if(e.type==='yetiStart'){
    spray('snow',focus,e.star>=4?34:16,{force:1.4,lift:1.8});spray('ice',focus,16,{force:1.2,lift:2.0,size:.10});
    if(e.star>=3)spray('rage',V(e.x,.62,z),e.star>=4?22:10,{force:.72,life:.48});
-   this.world.effects.yetiTone(e.star>=4?'start':'hit');return;
+   return;
   }
   if(e.type==='yetiStage'){
    const dramatic=e.star>=4;
@@ -318,7 +318,6 @@ export class YetiVFX{
    if(dramatic){
     spray('earth',focus,14,{force:1.6,lift:3.2,size:.14,life:.92});
     spray('space',focus,16,{force:1.7,lift:2.0,size:.095,life:.98});
-    this.world.effects.yetiTone(e.index===1?'roar':'crack');
    }
    return;
   }
@@ -335,7 +334,6 @@ export class YetiVFX{
     this.jolts.set(target.id,e.at);
     spray('ice',V(target.x,.48,laneZ(target.lane)),6,{life:.45,force:1.4,lift:2.2});
    }
-   this.world.effects.yetiTone(heavy?'crack':'hit');
    this.world.effects.shake=Math.max(this.world.effects.shake,this.world.reduced?.012:e.cue==='slam'&&e.star>=4?.086:.034);
    return;
   }
@@ -348,7 +346,6 @@ export class YetiVFX{
     const pt=V(target.x,.34,laneZ(target.lane));
     spray('ice',pt,12,{force:1.8,lift:4.2,life:.76});spray('snow',pt,8,{force:1.8,lift:3.2,life:.74});
    }
-   this.world.effects.yetiTone('roar');this.world.effects.yetiTone('crack');
    this.world.effects.shake=Math.max(this.world.effects.shake,this.world.reduced?.01:.15);
   }
  }

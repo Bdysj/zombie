@@ -271,8 +271,8 @@ export function shellEvent(view,e,reduced){
   const dust=(width,opts={})=>effect('haze',DUST,width,{height:width*.68,strength:.68,life:.63,...opts});
   const burst=(color,count,speed,opts={})=>view.splinters.burst(groundPoint(x,lane,opts.y??.25),at,
     {color,count:Math.ceil(count*quality),speed,size:.072,...opts});
-  const impact=(strength,shake)=>{
-    world.effects.metalTone(strength);world.effects.shake=Math.max(world.effects.shake,shake);
+  const impact=(_strength,shake)=>{
+    world.effects.shake=Math.max(world.effects.shake,shake);
   };
   switch(cue){
     case 'contact':{
@@ -291,7 +291,7 @@ export function shellEvent(view,e,reduced){
       if(e.hit){wave(1.48);dust(1.15);burst(STONE,21,2.5);impact(.56,.036);}
       break;
     case 'shellCatch':
-      dust(.77);burst(AMBER,12,1.45,{size:.034});world.effects.metalTone(.27);break;
+      dust(.77);burst(AMBER,12,1.45,{size:.034});break;
     case 'shellCharge':
       effect('arc',EMBER,.84,{air:true,y:.64,height:.61,life:.24,strength:.53});break;
     case 'shellWave':
@@ -317,7 +317,7 @@ export function shellEvent(view,e,reduced){
       impact(.94,.091);break;
     case 'shellTremor':
       wave(1.76,{life:.61,strength:.58});dust(1.68);burst(STONE,15,1.89,{life:.76});
-      world.effects.metalTone(.37);break;
+      break;
     case 'shellLaunch':
       effect('rift',PALE,2.85,{air:true,y:1.6,height:.32,rotation:1.15*direction,life:.68});
       burst(EMBER,43,3.4,{size:.053,trail:true,life:.91});break;
@@ -341,7 +341,7 @@ export function shellEvent(view,e,reduced){
       burst(STONE,75,3.6,{life:1.13,pull:{position:groundPoint(x,lane,3.05),from:at+.04,until:at+.57}});
       break;
     case 'shellStill':
-      world.effects.metalTone(.83,true);break;
+      break;
     case 'shellDrop':
       effect('rift',PALE,3.58,{air:true,y:1.87,height:.56,rotation:1.55,life:.34});
       wave(3.83,{height:2.25,life:.38,strength:.64});break;

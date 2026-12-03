@@ -292,7 +292,6 @@ export class BobsledVFX{
    for(const mark of e.targets)if(Math.abs(x-mark.x)>.19||mark.lane!==lane)
     this.hit(V(mark.x,.13,laneZ(mark.lane)),at,d,star,index,false);
    effects.shake=Math.max(effects.shake,(star===4?.084:.033)*(this.quality===2?1:.42));
-   effects.sledAudio('hit',star===4);
   }else if(type==='sledJolt'){
    for(const mark of e.targets){
     this.jolts.set(mark.id,at);
@@ -315,17 +314,8 @@ export class BobsledVFX{
     this.spray('spark',q,at,12,{direction:-d,power:1.6,spread:1.1,life:.72,size:.91});
    }
    effects.shake=Math.max(effects.shake,this.quality===2?.17:.075);
-   effects.sledAudio('avalanche',true);
-  }else if(type==='sledStart')effects.sledAudio('start',star>=4);
-  else if(type==='sledStage'){
-   if(star===5){
-    if(index===2)effects.sledAudio('sonic',true);
-    if(index===3)effects.sledAudio('avalanche',false);
-    if(index===5)effects.sledAudio('sonic',true);
-    if(index===6)effects.sledAudio('win');
-   }
+  }else if(type==='sledStage'){
    if(star===4&&index>=2){
-    effects.sledAudio('sonic');
     p.y=index===3?1.82:1.01;
     this.mask(p,at,{mode:2,x:1.44,z:1.07,rotation:d*Math.PI/2,flow:d*2.4,opacity:.74,life:.82,growth:.95,vertical:true});
    }
@@ -408,7 +398,7 @@ export class BobsledVFX{
   }
   if(c.star!==5)return;
   if(age>=5.5&&age<5.8&&!state.holdSound){
-   state.holdSound=true;this.world.effects.sledAudio('hold');
+   state.holdSound=true;this.world.effects.playCombatCue('heartbeat',{x:c.x,lane:c.lane});
   }
   const {face,entry,settle,pause}=state.snow;
   const origin=cellX(c.direction<0?RULES.cols-1:0);
