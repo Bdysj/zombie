@@ -57,7 +57,7 @@ export class Rooms{
  }
  tick(dt){
   for(const r of this.rooms.values()){
-   if(r.battle?.phase==='combat'){r.battle.step(dt);r.revision++;}
+   if(r.battle&&['prep','combat','settlement'].includes(r.battle.phase)){r.battle.step(dt);r.revision++;}
    this.flush(r);
   }
   this.collect();
@@ -67,7 +67,7 @@ export class Rooms{
   const room={code:r.code,joined:Object.keys(r.seats).length,host:seat==='host'};
   this.flush(r);
   const snapshot=r.battle?r.battle.snapshot(team):{phase:'waiting',playerTeam:null,aiTeam:null,
-   fullBoard:true,shops:{},economy:{},levels:{}};
+   fullBoard:true,autoChess:true,shops:{},economy:{},levels:{},scores:{plants:0,zombies:0},round:1,maxRounds:6};
   return {...snapshot,revision:r.revision,room,events:r.history.filter(e=>e.seq>after),seq:r.seq};
  }
  start(r,seat){
@@ -76,8 +76,7 @@ export class Rooms{
   if(r.battle)return {ok:false,message:'对战已经开始'};
   const team=this.drawSide()===0?'plants':'zombies';
   r.seats.host.team=team;r.seats.guest.team=opposite(team);
-  r.battle=new Duel({team,ai:false,starter:false,fullBoard:true,seed:randomBytes(4).readUInt32LE()});
-  r.battle.start();
+  r.battle=new Duel({team,ai:false,starter:false,fullBoard:true,autoChess:true,seed:randomBytes(4).readUInt32LE()});
   return {ok:true};
  }
  action(code,token,action,after=0){
@@ -87,9 +86,19 @@ export class Rooms{
   else if(!b)result={ok:false,message:'开始对战并分配阵营后才能操作'};
   else switch(action?.type){
    case 'place':result=b.place(team,action.index,action.lane,action.col);break;
+   case 'placeAt':result=b.placeAt(team,action.index,action.x,action.z);break;
    case 'refresh':result=b.refresh(team);break;
    case 'upgradeLevel':result=b.upgradeLevel(team);break;
    case 'move':result=b.move(team,action.id,action.lane,action.col);break;
+   case 'moveAt':result=b.moveAt(team,action.id,action.x,action.z);break;
+   case 'buyBench':result=b.buyToBench(team,action.index);break;
+   case 'deployBench':result=b.deployFromBench(team,action.benchIndex,action.x,action.z);break;
+   case 'recallBench':result=b.recallToBench(team,action.id);break;
+   case 'sellUnit':result=b.sellUnit(team,action.id);break;
+   case 'sellBench':result=b.sellBench(team,action.benchIndex);break;
+   case 'ascendUnit':result=b.ascendUnit(team,action.id);break;
+   case 'ascendBench':result=b.ascendBench(team,action.benchIndex);break;
+   case 'ready':result=b.setReady(team,action.ready??true);break;
    case 'shovel':result=b.shovel(team,action.id,action.slot);break;
    case 'castCob':result=b.castCob(team,action);break;
    case 'enchant':result=b.enchant(team,action.id,action.abilityId);break;

@@ -126,6 +126,9 @@ test('room accepts cannon actions only from the controlling player and serialize
  const rooms=new Rooms(()=>0),first=rooms.create(),second=rooms.join(first.code);
  rooms.action(first.code,first.token,{type:'start'});
  const b=rooms.rooms.get(first.code).battle,u=b.addUnit('plants',COB,4,3,0);
+ b.addUnit('zombies','normal',1,4,5);
+ b.start();
+ u.cobReadyAt=0;
  const action={type:'castCob',id:u.id,lane:5,col:6,x:cellX(6)+.29,z:laneZ(5)-.19};
  assert.equal(rooms.action(first.code,second.token,action).result.ok,false);
  const {result,state}=rooms.action(first.code,first.token,action);

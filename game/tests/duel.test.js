@@ -63,7 +63,7 @@ test('pea enchantment on a zombie uses its own faction and preserves the host bo
 test('frost wave seals enemy columns in the direction of either faction',()=>{for(const host of ['native','normal']){const b=lab('frost',5,host),u=b.demoHost;run(b,1.99);assert.equal(u.skill.phase,'charge');assert.equal(b.frostFields.length,0);run(b,.15);assert.equal(u.skill.phase,'exhale');assert.equal(b.frostFields.length,0);run(b,.35);const wave=b.frostFields[0],first=u.direction>0?0:6;assert.equal(wave.cells.length,63);assert.equal(wave.cells[0].col,first);assert.equal(b.enemies(u).filter(z=>z.frostPrison).every(z=>z.col===first),true);run(b,1.2);assert.ok(b.enemies(u).every(z=>z.frostPrison));assert.equal(u.frostPrison,undefined);}});
 test('all registered skills run on a zombie host, preserving body identity and team',()=>{for(const kind of ['pea','frost','bloom','nut','woodland-mushroom','umber-mushroom','snapping-vine','classic-doom-shroom']){const b=lab(kind,5,'normal'),u=b.demoHost;run(b,2);assert.equal(b.demoHost,u);assert.equal(u.team,'zombies');assert.equal(u.type,'normal');assert.equal(u.abilityId,kind);assert.ok(b.events.some(e=>['fire','skillStart'].includes(e.type)),kind);}});
 test('enchantment action validates ownership and charges once; does not change native class',()=>{const b=new Duel({ai:false}),u=b.zombies[0];assert.equal(b.enchant('plants',u.id,'pea').ok,false);assert.equal(b.enchant('zombies',u.id,'pea').ok,true);assert.equal(u.type,'normal');assert.equal(u.nativeAbility,'bite');assert.equal(b.economy.zombies,27);});
-test('rooms wait for two players, then only the host can draw opposite sides exactly once',()=>{
+test('rooms wait for two players, then only the host can draw opposite sides into Round 1 auto-chess prep',()=>{
  for(const draw of [0,1]){
   let drawings=0;
   const rooms=new Rooms(()=>{drawings++;return draw;}),a=rooms.create();
@@ -71,7 +71,7 @@ test('rooms wait for two players, then only the host can draw opposite sides exa
   assert.equal(a.state.room.host,true);
   assert.deepEqual(a.state.shops,{});
   assert.equal(rooms.action(a.code,a.token,{type:'start'}).result.ok,false);
-  assert.equal(rooms.action(a.code,a.token,{type:'place',index:0,lane:4,col:3}).result.ok,false);
+  assert.equal(rooms.action(a.code,a.token,{type:'place',index:0,lane:4,col:1}).result.ok,false);
   const c=rooms.join(a.code),r=rooms.rooms.get(a.code);
   assert.equal(c.state.playerTeam,null);
   assert.equal(c.state.room.host,false);
@@ -80,7 +80,9 @@ test('rooms wait for two players, then only the host can draw opposite sides exa
   assert.equal(drawings,0);
   const started=rooms.action(a.code,a.token,{type:'start'});
   assert.equal(started.result.ok,true);
-  assert.equal(started.state.phase,'combat');
+  assert.equal(started.state.phase,'prep');
+  assert.equal(started.state.autoChess,true);
+  assert.equal(started.state.round,1);
   assert.equal(started.state.playerTeam,draw?'zombies':'plants');
   assert.notEqual(rooms.state(r,'guest').playerTeam,started.state.playerTeam);
   assert.equal(rooms.action(a.code,a.token,{type:'start'}).result.ok,false);
@@ -89,35 +91,35 @@ test('rooms wait for two players, then only the host can draw opposite sides exa
  }
 });
 
-test('room actions enforce ownership, private shops, and use every column for both teams',()=>{
+test('room actions enforce own-half prep placement, hide enemy prep lineup, and reveal simultaneously on ready',()=>{
  const rooms=new Rooms(()=>0),a=rooms.create(),c=rooms.join(a.code),r=rooms.rooms.get(a.code);
  assert.throws(()=>rooms.member(a.code,'bad'));
  rooms.action(a.code,a.token,{type:'start'});
  const place=(p,lane,col)=>rooms.action(a.code,p.token,{type:'place',index:0,lane,col});
- const placed=place(a,4,6),other=place(c,4,0);
+ // Plants cannot cross midline in prep; Zombies cannot cross midline in prep
+ assert.equal(place(a,4,5).result.ok,false);
+ assert.equal(place(c,4,1).result.ok,false);
+ const placed=place(a,4,1),other=place(c,4,5);
  assert.equal(placed.result.ok,true);
  assert.equal(other.result.ok,true);
- assert.equal(placed.state.fullBoard,true);
  assert.equal(placed.state.shops.zombies,undefined);
  assert.equal(other.state.shops.plants,undefined);
- assert.equal(other.state.units.find(u=>u.id===placed.result.id).col,6);
- const coins=r.battle.economy.zombies;
- const overlap=place(c,4,6);
- assert.equal(overlap.result.ok,true);
- assert.equal(overlap.state.units.filter(u=>u.lane===4&&u.col===6).length,2);
- assert.equal(place(c,1,7).result.ok,false);
- assert.equal(r.battle.economy.zombies,coins-priceFor(1));
- assert.equal(rooms.action(a.code,c.token,{type:'move',id:overlap.result.id,lane:5,col:6}).result.ok,true);
- assert.equal(rooms.action(a.code,c.token,{type:'move',id:placed.result.id,lane:4,col:3}).result.ok,false);
- assert.equal(rooms.action(a.code,a.token,{type:'move',id:placed.result.id,lane:4,col:3}).result.ok,true);
- const first=r.battle.units.find(u=>u.id===placed.result.id),second=r.battle.units.find(u=>u.id===other.result.id);
- run(r.battle,1);
- assert.equal(first.direction,-1);
- assert.equal(second.direction,1);
- assert.ok(r.battle.events.some(e=>e.type==='fire'&&e.source===first.id&&e.direction===-1));
+ // Prep fog-of-war: neither player sees opponent's new prep placement before combat!
+ assert.equal(placed.state.units.some(u=>u.team==='zombies'),false);
+ assert.equal(other.state.units.some(u=>u.team==='plants'),false);
+ // Ownership enforced on move
+ assert.equal(rooms.action(a.code,c.token,{type:'move',id:placed.result.id,lane:5,col:5}).result.ok,false);
+ assert.equal(rooms.action(a.code,a.token,{type:'move',id:placed.result.id,lane:5,col:1}).result.ok,true);
+ // Both players click Ready -> simultaneous reveal and combat lock!
+ assert.equal(rooms.action(a.code,a.token,{type:'ready',ready:true}).state.phase,'prep');
+ const locked=rooms.action(a.code,c.token,{type:'ready',ready:true});
+ assert.equal(locked.state.phase,'combat');
+ assert.equal(locked.state.units.length,2);
+ // Cannot buy/move during combat!
+ assert.equal(place(a,2,1).result.ok,false);
 });
 
-test('rooms run a shared clock after start and an explicit leave closes or forfeits the room',()=>{
+test('rooms tick shared prep/combat clocks and an explicit leave closes or forfeits the room',()=>{
  const rooms=new Rooms(()=>1),a=rooms.create(),firstGuest=rooms.join(a.code);
  rooms.tick(1);
  assert.equal(rooms.rooms.get(a.code).battle,null);
@@ -127,9 +129,9 @@ test('rooms run a shared clock after start and an explicit leave closes or forfe
  const revision=r.revision;
  for(let i=0;i<31;i++)rooms.tick(1/30);
  const s=rooms.state(r,'host'),t=rooms.state(r,'guest');
- assert.equal(s.time,t.time);
- assert.deepEqual(s.economy,{plants:34,zombies:34});
- assert.deepEqual(s.events,t.events);
+ assert.equal(s.phaseTimeLeft,t.phaseTimeLeft);
+ assert.ok(s.phaseTimeLeft<24.5);
+ assert.deepEqual(s.economy,{plants:16,zombies:16});
  assert.ok(s.revision>revision);
  assert.equal(rooms.state(r,'host',s.seq).events.length,0);
  rooms.leave(a.code,a.token);

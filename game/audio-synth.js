@@ -13,7 +13,7 @@ function lcg(seed){
   };
 }
 
-// Fast smooth band-softened waveforms (no harsh aliasing)
+// Fast smooth band-softened waveforms & character-archetype musical instruments (no harsh aliasing)
 function oscSample(wave,phase,mod=0){
   const p=phase+mod;
   switch(wave){
@@ -38,8 +38,44 @@ function oscSample(wave,phase,mod=0){
       // Organic low-mid thump (for heavy shots, stomps, drum bodies)
       return Math.sin(p)*.74+Math.sin(p*2.02)*.26+Math.sin(p*3.14)*.10;
     }
+    case 'taiko':{
+      // Massive war-drum membrane: fundamental + stretched drumhead modes (1.59, 2.14, 2.65)
+      return Math.sin(p)*.72+Math.sin(p*1.59)*.26+Math.sin(p*2.14)*.16+Math.sin(p*2.65)*.08;
+    }
+    case 'anvil':{
+      // Heavy hammer-on-anvil forged steel clang with bright metallic overtones
+      return Math.sin(p)*.42+Math.sin(p*2.41)*.30+Math.sin(p*3.89)*.22+Math.sin(p*5.73)*.14+Math.sin(p*7.11)*.08;
+    }
+    case 'brass':{
+      // War-horn / contrabass tuba / heroic brass growl
+      return Math.tanh((Math.sin(p)*.66+Math.sin(p*2)*.42+Math.sin(p*3)*.28+Math.sin(p*4)*.16+Math.sin(p*5)*.09)*1.35);
+    }
+    case 'marimba':{
+      // Warm playful wooden bar (fundamental + clean 4th harmonic = 2 octaves up)
+      return Math.sin(p)*.78+Math.sin(p*3.98)*.24+Math.sin(p*9.2)*.05;
+    }
+    case 'bubble':{
+      // Liquid hollow water-droplet / elastic bubble formant
+      return Math.sin(p)*.82+Math.sin(p*2.01)*.18+Math.sin(p*3.03)*.06;
+    }
+    case 'musicbox':{
+      // Delicate toy-box / celesta metal tine shimmer
+      return Math.sin(p)*.58+Math.sin(p*2.0)*.24+Math.sin(p*4.02)*.16+Math.sin(p*6.27)*.10;
+    }
+    case 'reed':{
+      // Breathy stealth bamboo flute / odd-harmonic clarinet woodwind
+      return Math.sin(p)*.64+Math.sin(p*3)*.26+Math.sin(p*5)*.12+Math.sin(p*2)*.06;
+    }
+    case 'rubber':{
+      // Comedic elastic spring / rubber ducky / pogo nasal twang
+      return Math.sin(p)*.55+Math.sin(p*2.18)*.32+Math.sin(p*3.45)*.18+Math.sin(p*4.82)*.08;
+    }
+    case 'organ':{
+      // Spooky dark cathedral pipe organ / undead drone
+      return Math.sin(p)*.46+Math.sin(p*2)*.30+Math.sin(p*3)*.18+Math.sin(p*4)*.16+Math.sin(p*6)*.09;
+    }
     case 'metal':{
-      // Inharmonic metallic modal cluster (clang / anvil / armor / scissors)
+      // Inharmonic metallic modal cluster (clang / armor / scissors)
       return Math.sin(p)*.46+Math.sin(p*2.756)*.28+Math.sin(p*4.07)*.18+Math.sin(p*5.404)*.11;
     }
     case 'wood':{
@@ -99,7 +135,7 @@ export function renderCueBuffer(audio,spec){
         delay=0,length=Math.max(.015,duration-delay),
         modulation=0,fmRatio=1.67,flutter=0,flutterRate=19,
         wave='sine',noiseType='pink',filter='bp',q=1.15,
-        pan=0,punch=0,punchMs=.018,
+        pan=0,punch=0,punchMs=.018,pitchLfo=0,pitchLfoRate=14,
       }=layer;
       const first=Math.max(0,Math.round(delay*rate));
       const lenSamples=Math.max(1,Math.ceil(length*rate));
@@ -159,11 +195,12 @@ export function renderCueBuffer(audio,spec){
           else if(filter==='hp')sample=hp;
           else sample=svfBand;
         }else{
-          // Optional fast chest-thump pitch punch in the opening milliseconds
-          const instFreq=punch&&idx<punchSamples
+          // Optional fast chest-thump pitch punch in the opening milliseconds + pitch vibrato/wobble
+          let instFreq=punch&&idx<punchSamples
             ?frequency*(1+punch*(1-idx/punchSamples)**2)
             :frequency;
-          phase+=TAU*instFreq/rate;
+          if(pitchLfo)instFreq*=1+pitchLfo*Math.sin(TAU*pitchLfoRate*t);
+          phase+=TAU*Math.max(16,instFreq)/rate;
           let mod=0;
           if(modulation){
             fmPhase+=TAU*instFreq*fmRatio/rate;

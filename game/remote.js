@@ -15,7 +15,7 @@ export class Remote{
   if(this.closed||state.revision<this.revision)return;
   const previous=this.seq;
   this.revision=state.revision;this.seq=Math.max(previous,state.seq??0);this.team=state.playerTeam;
-  const b=Object.assign(new Duel({ai:false,starter:false}),state);
+  const b=Object.assign(new Duel({ai:false,starter:false,autoChess:Boolean(state.autoChess)}),state);
   b.events=[];
   const events=(state.events??[]).filter(e=>(e.seq??state.seq)>previous&&state.time-e.at<=.6);
   this.onState(b,events);

@@ -12,6 +12,8 @@ import {zombieRosterCues} from '../zombie-roster-cues.js';
 import {CombatAudio} from '../combat-audio.js';
 import {combatCues} from '../combat-audio-cues.js';
 import {doomCues} from '../doom-audio.js';
+import {characterCues,characterCueKey,CHARACTER_ARCHETYPES} from '../character-audio-profiles.js';
+import {ALMANAC_ZOMBIES} from '../almanac-cards.js';
 import {COB, castCob} from '../cob-skill.js';
 
 function stereoFakeAudio(sampleRate=16000){
@@ -200,5 +202,60 @@ test('all 53 plants and all 34 zombies across 1-5 stars produce hit-aligned audi
         assert.ok(log.some(l=>Math.abs(l.at-h.at)<=.12),`Zombie ${kind} ${star}★ hit (${h.feedback||'raw'}) at ${h.at.toFixed(2)}s missed audio alignment!`);
       }
     }
+  }
+});
+
+test('all 34 zombies and all 53 plants have unique non-reused audio signatures across spawn, attack, hit, skill, and verdict',()=>{
+  const audio=stereoFakeAudio(12000);
+  const combat=new CombatAudio(audio,audio.destination);
+  const seenKeys=new Set();
+  for(const kind of [...Object.keys(ZOMBIES),...Object.keys(PLANTS)]){
+    assert.ok(CHARACTER_ARCHETYPES[kind],`Missing archetype profile for ${kind}`);
+    for(const role of ['spawn','attack','hit','skill','verdict']){
+      const key=characterCueKey(kind,role);
+      assert.ok(key,`Missing ${role} cue for ${kind}`);
+      assert.ok(!seenKeys.has(key),`Duplicate cue key ${key}`);
+      seenKeys.add(key);
+    }
+    // Verify hitCueFor resolves directly to that character's unique hit cue (zero generic reuse!)
+    const [hitCue]=combat.hitCueFor({type:'hit',kind,sourceTeam:ZOMBIES[kind]?'zombies':'plants',at:0});
+    assert.equal(hitCue,`char:${kind}:hit`,kind);
+  }
+  // Verify distinct rendered acoustic contrast between Titan Brute (Gargantuar) vs Playful Nimble (Imp)
+  const giantBuf=renderCueBuffer(audio,characterCues['char:classic-gargantuar:spawn']);
+  const impBuf=renderCueBuffer(audio,characterCues['char:classic-imp:spawn']);
+  const giantLow=bandEnergy(giantBuf.getChannelData(0),12000,24,130,0,.5);
+  const giantHigh=bandEnergy(giantBuf.getChannelData(0),12000,900,3200,0,.5);
+  const impLow=bandEnergy(impBuf.getChannelData(0),12000,24,110,0,.3);
+  const impMid=bandEnergy(impBuf.getChannelData(0),12000,240,1400,0,.3);
+  assert.ok(giantBuf.duration>impBuf.duration*2,'Gargantuar spawn must sustain dramatically longer than Imp');
+  assert.ok(giantLow>giantHigh*4,'Gargantuar spawn must be dominated by massive sub-bass weight');
+  assert.ok(impMid>impLow,'Imp playful marimba spawn must sit higher in the spectrum than sub-bass');
+  assert.ok(rms(giantBuf.getChannelData(0),12000,0,.5)>rms(impBuf.getChannelData(0),12000,0,.3)*2,'Gargantuar must pack far heavier sonic weight than Imp');
+  // Verify titan physical stature scale in ALMANAC_ZOMBIES
+  assert.ok(ALMANAC_ZOMBIES['classic-gargantuar'].height>=1.9,'Gargantuar must tower visually over normal zombies (1.1)');
+  assert.ok(ALMANAC_ZOMBIES['classic-dr-zomboss'].height>=2.1,'Dr. Zomboss Mech must tower visually');
+  assert.ok(ALMANAC_ZOMBIES['classic-zombie-yeti'].height>=1.45,'Yeti must be visibly bulkier than normal zombies');
+});
+
+test('auto-battler combat state cues (manaFull, skillWindup, skillInterrupt, executionVerdict) are distinct and routed cleanly',()=>{
+  const audio=stereoFakeAudio(16000);
+  const combat=new CombatAudio(audio,audio.destination);
+  const played=[];
+  const orig=combat.play.bind(combat);
+  combat.play=(cue,e,m,o)=>{played.push(cue);return orig(cue,e,m,o);};
+  combat.event({type:'manaFull',id:1,kind:'pea',x:-2,lane:4,at:1},null,false);
+  combat.event({type:'skillWindup',id:1,kind:'pea',x:-2,lane:4,at:2},null,false);
+  combat.event({type:'skillInterrupt',id:1,kind:'pea',x:-2,lane:4,at:3},null,false);
+  combat.event({type:'yetiVerdict',id:2,kind:'classic-zombie-yeti',x:2,lane:4,at:4},null,false);
+  assert.ok(played.includes('state:manaFull'));
+  assert.ok(played.includes('state:skillWindup'));
+  assert.ok(played.includes('state:skillInterrupt'));
+  assert.ok(played.includes('state:executionVerdict'));
+  // Every state cue renders distinct finite stereo PCM
+  const cues=['state:manaFull','state:skillWindup','state:skillInterrupt','state:executionVerdict'];
+  for(const c of cues){
+    const buf=renderCueBuffer(audio,characterCues[c]);
+    assert.ok(rms(buf.getChannelData(0),16000,0,Math.min(.4,buf.duration))>.02,`state cue ${c} is too quiet`);
   }
 });

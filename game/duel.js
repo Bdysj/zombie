@@ -11,7 +11,11 @@ import {SPIKE_PLANTS,SPIKE_VERDICTS,cancelSpikeSkill,configureSpikeTargets,recor
 import {BLOOM,FIREWORK,cancelBloomSkill,checkBloomCast,configureBloomTargets,fireworkSplashDelay} from './bloom-skill.js';
 import {configureShellTargets,pullShellProjectile,shellDamageFactor,tickShellZombie} from './shell-zombie-skill.js';
 import {RULES,PLANTS,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,cellX,laneZ,seededRandom,priceFor} from './config.js';
-import {nextLevelCost,rollShopStar} from './shop-rules.js';
+import {nextLevelCost,rollShopStar,autochessNextLevelCost,autochessPopCap,autochessShopOdds} from './shop-rules.js';
+import {AUTOCHESS,BOARD_MID_X,advanceToNextPrep,autoAttackRange,beginAutoCombat,checkAutoRoundEnd,
+  findPrepTargetOrBlocker,initAutoChess,isCastingSkill,isConsumableUnit,isInPrepHalf,laneToZ,lockSkillTimers,
+  rollAutoCard,roundPoints,sellPriceFor,setUnitWorldPos,stepAutoBolt,stepAutoChessAI,stepAutoChessUnit,
+  teamPopCap,teamPopCount,unitBodyRadius,unitMaxMp,zToLane} from './autochess.js';
 import {doomBlocksPlant,stepDoom,syncDoomCraters} from './doom-skill.js';
 import {configurePotatoTargets,stepPotatoClones} from './potato-skill.js';
 import {CACTUS,configureCactusTargets,stepCactusShot,stepCactusWound} from './cactus-skill.js';
@@ -100,14 +104,22 @@ export function rosterStats(key,star,balance=BASELINE_BALANCE){
 }
 
 export class Duel{
- constructor({team='plants',ai=true,training=false,starter=true,fullBoard=false,seed=718,balance=BASELINE_BALANCE,waterLanes,plantTerrain}={}){
-  this.fullBoard=fullBoard;
+ constructor({team='plants',ai=true,training=false,starter=true,fullBoard=false,autoChess=false,seed=718,balance=BASELINE_BALANCE,waterLanes,plantTerrain}={}){
+  this.fullBoard=fullBoard||autoChess;
+  this.autoChess=Boolean(autoChess);
   this.balance=balance instanceof BalanceRules?balance:new BalanceRules(balance);
   this.waterLanes=waterLanes;
   this.plantTerrain=plantTerrain;
   this.criticalRandom=seededRandom(seed^0x71b845c3);
   this.regularCriticalRandom=seededRandom(seed^0xc2b2ae35);
-  this.duel=true;this.playerTeam=team;this.aiTeam=ai?opposite(team):null;this.training=training;this.phase=training?'combat':'prep';this.time=0;this.combatStartedAt=0;this.garlicTime=0;this.units=[];this.occupiedCells=[];this.projectiles=[];this.zones=[];this.events=[];this.nextId=1;this.rng=seededRandom(seed);this.economy={plants:MATCH.startingCoins,zombies:MATCH.startingCoins};this.levels={plants:0,zombies:0};this.shops={plants:[],zombies:[]};this.incomeClock=0;this.aiClock=0;this.winner=null;this.resultReason='';this.rush=false;this.kills=0;this.source={types:ZOMBIES};for(const t of ['plants','zombies'])this.shops[t]=Array.from({length:4},(_,i)=>this.rollCard(t,i));if(starter)for(const t of ['plants','zombies'])for(const lane of [1,4,7])this.addUnit(t,t==='plants'?['pea','frost','bloom'][Math.floor(lane/3)]:'normal',1,lane,t==='plants'?1:5);this.events=[];
+  this.duel=true;this.playerTeam=team;this.aiTeam=ai?opposite(team):null;this.training=training;this.phase=training?'combat':'prep';this.time=0;this.combatStartedAt=0;this.garlicTime=0;this.units=[];this.occupiedCells=[];this.projectiles=[];this.zones=[];this.events=[];this.nextId=1;this.rng=seededRandom(seed);this.economy={plants:MATCH.startingCoins,zombies:MATCH.startingCoins};this.levels={plants:0,zombies:0};this.shops={plants:[],zombies:[]};this.incomeClock=0;this.aiClock=0;this.winner=null;this.resultReason='';this.rush=false;this.kills=0;this.source={types:ZOMBIES};
+  if(this.autoChess){
+   initAutoChess(this);
+  }else{
+   for(const t of ['plants','zombies'])this.shops[t]=Array.from({length:4},(_,i)=>this.rollCard(t,i));
+   if(starter)for(const t of ['plants','zombies'])for(const lane of [1,4,7])this.addUnit(t,t==='plants'?['pea','frost','bloom'][Math.floor(lane/3)]:'normal',1,lane,t==='plants'?1:5);
+  }
+  this.events=[];
  }
  get plants(){return this.units.filter(u=>u.kind);}
  get zombies(){return this.units.filter(u=>u.type);}
@@ -161,6 +173,7 @@ export class Duel{
  rollBasicHit(u){const accuracy=normalAccuracy(u,this.time);return accuracy>=1||this.rng()<accuracy;}
  basicStrike(u,target,damage,options){if(this.canBasicAttack(u)&&this.rollBasicHit(u))return this.strike(u,target,damage,{...options,regularCritical:true});}
  cancelSkill(u){
+  const wasInterrupted=this.autoChess&&this.phase==='combat'&&u.manaCastActive&&isCastingSkill(u)&&u.hp>0;
   cancelSpecialPlant(this,u);
   finishFinalRoster(this,u);
   endMeleeCast(this,u,true);
@@ -206,6 +219,11 @@ export class Duel{
   if(u.skill?.kind===UMBER_MUSHROOM)endUmberSkill(this,u);
   else if(u.skill?.kind===REPEATER)endRepeater(this,u);
   else if(u.skill)u.skill=null;
+  if(wasInterrupted){
+   u.manaCastActive=false;
+   lockSkillTimers(u);
+   this.emit('skillInterrupt',{id:u.id,team:u.team,kind:u.kind??u.type,x:u.x,lane:u.lane});
+  }
  }
  releaseGrabbed(u){
   if(!u.grabbedBy)return;
@@ -255,14 +273,16 @@ export class Duel{
  projectileTarget(id,attack){if(id!=null)return this.units.find(unit=>unit.id===id&&unit.hp>0&&!unit.jackRetreat)??snorkelDecoys(this,attack).find(unit=>unit.id===id);}
  totalHp(team){return this.units.filter(u=>u.team===team&&u.hp>0&&!u.jackRetreat).reduce((s,u)=>s+u.hp,0);}
  rollCard(team,slot){
+  if(this.autoChess)return rollAutoCard(this,team);
   const keys=Object.keys(team==='plants'?PLANTS:ZOMBIES),star=rollShopStar(this.levels[team],this.rng());
   return {unit:keys[slot??Math.floor(this.rng()*keys.length)],star};
  }
- addUnit(team,key,star,lane,col){const plant=!!PLANTS[key],base=rosterStats(key,star,this.balance);const nativeAbility=plant?key:(ZOMBIES[key].ability??'bite');const mode=key===IMP_ZOMBIE||key===ZOMBONI_ZOMBIE||RESERVE_ZOMBIES[key]?'idle':'walk';const u={id:this.nextId++,team,direction:team==='plants'?1:-1,...(plant?{kind:key}:{type:key}),nativeAbility,abilityId:nativeAbility,star,lane,col,x:cellX(col),...base,hp:base.maxHp,range:plant?PLANTS[key].range:.8,shield:base.initialShield,cooldown:0,mode,level:1,slowUntil:0,frozenUntil:0,statuses:[],get poisons(){return this.statuses.filter(s=>s.kind==='poison');},rebirthLeft:0};
+ addUnit(team,key,star,lane,col){const plant=!!PLANTS[key],base=rosterStats(key,star,this.balance);const nativeAbility=plant?key:(ZOMBIES[key].ability??'bite');const mode=key===IMP_ZOMBIE||key===ZOMBONI_ZOMBIE||RESERVE_ZOMBIES[key]?'idle':'walk';const u={id:this.nextId++,team,direction:team==='plants'?1:-1,...(plant?{kind:key}:{type:key}),nativeAbility,abilityId:nativeAbility,star,lane,col,x:cellX(col),...base,hp:base.maxHp,range:plant?PLANTS[key].range:.8,shield:base.initialShield,cooldown:0,mode,level:1,slowUntil:0,frozenUntil:0,statuses:[],get poisons(){return this.statuses.filter(s=>s.kind==='poison');},rebirthLeft:0,mp:0,maxMp:unitMaxMp(key)};
   if(CLASSIC_PLANTS[key]?.behavior.action==='sun')u.classicGrowthAt=this.time;
   if(key===BALLOON)u.almanacFlying=true;
   if(ALMANAC_ZOMBIES[key]||MELEE_ZOMBIES[key]||key==='shell'||key===PIXEL_ZOMBIE)u.mode='idle';
   setCell(u,lane,col);
+  if(this.autoChess){u.z=laneToZ(u.lane);lockSkillTimers(u);}
   // Projectiles and persistent effects can outlive the attacker.
   this.damageSources.set(u.id,team);
   this.units.push(u);
@@ -297,6 +317,11 @@ export class Duel{
   if(target)u.direction=Math.sign(target.x-u.x)||u.direction;
  }
  start(){
+  if(this.autoChess){
+   if(this.phase!=='prep')return false;
+   if(this.aiTeam)stepAutoChessAI(this);
+   return beginAutoCombat(this);
+  }
   if(this.phase!=='prep')return false;
   this.combatStartedAt=this.time;
   this.phase='combat';
@@ -306,7 +331,20 @@ export class Duel{
   }
   return true;
  }
- canArrange(){return !this.newsBlackout?.landed&&(this.training||((this.phase==='prep'||this.phase==='combat')&&this.combatTime<MATCH.rushAt));}
+ setReady(team,value=true){
+  if(!this.autoChess||this.phase!=='prep'||!Object.hasOwn(this.ready,team))return {ok:false,message:'当前不是备战阶段'};
+  this.ready[team]=Boolean(value);
+  if(this.aiTeam&&team===this.playerTeam&&this.ready[team]){
+   stepAutoChessAI(this);
+   this.ready[this.aiTeam]=true;
+  }
+  if(this.ready.plants&&this.ready.zombies)beginAutoCombat(this);
+  return {ok:true,ready:{...this.ready}};
+ }
+ canArrange(){
+  if(this.autoChess)return !this.training&&this.phase==='prep';
+  return !this.newsBlackout?.landed&&(this.training||((this.phase==='prep'||this.phase==='combat')&&this.combatTime<MATCH.rushAt));
+ }
  legal(lane,col){
   return Number.isInteger(lane)&&lane>=0&&lane<RULES.lanes&&Number.isInteger(col)&&col>=0&&col<RULES.cols;
  }
@@ -329,20 +367,190 @@ export class Duel{
  }
  arrangeLocked(u,{interruptMelee=false}={}){return u.finaleLock||u.garlicCastId!==undefined||u.rebirthLeft>0||u.almanacCast||u.reserveCast||u.reserveCharm||u.danceCast||u.rosterCast||u.dolphinCast||u.kingCast||u.snorkelCast||u.jackCast||u.flagCast||u.jackRetreat||[BLOOM,COB,PUMPKIN,KERNEL,CABBAGE,...SUPPORT_PLANTS,...OFFENSE_PLANTS,...ECONOMY_PLANTS,...SPECIAL_PLANTS,'nut','melee',WOODLAND_MUSHROOM,UMBER_MUSHROOM,SNAPPING_VINE,DOOM_SHROOM,POTATO_MINE,REPEATER,GATLING,THREEPEATER,...SKILL_PLANTS,...FORTRESS_PLANTS,...MELON_PLANTS,...SPIKE_PLANTS].includes(u.skill?.kind)||u.vineSwallow||u.grabbedBy||u.charge||u.chargeHeldBy||u.knockFlight||u.meleeCast&&!interruptMelee||u.mireCast||u.mireSink||u.newsTear||u.poleCast||u.redFlash||u.redPunch||u.redAscend||u.impAction||u.yetiCast||u.diggerCast||u.balloonCast||u.pogoCast||u.bungeeCast||u.sledCast||u.zomboniCast||u.pixelCast||u.pixelCollapse;}
  refresh(team){
+  const cost=this.autoChess?AUTOCHESS.refreshCost:MATCH.refreshCost;
   if(!Object.hasOwn(this.shops,team)||this.training||!this.canArrange())return {ok:false,message:'当前不能刷新商店'};
-  if(this.economy[team]<MATCH.refreshCost)return {ok:false,message:`刷新需要 ${MATCH.refreshCost} 金币`};
-  this.economy[team]-=MATCH.refreshCost;
+  if(this.economy[team]<cost)return {ok:false,message:`刷新需要 ${cost} 金币`};
+  this.economy[team]-=cost;
   this.shops[team]=this.shops[team].map(()=>this.rollCard(team));
   return {ok:true};
  }
  upgradeLevel(team){
   if(!Object.hasOwn(this.levels,team)||this.training||!this.canArrange())return {ok:false,message:'当前不能升级'};
-  const level=this.levels[team],cost=nextLevelCost(level);
+  const level=this.levels[team],cost=this.autoChess?autochessNextLevelCost(level):nextLevelCost(level);
   if(cost===undefined)return {ok:false,message:'已达到最高等级'};
   if(this.economy[team]<cost)return {ok:false,message:`升级需要 ${cost} 金币`};
   this.economy[team]-=cost;
   this.levels[team]=level+1;
-  return {ok:true,level:level+1};
+  return this.autoChess?{ok:true,level:level+1,popCap:autochessPopCap(level+1)}:{ok:true,level:level+1};
+ }
+ placementPreviewAt(team,index,x,z){
+  if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};
+  const c=this.shops[team]?.[index];
+  if(!c)return {ok:false,message:'请先选择有效卡牌'};
+  if(!this.canArrange())return {ok:false,message:'备战阶段才可布阵'};
+  if(!Number.isFinite(x)||!Number.isFinite(z))return {ok:false,message:'落点无效'};
+  if(this.economy[team]<priceFor(c.star))return {ok:false,message:'金币不足'};
+  const incoming={team,...(team==='plants'?{kind:c.unit}:{type:c.unit}),star:c.star};
+  const radius=unitBodyRadius(incoming),range=autoAttackRange(incoming);
+  if(!isInPrepHalf(team,x,z,radius))return {ok:false,message:'备战期只能在己方半场布阵，开战后可跨中线',radius,range};
+  const {mergeCandidate:q,blockers}=findPrepTargetOrBlocker(this,incoming,x,z);
+  if(q)return {ok:true,incoming,q,x:q.x,z:laneToZ(q.lane),radius,range,slot:plantSlot(incoming)};
+  if(blockers.length)return {ok:false,message:'同层单位占地重叠，请留出空间',radius,range};
+  const pop=teamPopCount(this,team),cap=teamPopCap(this,team);
+  if(pop>=cap)return {ok:false,message:`上阵人数已满（${pop}/${cap}），请升商店等级或合成/出售单位`,radius,range};
+  return {ok:true,incoming,q:null,x,z,radius,range,slot:plantSlot(incoming)};
+ }
+ placeAt(team,index,x,z){
+  if(!this.autoChess)return this.place(team,index,Math.round(zToLane(z)),columnAt(x));
+  const result=this.placementPreviewAt(team,index,x,z);
+  if(!result.ok)return result;
+  const {q}=result,c=this.shops[team][index];
+  if(q&&!this.merge(q,null))return {ok:false,message:'单位当前无法合并'};
+  this.economy[team]-=priceFor(c.star);
+  let u=q;
+  if(!u){
+   u=this.addUnit(team,c.unit,c.star,zToLane(result.z),columnAt(result.x));
+   setUnitWorldPos(u,result.x,result.z);
+   if(u.kind)u.terrainSupported=true;
+   this.emit('plant',{id:u.id,x:u.x,lane:u.lane,kind:u.kind||'nut',card:u.kind??u.type,zombieType:u.type,star:u.star});
+  }
+  this.shops[team][index]=this.rollCard(team);
+  if(u.kind)syncPlantLayers(this);
+  return {ok:true,id:u.id};
+ }
+ movePreviewAt(team,id,x,z){
+  const u=this.units.find(unit=>unit.id===id&&unit.team===team&&unit.hp>0);
+  if(!this.canArrange()||!u)return {ok:false,message:'备战阶段才可调整站位'};
+  if(!Number.isFinite(x)||!Number.isFinite(z))return {ok:false,message:'落点无效'};
+  const radius=unitBodyRadius(u),range=autoAttackRange(u);
+  if(!isInPrepHalf(team,x,z,radius))return {ok:false,message:'备战期只能在己方半场摆阵',radius,range};
+  const {mergeCandidate:q,blockers}=findPrepTargetOrBlocker(this,u,x,z,u.id);
+  if(q)return {ok:true,u,q,merge:true,x:q.x,z:laneToZ(q.lane),radius,range};
+  if(blockers.length>1)return {ok:false,message:'同层单位占地重叠，请留出空间',radius,range};
+  if(blockers.length===1){
+   const other=blockers[0];
+   // Allow clean swap when dropping directly onto a single teammate if old spot fits them
+   const oldX=u.x,oldZ=laneToZ(u.lane);
+   const {blockers:backBlockers}=findPrepTargetOrBlocker(this,other,oldX,oldZ,other.id);
+   if(backBlockers.filter(b=>b.id!==u.id).length)return {ok:false,message:'同层单位占地重叠，无法交换',radius,range};
+   return {ok:true,u,q:other,swap:true,x:other.x,z:laneToZ(other.lane),oldX,oldZ,radius,range};
+  }
+  return {ok:true,u,q:null,x,z,radius,range};
+ }
+ moveAt(team,id,x,z){
+  if(!this.autoChess)return this.move(team,id,Math.round(zToLane(z)),columnAt(x));
+  const res=this.movePreviewAt(team,id,x,z);
+  if(!res.ok)return res;
+  const {u,q}=res;
+  if(res.merge)return this.merge(q,u)?{ok:true,id:q.id}:{ok:false,message:'当前不能合并'};
+  if(res.swap&&q)setUnitWorldPos(q,res.oldX,res.oldZ);
+  setUnitWorldPos(u,res.x,res.z);
+  if(u.kind)syncPlantLayers(this);
+  return {ok:true,id:u.id};
+ }
+ buyToBench(team,index){
+  if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可买入备战席'};
+  if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};
+  const c=this.shops[team]?.[index];
+  if(!c)return {ok:false,message:'请先选择有效卡牌'};
+  if(this.economy[team]<priceFor(c.star))return {ok:false,message:'金币不足'};
+  const bench=this.bench[team];
+  const sameIdx=bench.findIndex(b=>b.unit===c.unit&&b.star===c.star&&b.star<5);
+  if(sameIdx>=0){
+   this.economy[team]-=priceFor(c.star);
+   bench[sameIdx]={...bench[sameIdx],star:bench[sameIdx].star+1};
+   this.shops[team][index]=this.rollCard(team);
+   this.emit('merge',{id:bench[sameIdx].id,x:BOARD_MID_X,lane:4,star:bench[sameIdx].star,kind:PLANTS[c.unit]?c.unit:'nut',card:c.unit,team});
+   return {ok:true,merged:true,benchIndex:sameIdx};
+  }
+  if(bench.length>=AUTOCHESS.benchCap)return {ok:false,message:`备战席已满（${AUTOCHESS.benchCap}/${AUTOCHESS.benchCap}）`};
+  this.economy[team]-=priceFor(c.star);
+  bench.push({id:this.nextId++,unit:c.unit,star:c.star});
+  this.shops[team][index]=this.rollCard(team);
+  return {ok:true,benchIndex:bench.length-1};
+ }
+ deployFromBench(team,benchIndex,x,z){
+  if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可上阵'};
+  const bench=this.bench[team],item=bench?.[benchIndex];
+  if(!item)return {ok:false,message:'备战席卡槽为空'};
+  const incoming={team,...(team==='plants'?{kind:item.unit}:{type:item.unit}),star:item.star};
+  const radius=unitBodyRadius(incoming);
+  if(!isInPrepHalf(team,x,z,radius))return {ok:false,message:'备战期只能在己方半场布阵'};
+  const {mergeCandidate:q,blockers}=findPrepTargetOrBlocker(this,incoming,x,z);
+  if(q){
+   if(!this.merge(q,null))return {ok:false,message:'单位当前无法合并'};
+   bench.splice(benchIndex,1);
+   return {ok:true,id:q.id};
+  }
+  if(blockers.length)return {ok:false,message:'同层单位占地重叠，请留出空间'};
+  const pop=teamPopCount(this,team),cap=teamPopCap(this,team);
+  if(pop>=cap)return {ok:false,message:`上阵人数已满（${pop}/${cap}）`};
+  bench.splice(benchIndex,1);
+  const u=this.addUnit(team,item.unit,item.star,zToLane(z),columnAt(x));
+  setUnitWorldPos(u,x,z);
+  if(u.kind)u.terrainSupported=true;
+  this.emit('plant',{id:u.id,x:u.x,lane:u.lane,kind:u.kind||'nut',card:u.kind??u.type,zombieType:u.type,star:u.star});
+  return {ok:true,id:u.id};
+ }
+ recallToBench(team,unitId){
+  if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可撤回备战席'};
+  const u=this.units.find(unit=>unit.id===unitId&&unit.team===team&&unit.hp>0);
+  if(!u)return {ok:false,message:'未找到己方单位'};
+  const bench=this.bench[team];
+  if(bench.length>=AUTOCHESS.benchCap)return {ok:false,message:'备战席已满'};
+  this.units=this.units.filter(unit=>unit.id!==unitId);
+  bench.push({id:u.id,unit:u.kind??u.type,star:u.star});
+  return {ok:true};
+ }
+ sellUnit(team,unitId){
+  if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可出售单位'};
+  const u=this.units.find(unit=>unit.id===unitId&&unit.team===team&&unit.hp>0);
+  if(!u)return {ok:false,message:'未找到可出售的己方单位'};
+  const refund=sellPriceFor(u.star);
+  this.units=this.units.filter(unit=>unit.id!==unitId);
+  this.economy[team]+=refund;
+  return {ok:true,refund};
+ }
+ sellBench(team,benchIndex){
+  if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可出售备战席单位'};
+  const bench=this.bench[team],item=bench?.[benchIndex];
+  if(!item)return {ok:false,message:'备战席卡槽为空'};
+  const refund=sellPriceFor(item.star);
+  bench.splice(benchIndex,1);
+  this.economy[team]+=refund;
+  return {ok:true,refund};
+ }
+ ascendUnit(team,unitId){
+  if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可定向升星'};
+  if(this.round<AUTOCHESS.ascensionRound)return {ok:false,message:`定向升五星将在第 ${AUTOCHESS.ascensionRound} 轮备战开放`};
+  if(this.ascensionUsed[team])return {ok:false,message:'本局定向升五星次数已用完（每局限 1 次）'};
+  if(this.economy[team]<AUTOCHESS.ascensionCost)return {ok:false,message:`定向升五星需要 ${AUTOCHESS.ascensionCost} 金币`};
+  const u=this.units.find(unit=>unit.id===unitId&&unit.team===team&&unit.hp>0);
+  if(!u)return {ok:false,message:'请先选中一张己方四星单位'};
+  if(u.star!==4)return {ok:false,message:'仅可将已有的 4 星单位定向升至 5 星'};
+  this.economy[team]-=AUTOCHESS.ascensionCost;
+  this.ascensionUsed[team]=true;
+  if(!this.merge(u,null)){
+   this.economy[team]+=AUTOCHESS.ascensionCost;
+   this.ascensionUsed[team]=false;
+   return {ok:false,message:'该单位当前无法升星'};
+  }
+  u.rebirthLeft=0;
+  this.emit('ascendFiveStar',{id:u.id,team,card:u.kind??u.type,x:u.x,lane:u.lane});
+  return {ok:true,id:u.id};
+ }
+ ascendBench(team,benchIndex){
+  if(!this.autoChess||!this.canArrange())return {ok:false,message:'备战阶段才可定向升星'};
+  if(this.round<AUTOCHESS.ascensionRound)return {ok:false,message:`定向升五星将在第 ${AUTOCHESS.ascensionRound} 轮备战开放`};
+  if(this.ascensionUsed[team])return {ok:false,message:'本局定向升五星次数已用完（每局限 1 次）'};
+  if(this.economy[team]<AUTOCHESS.ascensionCost)return {ok:false,message:`定向升五星需要 ${AUTOCHESS.ascensionCost} 金币`};
+  const item=this.bench[team]?.[benchIndex];
+  if(!item||item.star!==4)return {ok:false,message:'请选中一张 4 星单位进行定向升星'};
+  this.economy[team]-=AUTOCHESS.ascensionCost;
+  this.ascensionUsed[team]=true;
+  item.star=5;
+  this.emit('merge',{id:item.id,x:BOARD_MID_X,lane:4,star:5,kind:PLANTS[item.unit]?item.unit:'nut',card:item.unit,team});
+  return {ok:true,benchIndex};
  }
  placementPreview(team,index,lane,col){
   if(!Number.isInteger(index)||index<0||index>3)return {ok:false,message:'卡槽无效'};
@@ -373,6 +581,7 @@ export class Duel{
   return {ok:true,incoming,q,slot:plantSlot(incoming)};
  }
  place(team,index,lane,col){
+  if(this.autoChess)return this.placeAt(team,index,cellX(col),laneToZ(lane));
   const result=this.placementPreview(team,index,lane,col);
   if(!result.ok)return result;
   const {incoming,q}=result,c=this.shops[team][index];
@@ -381,7 +590,7 @@ export class Duel{
   this.occupiedCells=this.occupiedCells.filter(occupied=>!placedCells.some(cell=>cell.lane===occupied.lane&&cell.col===occupied.col));
   this.economy[team]-=priceFor(c.star);const u=q??this.addUnit(team,c.unit,c.star,lane,col);
   if(u.kind)u.terrainSupported=true;
-  if(!q)this.emit('plant',{id:u.id,x:u.x,lane,kind:u.kind||'nut',star:u.star});
+  if(!q)this.emit('plant',{id:u.id,x:u.x,lane,kind:u.kind||'nut',card:u.kind??u.type,zombieType:u.type,star:u.star});
   this.shops[team][index]=this.rollCard(team);
   startGarlic(this,u);
   if(u.kind)syncPlantLayers(this);
@@ -448,6 +657,7 @@ export class Duel{
   return {ok:true,u};
  }
  move(team,id,lane,col){
+  if(this.autoChess)return this.moveAt(team,id,cellX(col),laneToZ(lane));
   const move=this.movePreview(team,id,lane,col);
   if(!move.ok)return move;
   const {u,q,oldCol}=move;
@@ -535,6 +745,8 @@ export class Duel{
     pumpkinBlock(this,z,z.id,source,origin.sourceTeam,damageAmount-absorbed,shieldFace,feedback);
    z.hp=health;
    if(z.hp<=0){
+    if(this.autoChess&&isConsumableUnit(z)&&(source===z.id||feedback==='doomConsume'||z.reserveFinished||z.garlicSpent||z.classicRetireAt))
+     this.consumedIds.add(z.id);
     if(z.kind&&source===z.id)z.skipBoardOccupancy=true;
     else this.rememberPlantCells(z);
    }
@@ -700,6 +912,7 @@ export class Duel{
   if(!shotPreparing(s)&&pullShellProjectile(this,s)){
    reportProjectileContact(this,s,{surface:'intercept'});s.done=true;continue;
   }
+  if(s.mode==='autoBolt'){stepAutoBolt(this,s,dt);continue;}
   if(s.mode==='threepeater'){stepThreepeaterShot(this,s,dt);continue;}
   if(s.mode==='plantSkill'){
    if(s.specialPlant)stepSpecialShot(this,s,dt);
@@ -833,6 +1046,25 @@ export class Duel{
   for(const group of columns)for(const lane of lanes)for(const col of group)if(this.place(t,index,lane,col).ok)return;
  }
  stepPrep(dt){
+  if(this.autoChess){
+   this.phaseTimeLeft=Math.max(0,(this.phaseTimeLeft??AUTOCHESS.prepDuration)-dt);
+   this.aiClock+=dt;
+   if(this.aiTeam&&this.aiClock>=.65){
+    this.aiClock=0;
+    stepAutoChessAI(this);
+   }
+   for(const u of this.units){
+    u.rebirthLeft=Math.max(0,u.rebirthLeft-dt);
+    u.hp=u.maxHp;
+    u.mp=0;
+   }
+   syncPlantLayers(this);
+   if(this.phaseTimeLeft<=1e-8){
+    if(this.aiTeam)stepAutoChessAI(this);
+    beginAutoCombat(this);
+   }
+   return;
+  }
   // Keep combat time frozen while one-shot garlic casts still advance.
   this.garlicTime+=dt;
   syncPlantLayers(this);
@@ -845,8 +1077,8 @@ export class Duel{
   for(const u of this.units)if(u.hp<=0)this.rememberPlantCells(u);
   this.units=this.units.filter(u=>u.hp>0);
  }
- step(dt){if(dt<=0)return;if(this.phase==='prep'){this.stepPrep(dt);return;}if(this.phase!=='combat')return;if(!this.training)dt=Math.min(dt,Math.max(0,this.timeLimit-this.time));this.time+=dt;this.garlicTime+=dt;const was=this.rush;this.rush=this.combatTime>=MATCH.rushAt;if(!was&&this.rush)this.emit('rush');this.incomeClock+=dt;while(this.incomeClock>=1){this.incomeClock--;if(!this.rush)for(const t of ['plants','zombies'])this.economy[t]+=MATCH.income;}
-  this.aiClock+=dt;if(this.aiClock>=2.5){this.aiClock=0;this.aiStep();}
+ step(dt){if(dt<=0)return;if(this.phase==='prep'){this.stepPrep(dt);return;}if(this.autoChess&&this.phase==='settlement'){this.phaseTimeLeft=Math.max(0,(this.phaseTimeLeft??0)-dt);if(this.phaseTimeLeft<=1e-8)advanceToNextPrep(this);return;}if(this.phase!=='combat')return;if(this.autoChess){this.phaseTimeLeft=Math.max(0,(this.phaseTimeLeft??AUTOCHESS.combatDuration)-dt);this.time+=dt;this.garlicTime+=dt;}else{if(!this.training)dt=Math.min(dt,Math.max(0,this.timeLimit-this.time));this.time+=dt;this.garlicTime+=dt;const was=this.rush;this.rush=this.combatTime>=MATCH.rushAt;if(!was&&this.rush)this.emit('rush');this.incomeClock+=dt;while(this.incomeClock>=1){this.incomeClock--;if(!this.rush)for(const t of ['plants','zombies'])this.economy[t]+=MATCH.income;}
+  this.aiClock+=dt;if(this.aiClock>=2.5){this.aiClock=0;this.aiStep();}}
   this.statuses.stepFields();
   stepFortressFields(this);
   syncPlantLayers(this);stepPlanternPassives(this);
@@ -857,7 +1089,7 @@ export class Duel{
   syncDoomCraters(this);
   for(const u of this.units){
    u.rebirthLeft=Math.max(0,u.rebirthLeft-dt);
-   startGarlic(this,u);
+   if(!this.autoChess)startGarlic(this,u);
    if(u.kingRise?.end<=this.time)delete u.kingRise;
    if(u.hp>0&&u.classicRetireAt)finishClassicWind(this,u);
    if(u.reserveCharm?.until<=this.time){
@@ -880,6 +1112,16 @@ export class Duel{
   stepFrostFields(this);
   stepJackRetreats(this,dt);
   stepFlagCasts(this);
+  const runNativeUnit=(b,unit,stepDt)=>{
+   if(unit.abilityId==='bite'&&unit.type==='shield'){if(tickShieldSkill(b,unit,stepDt))return;}
+   else if(unit.abilityId==='bite'&&unit.type==='shell'){if(tickShellZombie(b,unit,stepDt))return;}
+   else if(unit.abilityId==='bite'&&unit.type===CONE){if(tickCone(b,unit,stepDt))return;}
+   else if(unit.abilityId==='bite'&&unit.type===BUCKET){if(tickBucket(b,unit,stepDt))return;}
+   else if(unit.abilityId==='bite'&&unit.type===DUCKY){if(tickDucky(b,unit,stepDt))return;}
+   else if(unit.abilityId==='bite'&&armoredDucky(unit.type)){if(tickArmoredDucky(b,unit,stepDt))return;}
+   else if(unit.abilityId==='bite'&&unit.type==='normal'){if(tickNormalZombie(b,unit,stepDt))return;}
+   else runAbility(b,unit,stepDt);
+  };
   for(const u of this.units){
    if(checkYetiCast(this,u))continue;
    if(stepFinalRoster(this,u))continue;
@@ -897,6 +1139,10 @@ export class Duel{
     cancelDancer(this,u);cancelKing(this,u);
    }
    if(u.hp<=0||u.reserveCharm?.special||u.supportLostAt!==undefined||u.jackRetreat||u.finaleLock&&!u.finaleLock.allowsAttack||u.vineSwallow||u.grabbedBy||u.chargeHeldBy||u.knockFlight||u.rebirthLeft>0||statusOf(u,'timeStop',this.time))continue;
+   if(this.autoChess){
+    stepAutoChessUnit(this,u,dt,runNativeUnit);
+    continue;
+   }
    if((this.fullBoard||this.aiTeam)&&this.canAttack(u))this.faceArenaOpponent(u);
    const wasCasting=u.danceCast||u.flagCast;
    if(u.type===IMP_ZOMBIE||u.type===ZOMBONI_ZOMBIE||u.type===PIXEL_ZOMBIE||RESERVE_ZOMBIES[u.type])u.mode='idle';
@@ -966,6 +1212,10 @@ export class Duel{
   }
   for(const u of this.units)if(u.hp<=0)this.rememberPlantCells(u);
   this.units=this.units.filter(u=>u.hp>0);
+  if(this.autoChess&&!this.training){
+   checkAutoRoundEnd(this);
+   return;
+  }
   if(this.training){
    const host=this.demoHost;
    if(host&&host.garlicCastId===undefined&&![BLOOM,COB,PUMPKIN,KERNEL,CABBAGE,...SUPPORT_PLANTS,...OFFENSE_PLANTS,...ECONOMY_PLANTS,...SPECIAL_PLANTS,...SPIKE_PLANTS].includes(host.skill?.kind)&&!(host.skill?.kind===WOODLAND_MUSHROOM&&host.skill.star===5)&&!host.meleeCast&&!host.danceCast&&!host.charge&&!host.mireCast&&!host.redAscend&&!host.impAction&&!host.zomboniCast&&!host.balloonCast&&!host.pogoCast&&!host.diggerCast&&!host.yetiCast&&!host.rosterCast&&!host.sledCast&&!host.pixelCast&&!host.dolphinCast&&!host.kingCast&&!host.snorkelCast&&!host.jackCast&&!host.flagCast&&!host.jackRetreat&&!this.newsBlackout){
@@ -1122,5 +1372,11 @@ export class Duel{
   }
   for(let lane=0;lane<9;lane++){const z=this.addUnit(opposite(host.team),host.team==='plants'?'normal':'pea',1,lane,Math.max(0,Math.min(6,host.col+host.direction*(host.range<=1.7?1:host.range<=4.5?2:4))));z.hp=z.maxHp=3000;z.speed=0;z.damage=0;z.abilityId='bite';z.range=0;}}
  configureLab({kind='pea',star=5,host='native',catalog='plants',status=''}={}){this.training=true;this.phase='combat';this.time=0;this.combatStartedAt=0;this.garlicTime=0;this.specialReady={};this.specialFrost=[];this.units=[];this.occupiedCells=[];this.projectiles=[];this.zones=[];this.frostFields=[];this.vineFragments=[];this.vineRollers=[];this.doomCraters=[];this.doomCasts=[];this.doomNuke=null;this.potatoClones=[];this.repeaterVines=[];this.gatlingFields=[];this.dolphinWater=[];this.snorkelWater=[];this.jackPayloads=[];this.plantFields=[];this.seaRites=[];this.starRites=[];this.chompRites=[];this.gloomRites=[];this.fortressRites=[];this.melonRites=[];this.garlicCasts=[];this.mires=[];this.newsSheets=[];this.newsBlackout=null;this.poleShots=[];this.statusFields=[];this.zomboniSnow=[];this.zomboniRingouts=[];this.pixelFoils=[];this.redRingouts=[];this.impTornUntil=0;this.events=[];const key=catalog==='zombies'?kind:host==='native'?kind:host,team=ZOMBIES[key]?'zombies':'plants',u=this.addUnit(team,key,star,4,team==='plants'?1:5);this.lab={kind,star,host,catalog,hostId:u.id,status:Object.hasOwn(STATUS_TRIALS,status)?status:''};this.playerTeam=team;u.invulnerable=this.lab.status!=='lastStand';if(catalog!=='zombies'){u.abilityId=kind;u.range=PLANTS[kind].range;u.speed=0;}this.demoTargets();this.events=[];}
- snapshot(team){return {duel:true,fullBoard:this.fullBoard,playerTeam:team,aiTeam:this.aiTeam,training:this.training,phase:this.phase,time:this.time,combatStartedAt:this.combatStartedAt,garlicTime:this.garlicTime,units:this.units,occupiedCells:this.occupiedCells,waterLanes:this.waterLanes,plantTerrain:this.plantTerrain,projectiles:this.projectiles,zones:this.zones,frostFields:this.frostFields,vineFragments:this.vineFragments,vineRollers:this.vineRollers,doomCraters:this.doomCraters,doomCasts:this.doomCasts,doomNuke:this.doomNuke,specialReady:this.specialReady,specialFrost:this.specialFrost,potatoClones:this.potatoClones,repeaterVines:this.repeaterVines,gatlingFields:this.gatlingFields,dolphinWater:this.dolphinWater,snorkelWater:this.snorkelWater,jackPayloads:this.jackPayloads,plantFields:this.plantFields,seaRites:this.seaRites,starRites:this.starRites,chompRites:this.chompRites,gloomRites:this.gloomRites,fortressRites:this.fortressRites,melonRites:this.melonRites,garlicCasts:this.garlicCasts,mires:this.mires,newsSheets:this.newsSheets,newsBlackout:this.newsBlackout,poleShots:this.poleShots,statusFields:this.statusFields,zomboniSnow:this.zomboniSnow,zomboniRingouts:this.zomboniRingouts,pixelFoils:this.pixelFoils,redRingouts:this.redRingouts,nextId:this.nextId,economy:this.economy,levels:{...this.levels},shops:{[team]:this.shops[team].slice()},winner:this.winner,resultReason:this.resultReason,rush:this.rush,kills:this.kills};}
+ snapshot(team){
+  const hideEnemy=this.autoChess&&this.phase==='prep'&&team;
+  const visibleUnits=hideEnemy?this.units.filter(u=>u.team===team):this.units;
+  const opponentGhosts=hideEnemy?(this.lastRoundFormation?.[opposite(team)]??[]):[];
+  return {duel:true,fullBoard:this.fullBoard,autoChess:this.autoChess,playerTeam:team,aiTeam:this.aiTeam,training:this.training,phase:this.phase,time:this.time,combatStartedAt:this.combatStartedAt,garlicTime:this.garlicTime,units:visibleUnits,opponentGhosts,occupiedCells:this.occupiedCells,waterLanes:this.waterLanes,plantTerrain:this.plantTerrain,projectiles:this.projectiles,zones:this.zones,frostFields:this.frostFields,vineFragments:this.vineFragments,vineRollers:this.vineRollers,doomCraters:this.doomCraters,doomCasts:this.doomCasts,doomNuke:this.doomNuke,specialReady:this.specialReady,specialFrost:this.specialFrost,potatoClones:this.potatoClones,repeaterVines:this.repeaterVines,gatlingFields:this.gatlingFields,dolphinWater:this.dolphinWater,snorkelWater:this.snorkelWater,jackPayloads:this.jackPayloads,plantFields:this.plantFields,seaRites:this.seaRites,starRites:this.starRites,chompRites:this.chompRites,gloomRites:this.gloomRites,fortressRites:this.fortressRites,melonRites:this.melonRites,garlicCasts:this.garlicCasts,mires:this.mires,newsSheets:this.newsSheets,newsBlackout:this.newsBlackout,poleShots:this.poleShots,statusFields:this.statusFields,zomboniSnow:this.zomboniSnow,zomboniRingouts:this.zomboniRingouts,pixelFoils:this.pixelFoils,redRingouts:this.redRingouts,nextId:this.nextId,economy:this.economy,levels:{...this.levels},shops:{[team]:this.shops[team]?.slice()??[]},winner:this.winner,resultReason:this.resultReason,rush:this.rush,kills:this.kills,
+   ...(this.autoChess?{round:this.round,maxRounds:this.maxRounds,scores:{...this.scores},phaseTimeLeft:this.phaseTimeLeft,ready:{...this.ready},ascensionUsed:{...this.ascensionUsed},ascensionRound:AUTOCHESS.ascensionRound,ascensionCost:AUTOCHESS.ascensionCost,bench:{[team]:(this.bench[team]??[]).map(x=>({...x}))},popCount:team?teamPopCount(this,team):0,popCap:team?teamPopCap(this,team):4,lastRoundResult:this.lastRoundResult,roundHistory:this.roundHistory.slice(),roundStartMaxHp:{...this.roundStartMaxHp}}:{})};
+ }
 }

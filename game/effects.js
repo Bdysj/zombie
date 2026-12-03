@@ -89,6 +89,41 @@ export class Effects{
    this.plantAudio?.event(e,b,this.world.mirrored);
   }
   switch(e.type){
+   case 'plant':
+   case 'unitSpawn':{
+    const card=e.card??e.zombieType??e.kind;
+    const titan=['classic-gargantuar','classic-dr-zomboss'].includes(card)||(card==='charger'&&e.star===5);
+    const heavy=['classic-zombie-yeti','classic-zomboni','classic-catapult-zombie','classic-tallnut','classic-cob-cannon','classic-doom-shroom'].includes(card);
+    if(titan){
+     this.pulse(e.x,e.lane,0xffb36c,2.85,.68);
+     this.pulse(e.x,e.lane,0xffe4ad,1.75,.46);
+     this.burst(e.x,e.lane,0xd8b17e,34,1.35);
+     if(!this.reduced)this.shake=Math.max(this.shake,this.quality==='full'?.095:.048);
+    }else if(heavy){
+     this.pulse(e.x,e.lane,0xcde7a5,1.85,.48);
+     this.burst(e.x,e.lane,0xc8c098,18,.82);
+     if(!this.reduced)this.shake=Math.max(this.shake,this.quality==='full'?.042:.02);
+    }else{
+     this.pulse(e.x,e.lane,PLANTS[card]?.color??0xb7e4d8,1.05,.32);
+     this.burst(e.x,e.lane,PLANTS[card]?.color??0xd8c9ff,8,.52);
+    }
+    break;
+   }
+   case 'manaFull':
+    this.pulse(e.x,e.lane,0x64eaff,1.45,.44);
+    this.burst(e.x,e.lane,0x8ef4ff,12,.68);
+    this.number(e.x,e.lane,'满蓝','#8df3ff');
+    break;
+   case 'skillWindup':
+    this.pulse(e.x,e.lane,0xffcf6e,1.85,.54);
+    this.flash(e.x,e.lane,0xffe59b,1.45);
+    break;
+   case 'skillInterrupt':
+    this.pulse(e.x,e.lane,0xff6262,1.95,.46);
+    this.burst(e.x,e.lane,0xff7a70,22,1.05);
+    this.number(e.x,e.lane,'打断!','#ff8880');
+    if(!this.reduced)this.shake=Math.max(this.shake,.045);
+    break;
    case 'rosterGroundHit':
    case ROSTER_VERDICT:{
     const shake=this.reduced?0:e.shake*(this.quality==='full'?1:.51);

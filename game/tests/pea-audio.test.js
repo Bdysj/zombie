@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
 import {ProjectileAudio} from '../projectile-audio.js';
 
-test('plant launches share the deep release cue while the firework keeps its dedicated jet',()=>{
+test('each plant uses its own unique launch cue while the firework keeps its dedicated jet',()=>{
   const audio=Object.create(ProjectileAudio.prototype),cues=[];
   audio.play=cue=>cues.push(cue);
   const ice={kind:'frost',mode:'bolt',mouthUntil:.24};
@@ -18,7 +18,7 @@ test('plant launches share the deep release cue while the firework keeps its ded
   audio.event({type:'frostExhale'});
   audio.event({type:'chompAcidLaunch',star:3});
   audio.event({type:'cobLaunch',star:5});
-  assert.deepEqual(cues,['launch','launch','launch','launch','jet','jet','heavyDischarge']);
+  assert.deepEqual(cues,['char:frost:attack','char:classic-cabbage-pult:attack','char:classic-puff-shroom:attack','char:classic-threepeater:attack','jet','jet','heavyDischarge']);
 });
 
 function trial(star,options={}){

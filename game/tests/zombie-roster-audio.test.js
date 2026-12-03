@@ -145,9 +145,11 @@ test('online match plays each sequence once through overlapping poll and action 
  rooms.join(code);
  rooms.action(code,token,{type:'start'});
  const {r}=rooms.member(code,token),battle=r.battle,listener=listening();
- place(battle,'zombies',CATAPULT,5,4,5);
+ const cat=place(battle,'zombies',CATAPULT,5,4,5);
  place(battle,'plants','pea',1,4,2);
- place(battle,'plants','pea',1,0,3);
+ place(battle,'plants','pea',1,0,2);
+ battle.start();
+ cat.mp=cat.maxMp;
  const remote=new Remote((state,events)=>{
   listener.hear(state,events);
   listener.hear(state,events);

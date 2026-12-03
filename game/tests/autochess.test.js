@@ -1,0 +1,279 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Duel} from '../duel.js';
+import {AUTOCHESS,BOARD_MID_X,autoAttackRange,laneToZ,setUnitWorldPos,unitBodyRadius} from '../autochess.js';
+import {autochessNextLevelCost,autochessPopCap,autochessShopOdds,rollAutochessStar} from '../shop-rules.js';
+import {EFFECTS} from '../statuses.js';
+
+function step(b,sec){
+  const frames=Math.round(sec*60);
+  for(let i=0;i<frames;i++)b.step(1/60);
+}
+
+test('auto-chess 1-10 shop separates shop level, 4->6 pop cap, and unlocks 4-star rolls at Lv 7',()=>{
+  assert.equal(autochessPopCap(1),4);
+  assert.equal(autochessPopCap(3),4);
+  assert.equal(autochessPopCap(4),5);
+  assert.equal(autochessPopCap(6),5);
+  assert.equal(autochessPopCap(7),6);
+  assert.equal(autochessPopCap(10),6);
+  // Lv 6 has 0% 4-star odds; Lv 7 unlocks 4-star rolls!
+  assert.equal(autochessShopOdds(6)[3],0);
+  assert.ok(autochessShopOdds(7)[3]>0,'Lv 7 shop must unlock 4-star odds');
+  assert.equal(rollAutochessStar(7,.95),4);
+  assert.ok(autochessNextLevelCost(1)>0);
+  assert.equal(autochessNextLevelCost(10),undefined);
+});
+
+test('prep midline blocks crossing into enemy half, enforces same-layer physical footprint spacing, and allows merge at pop cap',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true,seed:101});
+  b.economy.plants=100;
+  b.shops.plants=[{unit:'pea',star:1},{unit:'pea',star:1},{unit:'frost',star:1},{unit:'nut',star:1}];
+  // Cannot deploy plants across midline (x > BOARD_MID_X)
+  assert.equal(b.placeAt('plants',0,BOARD_MID_X+1.2,0).ok,false);
+  // Valid continuous coordinate placement in own half
+  const p1=b.placeAt('plants',0,-2.5,-1.2);
+  assert.equal(p1.ok,true);
+  // Overlapping different unit on same layer is rejected (footprint spacing!)
+  b.shops.plants[2]={unit:'frost',star:1};
+  assert.equal(b.placeAt('plants',2,-2.3,-1.1).ok,false);
+  // Placing with enough physical clearance succeeds
+  assert.equal(b.placeAt('plants',2,-2.5,1.2).ok,true);
+  // Fill remaining 2 slots to reach Lv 1 pop cap (4/4)
+  b.shops.plants[0]={unit:'nut',star:1};
+  assert.equal(b.placeAt('plants',0,-1.4,-2.2).ok,true);
+  b.shops.plants[0]={unit:'bloom',star:1};
+  assert.equal(b.placeAt('plants',0,-1.4,2.2).ok,true);
+  assert.equal(b.units.length,4);
+  // 5th distinct unit rejected at pop cap 4/4
+  b.shops.plants[0]={unit:'classic-repeater',star:1};
+  assert.equal(b.placeAt('plants',0,-3.6,0).ok,false);
+  // Merging matching same-species same-star onto board unit STILL succeeds at 4/4 pop cap!
+  b.shops.plants[1]={unit:'pea',star:1};
+  const merged=b.placeAt('plants',1,-2.5,-1.2);
+  assert.equal(merged.ok,true);
+  assert.equal(b.units.find(u=>u.id===p1.id).star,2);
+  assert.equal(b.units.length,4);
+});
+
+test('basic-attack mana gain replaces timers: 0/30 standard, 0/20 fast, +10 once for Repeater volley, 0 on wait/miss/phantom',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true,seed:202});
+  const rep=b.addUnit('plants','classic-repeater',1,4,1);
+  setUnitWorldPos(rep,-2.2,0);
+  const imp=b.addUnit('zombies','classic-imp',1,4,5);
+  setUnitWorldPos(imp,2.2,0);
+  // Give high HP so both survive multiple basic attacks
+  rep.maxHp=rep.hp=4000;
+  imp.maxHp=imp.hp=4000;
+  b.start();
+  assert.equal(rep.mp,0);
+  assert.equal(rep.maxMp,30);
+  assert.equal(imp.mp,0);
+  assert.equal(imp.maxMp,20,'Imp should be fast-startup 20 MP');
+
+  // Waiting with no enemy in range grants 0 MP
+  const lonely=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const solo=lonely.addUnit('plants','pea',1,4,1);
+  setUnitWorldPos(solo,-4.0,3.8);
+  const far=lonely.addUnit('zombies','normal',1,0,6);
+  setUnitWorldPos(far,4.2,-4.4);
+  far.speed=0;
+  lonely.start();
+  // Ensure solo cannot reach far (dist ~ 10.6 > 6.2 range)
+  step(lonely,3);
+  assert.equal(solo.mp,0,'Waiting without target in range grants 0 MP');
+
+  // Whiffing under blind grants 0 MP
+  const blindDuel=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const p=blindDuel.addUnit('plants','pea',1,4,1);
+  setUnitWorldPos(p,-2.0,0);
+  const z=blindDuel.addUnit('zombies','normal',1,4,4);
+  setUnitWorldPos(z,1.2,0);
+  z.speed=0;z.hp=z.maxHp=5000;
+  blindDuel.start();
+  blindDuel.rollBasicHit=()=>false;
+  step(blindDuel,2.2);
+  assert.equal(p.mp,0,'Missed/whiffed basic attacks must grant 0 MP');
+
+  // Phantom / clone grants 0 MP
+  const cloneDuel=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const ph=cloneDuel.addUnit('plants','pea',1,4,1);
+  ph.isPhantom=true;
+  setUnitWorldPos(ph,-2.0,0);
+  const z2=cloneDuel.addUnit('zombies','normal',1,4,4);
+  setUnitWorldPos(z2,1.2,0);
+  z2.speed=0;z2.hp=z2.maxHp=5000;
+  cloneDuel.start();
+  step(cloneDuel,2.2);
+  assert.equal(ph.mp,0,'Phantoms must grant 0 MP');
+
+  // Repeater fires 2 bullets in ONE basic attack action and gains +10 MP ONCE!
+  step(b,.1);
+  assert.equal(b.projectiles.filter(s=>s.source===rep.id).length,2,'Repeater fires 2 bullets in one basic action');
+  assert.equal(rep.mp,10,'Repeater multi-shot volley only grants +10 MP ONCE');
+});
+
+test('diagonal straight-line targeting lets rooted shooters hit diagonal flanks & mobile units cross midline',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true,seed:303});
+  const pea=b.addUnit('plants','pea',1,4,1);
+  setUnitWorldPos(pea,-2.2,0); // Rooted at center-left
+  const flanker=b.addUnit('zombies','normal',1,1,5);
+  setUnitWorldPos(flanker,1.8,-3.1); // Diagonal top-right (dist ~ 4.9 < 6.2 range!)
+  flanker.hp=flanker.maxHp=3000;
+  b.start();
+  const startX=pea.x,startZ=laneToZ(pea.lane);
+  step(b,2.5);
+  // Rooted plant stays firmly rooted while hitting the diagonal enemy!
+  assert.equal(pea.x,startX);
+  assert.ok(Math.abs(laneToZ(pea.lane)-startZ)<1e-6);
+  assert.ok(flanker.hp<flanker.maxHp,'Peashooter must hit diagonal enemy within Euclidean straight-line range');
+  // Mobile zombie crosses midline freely toward the plant!
+  assert.ok(flanker.x<BOARD_MID_X+1.5,'Mobile zombie must advance across the board toward target');
+});
+
+test('killing last enemy while filling MP ends round immediately; killing one of two re-targets and casts skill',()=>{
+  // Case A: Killing last enemy while filling MP -> ends round immediately (no wasted cast, 0 MP next round)
+  const a=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const pA=a.addUnit('plants','pea',1,4,1);setUnitWorldPos(pA,-1.8,0);
+  const zA=a.addUnit('zombies','normal',1,4,4);setUnitWorldPos(zA,1.0,0);
+  a.start();
+  pA.mp=20;zA.hp=10;zA.speed=0;
+  step(a,1.2);
+  assert.equal(a.phase,'settlement','Killing last enemy ends round immediately');
+  assert.equal(a.lastRoundResult.winner,'plants');
+  step(a,AUTOCHESS.settlementDuration+.2);
+  assert.equal(a.phase,'prep');
+  const nextP=a.units.find(u=>u.team==='plants');
+  assert.equal(nextP.mp,0,'Next round begins at 0 MP');
+  assert.equal(nextP.hp,nextP.maxHp,'Next round begins at full HP');
+
+  // Case B: Killing target 1 while filling MP when target 2 still lives -> re-acquires target 2 & casts skill!
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const pB=b.addUnit('plants','pea',2,4,1);setUnitWorldPos(pB,-1.8,0);
+  const z1=b.addUnit('zombies','normal',1,4,4);setUnitWorldPos(z1,1.0,0);
+  const z2=b.addUnit('zombies','normal',1,2,4);setUnitWorldPos(z2,1.6,-2.0);
+  b.start();
+  pB.mp=20;z1.hp=5;z1.speed=0;z2.hp=z2.maxHp=5000;z2.speed=0;
+  step(b,1.2);
+  assert.equal(b.phase,'combat');
+  assert.ok(b.events.some(e=>e.type==='manaFull'&&e.id===pB.id),'Must emit manaFull');
+  assert.ok(b.events.some(e=>e.type==='skillWindup'&&e.id===pB.id),'Must re-acquire target 2 and cast skill');
+});
+
+test('interrupting a unit during skill windup emits skillInterrupt and cancels cast',()=>{
+  const b=new Duel({team:'zombies',ai:false,starter:false,autoChess:true});
+  const shield=b.addUnit('zombies','shield',5,4,5);setUnitWorldPos(shield,1.6,0);
+  const pea=b.addUnit('plants','pea',1,4,1);setUnitWorldPos(pea,-1.8,0);
+  pea.hp=pea.maxHp=5000;shield.hp=shield.maxHp=5000;
+  b.start();
+  shield.mp=shield.maxMp;
+  step(b,.25);
+  assert.ok(b.events.some(e=>e.type==='skillWindup'&&e.id===shield.id),'Shield zombie enters 5★ windup');
+  // Interrupt shield zombie during windup!
+  b.applyStatus(shield,EFFECTS.stun(2));
+  assert.ok(b.events.some(e=>e.type==='skillInterrupt'&&e.id===shield.id),'Stunning during cast must emit skillInterrupt');
+});
+
+test('6-round scoring (R1-4 = 1pt, R5-6 = 2pt), overtime tiebreaker, Round-5 Targeted 5-star Ascension, and consumable persistence',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true,seed:404});
+  // Place a 4-star plant + a consumable Doom-shroom on plants, and normal zombie on zombies
+  const p=b.addUnit('plants','pea',4,4,1);setUnitWorldPos(p,-2.0,0);
+  const z=b.addUnit('zombies','normal',1,4,5);setUnitWorldPos(z,2.0,0);
+  b.economy.plants=100;
+  // Targeted 5-star Ascension is LOCKED before Round 5!
+  assert.equal(b.ascendUnit('plants',p.id).ok,false);
+
+  // Simulate Rounds 1-4: Plants win R1 & R2 (+1 each = 2), Zombies win R3 & R4 (+1 each = 2) -> tied 2:2 entering Round 5!
+  for(const r of [1,2,3,4]){
+    assert.equal(b.round,r);
+    b.start();
+    if(r<=2)b.units.find(u=>u.team==='zombies').hp=0;
+    else b.units.find(u=>u.team==='plants').hp=0;
+    step(b,.05);
+    assert.equal(b.phase,'settlement');
+    assert.equal(b.lastRoundResult.points,1,`Round ${r} win must award 1 point`);
+    step(b,AUTOCHESS.settlementDuration+.1);
+  }
+  assert.equal(b.round,5);
+  assert.deepEqual(b.scores,{plants:2,zombies:2});
+
+  // In Round 5 Prep: opponent's previous round formation is exposed as ghosts while current prep is hidden!
+  const snapP=b.snapshot('plants');
+  assert.ok(snapP.opponentGhosts.length>=1,'Prep snapshot must expose opponent last-round ghosts');
+  assert.equal(snapP.units.some(u=>u.team==='zombies'),false,'Prep snapshot must hide opponent live prep lineup');
+
+  // Round 5 unlocks Targeted 5-star Ascension (once per player per match at fixed cost 22)!
+  const fourStar=b.units.find(u=>u.team==='plants');
+  assert.equal(fourStar.star,4);
+  const coinsBefore=b.economy.plants;
+  const asc=b.ascendUnit('plants',fourStar.id);
+  assert.equal(asc.ok,true);
+  assert.equal(fourStar.star,5);
+  assert.equal(b.economy.plants,coinsBefore-AUTOCHESS.ascensionCost);
+  // Cannot use Targeted 5-star Ascension a second time!
+  const another4=b.addUnit('plants','nut',4,2,1);setUnitWorldPos(another4,-1.5,-2.0);
+  b.economy.plants=100;
+  assert.equal(b.ascendUnit('plants',another4.id).ok,false);
+
+  // Add a consumable Doom-shroom and verify self-consumption removes it on settlement while regular units persist!
+  const doom=b.addUnit('plants','classic-doom-shroom',1,6,1);setUnitWorldPos(doom,-1.5,2.0);
+  const doomId=doom.id;
+  b.start();
+  // Simulate Doom-shroom self-consuming during Round 5, Plants win Round 5 (+2 -> 4:2)
+  b.hit(doom,doom.hp,{source:doom.id,execute:true,feedback:'doomConsume'});
+  b.units.find(u=>u.team==='zombies').hp=0;
+  step(b,.05);
+  assert.equal(b.lastRoundResult.points,2,'Round 5 win must award 2 points');
+  assert.deepEqual(b.scores,{plants:4,zombies:2});
+  step(b,AUTOCHESS.settlementDuration+.1);
+  assert.equal(b.round,6);
+  assert.equal(b.units.some(u=>u.id===doomId),false,'Consumed Doom-shroom must NOT return in Round 6');
+  assert.equal(b.units.some(u=>u.id===fourStar.id&&u.star===5),true,'5-star Peashooter persists to Round 6');
+
+  // Zombies win Round 6 (+2 -> tied 4:4!) -> triggers Overtime Round 7!
+  b.start();
+  for(const u of b.units)if(u.team==='plants')u.hp=0;
+  step(b,.05);
+  assert.deepEqual(b.scores,{plants:4,zombies:4});
+  assert.equal(b.phase,'settlement','Tied after Round 6 must NOT finish — must go to overtime!');
+  step(b,AUTOCHESS.settlementDuration+.1);
+  assert.equal(b.round,7,'Overtime Round 7 begins when scores are tied after 6 rounds');
+
+  // Plants win Overtime Round 7 via 35s timeout remaining HP ratio (Plants 80% vs Zombies 50%)!
+  b.start();
+  for(const u of b.units){u.speed=0;u.damage=0;}
+  const pUnits=b.units.filter(u=>u.team==='plants'),zUnits=b.units.filter(u=>u.team==='zombies');
+  for(const u of pUnits)u.hp=u.maxHp*.8;
+  for(const u of zUnits)u.hp=u.maxHp*.5;
+  b.phaseTimeLeft=.05;
+  step(b,.1);
+  assert.equal(b.phase,'finished');
+  assert.equal(b.winner,'plants');
+  assert.deepEqual(b.scores,{plants:6,zombies:4});
+});
+
+test('bench buy, merge, recall, deploy, and sell work seamlessly in prep',()=>{
+  const b=new Duel({team:'zombies',ai:false,starter:false,autoChess:true});
+  b.economy.zombies=50;
+  b.shops.zombies=[{unit:'classic-gargantuar',star:1},{unit:'classic-gargantuar',star:1},{unit:'classic-imp',star:1},{unit:'normal',star:1}];
+  // Buy first Gargantuar to bench
+  assert.equal(b.buyToBench('zombies',0).ok,true);
+  assert.equal(b.bench.zombies.length,1);
+  // Buy second identical Gargantuar -> auto-merges into 2-star on bench!
+  const m=b.buyToBench('zombies',1);
+  assert.equal(m.ok,true);
+  assert.equal(m.merged,true);
+  assert.equal(b.bench.zombies[0].star,2);
+  // Deploy from bench onto zombie half
+  const dep=b.deployFromBench('zombies',0,2.2,0);
+  assert.equal(dep.ok,true);
+  assert.equal(b.bench.zombies.length,0);
+  assert.equal(b.units.length,1);
+  // Recall back to bench, then sell for gold refund
+  assert.equal(b.recallToBench('zombies',dep.id).ok,true);
+  assert.equal(b.units.length,0);
+  const goldBefore=b.economy.zombies;
+  const sold=b.sellBench('zombies',0);
+  assert.equal(sold.ok,true);
+  assert.ok(b.economy.zombies>goldBefore);
+});

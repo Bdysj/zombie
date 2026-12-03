@@ -70,12 +70,12 @@ test('room upgrades are charged to the authenticated seat and synchronized to bo
  const rooms=new Rooms(()=>0),a=rooms.create(),b=rooms.join(a.code);
  const initial=rooms.action(a.code,a.token,{type:'start'}).state;
  const {result,state}=rooms.action(a.code,a.token,{type:'upgradeLevel',team:'zombies',level:10});
- assert.deepEqual(result,{ok:true,level:1});
- assert.deepEqual(state.levels,{plants:1,zombies:0});
- assert.deepEqual(state.economy,{plants:20,zombies:30});
+ assert.deepEqual(result,{ok:true,level:2,popCap:4});
+ assert.deepEqual(state.levels,{plants:2,zombies:1});
+ assert.deepEqual(state.economy,{plants:12,zombies:16});
  assert.deepEqual(state.shops.plants,initial.shops.plants);
  const {r,seat}=rooms.member(a.code,b.token),other=rooms.state(r,seat);
  assert.deepEqual(other.levels,state.levels);
  assert.equal(other.shops.plants,undefined);
- assert.equal(other.shops.zombies[0].unit,'normal');
+ assert.equal(other.shops.zombies.length,4);
 });

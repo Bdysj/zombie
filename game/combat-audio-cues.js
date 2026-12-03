@@ -1,4 +1,5 @@
 import {cueLayer as layer,cueSound as sound} from './cue-player.js';
+import {characterCues} from './character-audio-profiles.js';
 
 // Complete studio-synthesized combat & skill SFX bank covering:
 // - All normal plant projectile impacts & zombie melee bites/claws/shield clangs
@@ -588,4 +589,7 @@ export const combatCues={
   ],[
     layer(1880,920,.44,.016,4.2,{noiseType:'pink',filter:'bp'}),
   ],{drive:1.22,reverb:.56,reverbTime:1.35,reverbTone:2200}),
+
+  // All 87 unique character-archetype cues + 4 auto-battler combat state cues
+  ...characterCues,
 };

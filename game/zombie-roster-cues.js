@@ -197,54 +197,64 @@ export const zombieRosterCues={
   noise(1880,480,.48,.075,.56),
  ],{drive:1.45,reverb:.36,reverbTime:.75}),
 
- // ---- 5. 巨人僵尸 (GIANT): earth-shaking stomps, basalt rock grind, canyon-echoing war-hammer ----
- grip:cue(.28,.54,[layer(148,96,.48,.004,4.8,{wave:'sub'})],[
-  noise(740,260,.88,0,.40,{noiseType:'brown'}),noise(1520,520,.38,.038),
- ],{drive:1.55,reverb:.28,reverbTime:.55}),
-
- rockDrag:cue(.62,.56,[layer(96,72,.64,.02,3.2,{wave:'sub'})],[
-  noise(580,920,.98,0,.62,{noiseType:'brown'}),noise(1880,420,.54,.085,.60,{noiseType:'crackle'}),
- ],{drive:1.72,reverb:.36,reverbTime:.85,reverbTone:680}),
-
- stomp:cue(.46,.86,[
-  layer(96,32,.90,.002,4.0,{wave:'sub',punch:1.85}),
-  layer(265,112,.46,.002,5.6,{wave:'punch'}),
+ // ---- 5. 巨人僵尸 (GIANT): colossal titan war-horn, earth-shaking taiko stomps, anvil-hammer slam, canyon echoes ----
+ grip:cue(.38,.66,[
+  layer(74,48,.62,.005,4.2,{wave:'taiko',punch:1.2}),
+  layer(128,88,.40,.012,4.6,{wave:'brass'}),
  ],[
-  noise(1040,185,1.08),
-  noise(380,68,1.14,.006,0,{noiseType:'brown'}),
- ],{drive:2.05,reverb:.48,reverbTime:1.15,reverbTone:560}),
+  noise(680,220,.94,0,.40,{noiseType:'brown'}),noise(1420,460,.42,.038),
+ ],{drive:1.72,reverb:.36,reverbTime:.72,reverbTone:580}),
 
- rockNear:cue(.54,.84,stone,[
-  noise(1080,220,1.06,0,.46),
-  noise(380,72,1.02,.008,0,{noiseType:'brown'}),
- ],{drive:1.95,reverb:.46,reverbTime:1.1,reverbTone:620}),
+ rockDrag:cue(.68,.64,[
+  layer(68,46,.74,.02,3.0,{wave:'taiko'}),
+  layer(112,84,.36,.04,3.4,{wave:'brass'}),
+ ],[
+  noise(540,860,1.06,0,.62,{noiseType:'brown'}),noise(1760,380,.58,.085,.60,{noiseType:'crackle'}),
+ ],{drive:1.86,reverb:.44,reverbTime:.98,reverbTone:620}),
 
- rockFar:cue(.68,.88,[...stone,layer(84,34,.72,.06,3.4,{wave:'sub'})],[
-  noise(1380,280,1.10,.010,.56),
-  noise(420,64,1.16,.016,0,{noiseType:'brown'}),
- ],{drive:2.08,reverb:.56,reverbTime:1.35,reverbTone:580}),
+ stomp:cue(.58,.92,[
+  layer(76,26,.94,.002,3.6,{wave:'taiko',punch:2.1,punchMs:.024}),
+  layer(156,64,.52,.002,4.8,{wave:'anvil'}),
+  layer(98,52,.36,.016,4.0,{wave:'brass'}),
+ ],[
+  noise(920,165,1.16),
+  noise(360,58,1.28,.006,0,{noiseType:'brown'}),
+ ],{drive:2.22,reverb:.56,reverbTime:1.32,reverbTone:520,echo:[{delay:.20,gain:.26,pan:-.46,lp:480}]}),
 
- hammer:cue(.74,.94,[
+ rockNear:cue(.58,.88,[...stone,layer(68,28,.76,.002,3.8,{wave:'taiko',punch:1.7})],[
+  noise(1020,200,1.10,0,.46),
+  noise(380,68,1.12,.008,0,{noiseType:'brown'}),
+ ],{drive:2.05,reverb:.50,reverbTime:1.18,reverbTone:580}),
+
+ rockFar:cue(.72,.90,[...stone,layer(64,26,.82,.05,3.2,{wave:'taiko'}),layer(118,74,.38,.04,3.6,{wave:'brass'})],[
+  noise(1320,250,1.14,.010,.56),
+  noise(400,60,1.22,.016,0,{noiseType:'brown'}),
+ ],{drive:2.18,reverb:.60,reverbTime:1.42,reverbTone:540}),
+
+ hammer:cue(.88,.96,[
   ...stone,
-  layer(78,26,.94,.002,3.4,{wave:'sub',punch:2.0}),
+  layer(64,22,.96,.002,3.1,{wave:'taiko',punch:2.2,punchMs:.028}),
+  layer(184,78,.54,.002,4.2,{wave:'anvil'}),
+  layer(108,62,.42,.024,3.6,{wave:'brass'}),
  ],[
-  noise(1860,260,1.16),
-  noise(460,64,1.30,.006,0,{noiseType:'brown'}),
-  noise(1120,240,.62,.062,0,{noiseType:'crackle'}),
- ],{drive:2.25,reverb:.62,reverbTime:1.55,reverbTone:580,
-  echo:[{delay:.22,gain:.32,pan:-.48,lp:520}]}),
+  noise(1780,240,1.22),
+  noise(440,58,1.38,.006,0,{noiseType:'brown'}),
+  noise(1120,240,.68,.062,0,{noiseType:'crackle'}),
+ ],{drive:2.38,reverb:.68,reverbTime:1.72,reverbTone:520,
+  echo:[{delay:.22,gain:.36,pan:-.50,lp:480},{delay:.48,gain:.22,pan:.50,lp:340}]}),
 
- giantVerdict:cue(1.68,.98,[
+ giantVerdict:cue(1.92,1.0,[
   ...stone,
-  layer(76,24,.98,.002,2.8,{wave:'sub',punch:2.15,length:1.1}),
-  layer(52,22,.68,.10,2.2,{delay:.12,wave:'sub',length:1.35}),
-  tone(320,136,.46,.048,{wave:'punch'}),
+  layer(58,20,1.0,.002,2.5,{wave:'taiko',punch:2.35,punchMs:.032,length:1.25}),
+  layer(42,20,.76,.09,2.0,{delay:.12,wave:'sub',length:1.55}),
+  layer(176,72,.52,.004,3.8,{wave:'anvil',length:.92}),
+  layer(98,54,.48,.045,2.8,{wave:'brass',length:1.35}),
  ],[
-  noise(2250,240,1.18),
-  noise(480,54,1.46,.005,0,{noiseType:'brown'}),
-  noise(1420,240,.82,.075,.58,{noiseType:'crackle'}),
- ],{drive:2.48,reverb:.78,reverbTime:2.15,reverbTone:520,
-  echo:[{delay:.25,gain:.42,pan:-.56,lp:540},{delay:.56,gain:.30,pan:.56,lp:360},{delay:.95,gain:.20,pan:-.42,lp:240}]}),
+  noise(2150,220,1.22),
+  noise(460,50,1.52,.005,0,{noiseType:'brown'}),
+  noise(1420,220,.88,.075,.58,{noiseType:'crackle'}),
+ ],{drive:2.55,reverb:.82,reverbTime:2.35,reverbTone:480,
+  echo:[{delay:.25,gain:.44,pan:-.58,lp:500},{delay:.56,gain:.32,pan:.58,lp:340},{delay:.95,gain:.22,pan:-.44,lp:220}]}),
 
  // ---- 6. 僵王博士及僵王机甲 (MECH): hydraulic steel pistons, cryo-thermal reactors, booming furnace ----
  cockpit:cue(.24,.50,[tone(440,305,.46,0,{wave:'metal'}),tone(740,680,.28,.052,{wave:'metal'})],[noise(2100,620,.56)],{drive:1.38,reverb:.22,reverbTime:.42}),

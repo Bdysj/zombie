@@ -73,8 +73,9 @@ import {StatusFieldVFX} from './status-field-vfx.js';
 import {PixelVFX} from './pixel-vfx.js';
 import * as T from './three.js';
 import {FinalRosterVFX,finalRosterCinematic} from './final-roster-vfx.js';
-import {RULES,cellX,laneZ,seededRandom} from './config.js';
-import {glowTexture,makeGlow,mesh,ring} from './visuals.js';
+import {RULES,PLANTS,cellX,laneZ,seededRandom} from './config.js';
+import {BOARD_MID_X,autoAttackRange,laneToZ,unitBodyRadius} from './autochess.js';
+import {glowTexture,makeGlow,mesh,ring,labelTexture} from './visuals.js';
 import {Actors} from './actors.js';
 import {Effects} from './effects.js';
 import {DamageNumbers} from './damage-numbers.js';
@@ -151,6 +152,37 @@ export class GardenRenderer{
   for(const z of [-1.5,1.5].map(v=>v*RULES.laneGap)){const line=mesh(new T.BoxGeometry(13,.025,.045),0xa7db8e,turf,[0,.12,z]);line.material.emissive.setHex(0x345e30);}
   this.hover=mesh(new T.BoxGeometry(RULES.cell-.05,.035,RULES.laneGap-.1),0xd5f784,board,[0,.11,0]);this.hover.material.transparent=true;this.hover.material.opacity=.2;this.hover.material.emissive.set(0xa9e66b);this.hover.visible=false;
   this.selectRing=ring(0xffe7a6,.6,.027);this.selectRing.position.y=.15;board.add(this.selectRing);this.selectRing.visible=false;
+  // Auto-chess Prep Midline barrier (visible ONLY during prep, opens up on combat!)
+  this.prepMidline=new T.Group();
+  const midBar=new T.Mesh(new T.BoxGeometry(.09,.04,10.75),new T.MeshBasicMaterial({color:0xf3dc88,transparent:true,opacity:.72,depthWrite:false,toneMapped:false}));
+  midBar.position.set(BOARD_MID_X,.135,0);
+  this.prepMidline.add(midBar);
+  this.enemyHalfShade=new T.Mesh(new T.PlaneGeometry(5.15,10.7),new T.MeshBasicMaterial({color:0x0b1620,transparent:true,opacity:.26,depthWrite:false}));
+  this.enemyHalfShade.rotation.x=-Math.PI/2;
+  this.enemyHalfShade.position.set(BOARD_MID_X+2.62,.115,0);
+  this.prepMidline.add(this.enemyHalfShade);
+  this.prepMidline.visible=false;
+  board.add(this.prepMidline);
+
+  // Drag-time & selection Footprint + Straight-Line Attack Range preview rings
+  this.rangePreviewGroup=new T.Group();
+  this.footprintFill=new T.Mesh(new T.CircleGeometry(1,36),new T.MeshBasicMaterial({color:0xc8ff75,transparent:true,opacity:.24,depthWrite:false,toneMapped:false}));
+  this.footprintFill.rotation.x=-Math.PI/2;this.footprintFill.position.y=.132;
+  this.footprintRim=new T.Mesh(new T.RingGeometry(.90,1.0,40),new T.MeshBasicMaterial({color:0xd8ff8a,transparent:true,opacity:.88,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
+  this.footprintRim.rotation.x=-Math.PI/2;this.footprintRim.position.y=.136;
+  this.attackRangeFill=new T.Mesh(new T.CircleGeometry(1,56),new T.MeshBasicMaterial({color:0x8ff5d4,transparent:true,opacity:.075,depthWrite:false,toneMapped:false}));
+  this.attackRangeFill.rotation.x=-Math.PI/2;this.attackRangeFill.position.y=.126;
+  this.attackRangeRim=new T.Mesh(new T.RingGeometry(.982,1.0,64),new T.MeshBasicMaterial({color:0x9ff8d6,transparent:true,opacity:.68,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
+  this.attackRangeRim.rotation.x=-Math.PI/2;this.attackRangeRim.position.y=.130;
+  this.rangePreviewGroup.add(this.attackRangeFill,this.attackRangeRim,this.footprintFill,this.footprintRim);
+  this.rangePreviewGroup.visible=false;
+  board.add(this.rangePreviewGroup);
+
+  // Previous-round Opponent Ghost Silhouettes (shown during Prep so players can counter-position!)
+  this.ghostGroup=new T.Group();
+  board.add(this.ghostGroup);
+  this.ghostEntries=new Map();
+
   const motes=[];for(let i=0;i<65;i++)motes.push(-8+rng()*16,.25+rng()*3.2,-5+rng()*10);const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(motes,3));this.motes=new T.Points(geo,new T.PointsMaterial({color:0xe2e6a1,size:.065,map:this.glow,transparent:true,opacity:.5,depthWrite:false,blending:T.AdditiveBlending}));this.scene.add(this.motes);
  }
  setPerspective(team){const mirrored=team==='zombies';if(this.mirrored!==mirrored){this.mirrored=mirrored;this.scene.scale.x=mirrored?-1:1;this.scene.updateMatrixWorld(true);}}
@@ -197,13 +229,85 @@ export class GardenRenderer{
   return hit?sprites.get(hit.object):null;
  }
  hoverCell(cell,color=0xd5f784){this.hover.visible=!!cell;if(cell){this.hover.position.set(cellX(cell.col),.12,laneZ(cell.lane));this.hover.material.color.setHex(color);this.hover.material.emissive.setHex(color);}}
+ setRangePreview(spec){
+  if(!spec){this.rangePreviewGroup.visible=false;this.activeRangePreview=null;return;}
+  this.activeRangePreview=spec;
+  const {x,z,bodyRadius=.52,rangeRadius=5,ok=true,merge=false}=spec;
+  const footColor=merge?0xffdf72:ok?0xc8ff75:0xff7b66;
+  const rangeColor=merge?0xffe89e:ok?0x8cf4cf:0xff8070;
+  this.rangePreviewGroup.visible=true;
+  this.rangePreviewGroup.position.set(x,0,z);
+  this.footprintFill.scale.setScalar(bodyRadius);
+  this.footprintRim.scale.setScalar(bodyRadius);
+  this.footprintFill.material.color.setHex(footColor);
+  this.footprintRim.material.color.setHex(footColor);
+  this.attackRangeFill.scale.setScalar(Math.max(bodyRadius,rangeRadius));
+  this.attackRangeRim.scale.setScalar(Math.max(bodyRadius,rangeRadius));
+  this.attackRangeFill.material.color.setHex(rangeColor);
+  this.attackRangeRim.material.color.setHex(rangeColor);
+ }
+ clearGhosts(){
+  for(const g of this.ghostEntries.values()){
+   this.ghostGroup.remove(g.root);
+   g.root.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material?.map&&o.userData?.ownedMap)o.material.map.dispose();o.material?.dispose();});
+  }
+  this.ghostEntries.clear();
+ }
+ syncOpponentGhosts(b){
+  const show=Boolean(b.autoChess&&b.phase==='prep'&&b.playerTeam);
+  const enemyTeam=b.playerTeam==='plants'?'zombies':'plants';
+  const ghosts=show?(b.opponentGhosts?.length?b.opponentGhosts:(b.lastRoundFormation?.[enemyTeam]??[])):[];
+  this.prepMidline.visible=show;
+  if(show){
+   this.enemyHalfShade.position.x=b.playerTeam==='plants'?BOARD_MID_X+2.62:BOARD_MID_X-2.62;
+  }
+  if(!ghosts.length){
+   if(this.ghostEntries.size)this.clearGhosts();
+   return;
+  }
+  const keep=new Set();
+  for(const item of ghosts){
+   const key=`${item.id}:${item.unit}:${item.star}:${Math.round(item.x*10)}:${Math.round(item.z*10)}`;
+   keep.add(key);
+   let entry=this.ghostEntries.get(key);
+   if(!entry){
+    const root=new T.Group();
+    const r=unitBodyRadius(item.unit);
+    const pad=new T.Mesh(new T.RingGeometry(r*.78,r,28),new T.MeshBasicMaterial({color:0xff9c8c,transparent:true,opacity:.55,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
+    pad.rotation.x=-Math.PI/2;pad.position.y=.134;
+    root.add(pad);
+    const fill=new T.Mesh(new T.CircleGeometry(r*.78,24),new T.MeshBasicMaterial({color:0xff7e6e,transparent:true,opacity:.14,depthWrite:false,toneMapped:false}));
+    fill.rotation.x=-Math.PI/2;fill.position.y=.131;
+    root.add(fill);
+    const pillar=new T.Mesh(new T.CylinderGeometry(.16,.24,.88,12),new T.MeshBasicMaterial({color:0xffb8a8,transparent:true,opacity:.26,depthWrite:false,toneMapped:false}));
+    pillar.position.y=.56;
+    root.add(pillar);
+    const name=(PLANTS[item.unit]?.name??b.source?.types?.[item.unit]?.name??item.unit)+' '+'★'.repeat(item.star);
+    const map=labelTexture('上轮 '+name,'#ffd1c6',24);
+    const tag=new T.Sprite(new T.SpriteMaterial({map,transparent:true,opacity:.82,depthWrite:false,toneMapped:false}));
+    tag.userData.ownedMap=true;
+    tag.position.y=1.22;tag.scale.set(1.55,.32,1);
+    root.add(tag);
+    this.ghostGroup.add(root);
+    entry={root,pad};
+    this.ghostEntries.set(key,entry);
+   }
+   entry.root.position.set(item.x,0,item.z??laneToZ(item.lane));
+  }
+  for(const [key,entry] of this.ghostEntries){
+   if(keep.has(key))continue;
+   this.ghostGroup.remove(entry.root);
+   entry.root.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material?.map&&o.userData?.ownedMap)o.material.map.dispose();o.material?.dispose();});
+   this.ghostEntries.delete(key);
+  }
+ }
  setQuality(q,reduced){this.quality=q;this.reduced=reduced||q==='still';this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,q==='full'?1.5:1));this.effects.setQuality(q,this.reduced);this.resize();}
  get flashScale(){return this.reduceFlashes?.40:1;}
  setVisualComfort({reduceFlashes,reduceShake}){
   this.reduceFlashes=reduceFlashes;this.reduceShake=reduceShake;
   this.bloom.setReducedFlashes(reduceFlashes);
  }
- clear(keepAtlases){this.resultBoard=null;this.effects.quiet(false);this.merges.clear();this.unitDrag.clear();this.hoverCell(null);this.fortress.clear();this.spikes.clear();this.pumpkins.clear();this.kernel.clear();this.cabbage.clear();this.plantOffense.clear();this.specialPlant.clear();this.economyPlant.clear();this.supportVfx.clear();this.melons.clear();this.garlic.clear();this.cob.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.bobsled.clear();this.digger.clear();this.yeti.clear();this.finalRoster.clear();this.balloon.clear();this.pogo.clear();this.bungee.clear();this.statusTerrain.clear();this.pixel.clear();this.actors.trimCatalog(keepAtlases,true);this.selectRing.visible=false;}
+ clear(keepAtlases){this.resultBoard=null;this.effects.quiet(false);this.merges.clear();this.unitDrag.clear();this.hoverCell(null);this.setRangePreview(null);this.clearGhosts();this.prepMidline.visible=false;this.fortress.clear();this.spikes.clear();this.pumpkins.clear();this.kernel.clear();this.cabbage.clear();this.plantOffense.clear();this.specialPlant.clear();this.economyPlant.clear();this.supportVfx.clear();this.melons.clear();this.garlic.clear();this.cob.clear();this.gloom.clear();this.chomper.clear();this.starfruit.clear();this.seaShroom.clear();this.plantSkillVfx.clear();this.threepeater.clear();this.frost.clear();this.vine.clear();this.doom.clear();this.assassin.clear();this.potato.clear();this.repeater.clear();this.gatling.clear();this.dancer.clear();this.dolphin.clear();this.king.clear();this.snorkel.clear();this.jack.clear();this.flag.clear();this.cone.clear();this.bucket.clear();this.ducky.clear();this.armoredDucky.clear();this.actors.clear();this.effects.clear();this.damageNumbers.clear();this.skills.clear();this.toxic.clear();this.bioBloom.clear();this.zombieSkills.clear();this.zombieMelee.clear();this.mire.clear();this.newspaper.clear();this.pole.clear();this.red.clear();this.imp.clear();this.zomboni.clear();this.bobsled.clear();this.digger.clear();this.yeti.clear();this.finalRoster.clear();this.balloon.clear();this.pogo.clear();this.bungee.clear();this.statusTerrain.clear();this.pixel.clear();this.actors.trimCatalog(keepAtlases,true);this.selectRing.visible=false;}
  renderFinished(b){
   if(!this.resultBoard){
    const units=b.units.filter(u=>u.hp>0).map(({id,team,kind,type,nativeAbility,star,lane,col,x,hp,maxHp,shield,direction,interval,range})=>
@@ -222,6 +326,7 @@ export class GardenRenderer{
  update(b,events,dt,selected,interactionDt=dt){this.setPerspective(b.playerTeam);this.factionMarkers.visible=!b.fullBoard;
   if(b.phase==='finished'){this.renderFinished(b);return;}
   if(this.resultBoard)this.clear();
+  if(events.some(e=>e.type==='roundPrepStart'))this.clear(new Set((b.units??[]).map(u=>u.kind??u.type)));
   const visualDt=dt*(this.reduced?1:this.king.slowMotion(b));this.visualTime+=visualDt;
   for(const event of events)this.merges.capture(event);
   this.merges.update(interactionDt);
@@ -331,7 +436,8 @@ export class GardenRenderer{
   this.finalRoster.update(b,events);
   if(this.effects.sound)this.effects.rosterAudio?.update(b,events,this.mirrored,this.reduced?'still':this.quality,dt===0);
   this.cob.update(b,events);
-  const chosen=(b.units||b.plants).find(p=>p.id===selected&&!p.jackRetreat&&!p.mireCast&&!p.mireSink&&!p.redAscend&&!p.impAction?.ground);this.selectRing.visible=!!chosen;if(chosen){this.selectRing.position.set(chosen.x,.14,laneZ(chosen.lane));this.selectRing.rotation.z=this.visualTime;}
+  this.syncOpponentGhosts(b);
+  const chosen=(b.units||b.plants).find(p=>p.id===selected&&!p.jackRetreat&&!p.mireCast&&!p.mireSink&&!p.redAscend&&!p.impAction?.ground&&(!b.autoChess||b.phase!=='prep'||p.team===b.playerTeam));this.selectRing.visible=!!chosen;if(chosen){this.selectRing.position.set(chosen.x,.14,laneZ(chosen.lane));this.selectRing.rotation.z=this.visualTime;if(b.autoChess&&!this.activeRangePreview){this.rangePreviewGroup.visible=true;this.rangePreviewGroup.position.set(chosen.x,0,laneZ(chosen.lane));const r=unitBodyRadius(chosen),rng=autoAttackRange(chosen);this.footprintFill.scale.setScalar(r);this.footprintRim.scale.setScalar(r);this.footprintFill.material.color.setHex(0xffe79a);this.footprintRim.material.color.setHex(0xffe79a);this.attackRangeFill.scale.setScalar(Math.max(r,rng));this.attackRangeRim.scale.setScalar(Math.max(r,rng));this.attackRangeFill.material.color.setHex(0x9ff5d4);this.attackRangeRim.material.color.setHex(0x9ff5d4);}}else if(!this.activeRangePreview){this.rangePreviewGroup.visible=false;}
   this.camera.position.copy(this.baseCamera);
   const jackScreen=this.jack.screen??this.flag.screen??this.cone.screen??this.bucket.screen??this.ducky.screen??this.armoredDucky.screen;
   const orbitAge=this.cob.cinematic?.age??0;

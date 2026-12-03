@@ -199,3 +199,40 @@
 .visual-comfort>div{position:absolute;right:0;top:calc(100% + 6px);display:grid;gap:8px;min-width:max-content;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:#142d29;color:#e2ebd6;font-size:12px}
 .visual-comfort label{display:flex;align-items:center;gap:6px;cursor:pointer}
 .visual-comfort input{accent-color:var(--lime)}
+
+/* 1v1 Auto-Chess Scoreboard, Bench Row & Targeted 5★ Ascension UI */
+.duel-app .match-hud{min-height:46px;padding:5px 10px;gap:6px;flex-wrap:wrap;row-gap:4px}
+.duel-app .match-hud>div:first-child{gap:6px;white-space:nowrap}
+.duel-app .match-hud strong,.duel-app .match-hud #phase-note,.duel-app .hp-totals,.duel-app .hp-totals>span,.duel-app .match-timer>span{white-space:nowrap}
+.duel-app .match-timer{gap:6px}
+.duel-app .match-timer>span{font-size:20px;letter-spacing:1px}
+.duel-app .match-timer small{max-width:none;white-space:nowrap;font-size:10px}
+@media(max-width:1360px){.duel-app .match-timer small{display:none}}
+.duel-app .hp-totals{gap:9px;font-size:11px}
+.duel-app .hp-totals b{font-size:13px;margin-left:3px}
+.duel-app .command-deck{min-height:132px;padding:8px 0 8px;gap:14px}
+.duel-app .plant-card img{height:50px;width:58px}
+.round-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#274434;border:1px solid #96c77c44;color:var(--lime);white-space:nowrap}
+.round-badge.high-stakes{background:#47311a;border-color:#f2be6b88;color:#ffe296}
+.score-pill{display:flex;align-items:center;gap:6px;padding:3px 10px;border-radius:7px;background:#0a1c17;border:1px solid #9ab98233;font-size:11px;color:#b4c9b2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.score-pill b{font-size:15px;color:var(--gold);margin:0 2px}
+.score-sep{color:#668072}
+.bench-row{display:flex;align-items:center;gap:10px;padding:5px 12px;margin-top:6px;border:1px solid #75956038;border-radius:8px;background:#10221c;min-height:40px}
+.bench-title{font-size:11px;color:var(--muted);white-space:nowrap}
+.bench-title b{color:var(--lime);margin-left:4px;font-variant-numeric:tabular-nums}
+.bench-slots{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto}
+.bench-slot{display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;border:1px solid #6b886855;background:#1a3128;color:#e6f2d8;font-size:11px;white-space:nowrap;min-height:32px}
+.bench-slot.empty{border-style:dashed;opacity:.38;color:#789282;cursor:default}
+.bench-slot.selected{border-color:var(--lime);background:#2d4a31;box-shadow:0 0 0 1px #d5f78444}
+.bench-slot .bench-stars{color:var(--gold);font-size:10px}
+.bench-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.mini-btn{padding:6px 10px;border-radius:5px;border:1px solid #9ec48844;background:#20392d;color:#e0efd0;font-size:11px;white-space:nowrap}
+.mini-btn.danger-btn{border-color:#eb8d7566;background:#3a221d;color:#ffc4b3}
+.ascend-btn{display:flex;align-items:center;gap:8px;padding:6px 11px;border-radius:6px;border:1px solid #e7be6266;background:linear-gradient(135deg,#3b2e16,#261e11);color:#f7dea0;font-size:11px;white-space:nowrap;transition:box-shadow .15s,border-color .15s}
+.ascend-btn.ready-glow{border-color:#ffe082;box-shadow:0 0 14px #f5c35155;color:#fff4cb;background:linear-gradient(135deg,#5a4219,#36260f)}
+.ascend-btn b{color:#ffe285;font-size:12px;font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ .bench-row{flex-wrap:wrap;padding:6px 8px}
+ .bench-actions{width:100%;justify-content:flex-end;flex-wrap:wrap}
+ .score-pill{padding:3px 7px;font-size:10px}
+}

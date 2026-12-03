@@ -1,5 +1,6 @@
 import {CuePlayer} from './cue-player.js';
 import {combatCues} from './combat-audio-cues.js';
+import {characterCueKey} from './character-audio-profiles.js';
 import {PLANTS,DOOM_SHROOM} from './config.js';
 import {AMBER_NUT} from './nut-fortress-skill.js';
 import {BLOOM} from './bloom-skill.js';
@@ -80,33 +81,43 @@ export class CombatAudio extends CuePlayer{
     for(const e of deferredHits)this.event(e,b,mirrored);
   }
 
+  resolveKind(e,fallback){
+    const raw=e?.kind&&characterCueKey(e.kind,'hit')?e.kind:null;
+    if(raw)return raw;
+    const fromSource=e?.source!==undefined?this.unitKinds.get(e.source):null;
+    if(fromSource&&characterCueKey(fromSource,'hit'))return fromSource;
+    const fromId=e?.id!==undefined?this.unitKinds.get(e.id):null;
+    if(fromId&&characterCueKey(fromId,'hit'))return fromId;
+    return fallback??null;
+  }
+
+  playChar(kind,role,e,mirrored,opts={}){
+    const cue=characterCueKey(kind,role);
+    if(cue)return this.playOnce(cue,e,mirrored,opts);
+    return null;
+  }
+
+  playVerdict(kind,e,mirrored,opts={}){
+    const cue=characterCueKey(kind,'verdict');
+    if(cue)this.playOnce(cue,e,mirrored,{group:'verdict:'+kind,...opts});
+    else this.playOnce('megaExplosion',e,mirrored,{group:'verdict:'+(e?.type??'x'),...opts});
+    this.playOnce('state:executionVerdict',e,mirrored,{group:'execGong',window:.15,limit:1,gain:.72});
+  }
+
   hitCueFor(e){
     if(e.shield>0)return ['shieldClang',.86,1];
+    const srcKind=this.resolveKind(e);
+    if(srcKind){
+      const isSkillFb=Boolean(e.feedback&&e.feedback!=='normal');
+      const role=isSkillFb?'skill':'hit';
+      const cue=characterCueKey(srcKind,role)??characterCueKey(srcKind,'hit');
+      if(cue)return [cue,isSkillFb?.86:.80,1];
+    }
     if(e.feedback&&FEEDBACK_CUES[e.feedback]){
       const [cue,gain,pitch]=FEEDBACK_CUES[e.feedback];
-      const srcKind=this.unitKinds.get(e.source);
-      if(srcKind==='classic-winter-melon'&&cue==='melonHit')return ['winterMelonHit',gain,pitch];
       return [cue,gain,pitch];
     }
-    const kind=e.kind&&PLANTS[e.kind]?e.kind:this.unitKinds.get(e.source);
-    if(e.sourceTeam==='zombies'||(kind&&!PLANTS[kind])){
-      if(kind==='classic-zombie-yeti')return ['yetiClaw',.84,1.06];
-      if(kind==='classic-buckethead'||kind==='shield'||kind==='classic-bucket-ducky')return ['shieldClang',.82,.92];
-      if(kind==='classic-gargantuar'||kind==='charger'||kind==='classic-zomboni')return ['heavyBoom',.56,1.18];
-      return ['zombieBite',.76,1];
-    }
-    if(iceKinds.has(kind))return ['iceHit',.84,1];
-    if(thornKinds.has(kind))return ['thornHit',.82,1];
-    if(kind==='classic-winter-melon')return ['winterMelonHit',.92,1];
-    if(kind==='classic-melon-pult')return ['melonHit',.90,1];
-    if(kind==='classic-cabbage-pult')return ['leafThud',.82,1];
-    if(kind==='classic-kernel-pult')return ['kernelHit',.80,1];
-    if(sporeKinds.has(kind))return ['sporeHit',.80,1];
-    if(kind==='classic-starfruit')return ['starHit',.82,1];
-    if(bladeKinds.has(kind))return ['bladeSlash',.76,1.08];
-    if(chompKinds.has(kind))return ['heavyChomp',.84,1];
-    if(heavyPlantKinds.has(kind))return ['melonHit',.78,.94];
-    return ['peaHit',.80,1];
+    return e.sourceTeam==='zombies'?['zombieBite',.76,1]:['peaHit',.80,1];
   }
 
   playOnce(cue,e,mirrored,opts={}){
@@ -119,10 +130,32 @@ export class CombatAudio extends CuePlayer{
     return this.play(cue,e,mirrored,opts);
   }
 
-  // Unified event router for ALL combat hits and ALL remaining plant & zombie 1–5★ skills
+  // Unified event router for ALL combat hits, spawns, auto-battler state cues, and ALL 87 characters' 1–5★ skills
   event(e,b,mirrored=false){
-    if(e.kind&&(e.id!==undefined))this.unitKinds.set(e.id,e.kind);
+    const cardKey=e.card??e.zombieType??e.kind;
+    if(cardKey&&e.id!==undefined&&characterCueKey(cardKey,'hit'))this.unitKinds.set(e.id,cardKey);
     const t=e.type;
+
+    // 0. Auto-battler state cues (满蓝 / 起手 / 打断) & Unique Character Deployment / Entrance Spawn
+    if(t==='manaFull'){
+      this.playOnce('state:manaFull',e,mirrored,{group:'manaFull',window:.08,limit:2,gain:.72});
+      return;
+    }
+    if(t==='skillWindup'){
+      this.playOnce('state:skillWindup',e,mirrored,{group:'skillWindup',window:.08,limit:2,gain:.68});
+      const k=this.resolveKind(e);
+      if(k)this.playChar(k,'skill',e,mirrored,{group:'windChar:'+k,window:.12,limit:2,gain:.42,pitch:1.12});
+      return;
+    }
+    if(t==='skillInterrupt'){
+      this.playOnce('state:skillInterrupt',e,mirrored,{group:'skillInterrupt',window:.08,limit:2,gain:.90});
+      return;
+    }
+    if(t==='plant'||t==='unitSpawn'){
+      const k=e.card??e.zombieType??e.kind;
+      if(k&&characterCueKey(k,'spawn'))this.playChar(k,'spawn',e,mirrored,{group:'spawn:'+k,window:.07,limit:3,gain:.86});
+      return;
+    }
 
     // 1. Normal combat hits & shields (skip events already voiced by dedicated skill audio on same tick)
     if(t==='shieldBlock'){
@@ -148,322 +181,332 @@ export class CombatAudio extends CuePlayer{
       return;
     }
 
-    // 2. Specialized skill events across ALL remaining plants & zombies
+    // 2. Character-Unique 1–5★ Skill Events (every character voices its own acoustic personality & verdict!)
     switch(t){
       // ---- Core & Legacy Plants ----
-      case 'cactusShatter':this.playOnce('shieldShatter',e,mirrored,{gain:.88,pitch:1.12});break;
-      case 'frostImpact':if(e.hit)this.playOnce('iceHit',e,mirrored,{group:'frostHit',window:.05,limit:3,gain:.84});break;
-      case 'frostWave':this.playOnce('iceWave',e,mirrored,{gain:.86});break;
-      case 'frost':this.playOnce(e.five?'iceBurst':'iceWave',e,mirrored,{gain:e.five?.96:.82});break;
-      case 'explosion':this.playOnce(e.five?'megaExplosion':'heavyBoom',e,mirrored,{gain:e.five?.98:.88});break;
-      case 'slam':this.playOnce(e.five?'heavyBoom':'melonHit',e,mirrored,{gain:e.five?.92:.78});break;
-      case 'meteorImpact':this.playOnce('megaExplosion',e,mirrored,{gain:1.0});break;
+      case 'cactusShatter':this.playChar('classic-cactus','skill',e,mirrored,{gain:.88});break;
+      case 'frostImpact':if(e.hit)this.playChar('frost','hit',e,mirrored,{group:'frostHit',window:.05,limit:3,gain:.84});break;
+      case 'frostWave':this.playChar('frost','skill',e,mirrored,{gain:.86});break;
+      case 'frost':if(e.five)this.playVerdict('frost',e,mirrored,{gain:.96});else this.playChar('frost','skill',e,mirrored,{gain:.82});break;
+      case 'explosion':{
+        const k=this.resolveKind(e,'classic-cherry-bomb');
+        if(e.five)this.playVerdict(k,e,mirrored,{gain:.98});
+        else this.playChar(k,'skill',e,mirrored,{gain:.88});
+        break;
+      }
+      case 'slam':{
+        const k=this.resolveKind(e,'nut');
+        this.playChar(k,e.five?'verdict':'hit',e,mirrored,{gain:e.five?.92:.78});
+        break;
+      }
+      case 'meteorImpact':this.playVerdict(this.resolveKind(e,'nut'),e,mirrored,{gain:1.0});break;
       case 'reserveImpact':
-        if(['classic-jack-in-the-box','classic-cherry-bomb','classic-jalapeno','classic-dr-zomboss'].includes(e.kind))
-          this.playOnce('heavyBoom',e,mirrored,{gain:.90});
-        else if(!plantCardProfiles[e.kind]&&!FINAL_ROSTER[e.kind])
-          this.playOnce('leafThud',e,mirrored,{gain:.78});
+        if(e.kind&&!plantCardProfiles[e.kind]&&!FINAL_ROSTER[e.kind])
+          this.playChar(e.kind,'skill',e,mirrored,{gain:.86});
         break;
 
       // Woodland Mushroom (林地红菇) 1–5★
       case 'woodlandPass':case 'woodlandReturn':this.playOnce('shadowDash',e,mirrored,{gain:.74});break;
-      case 'woodlandBasicHit':this.playOnce('bladeSlash',e,mirrored,{gain:.78,pitch:1.1});break;
-      case 'woodlandBlade':case 'woodlandContact':this.playOnce('bladeSlash',e,mirrored,{group:'woodBlade',window:.045,limit:3,gain:.86});break;
-      case 'woodlandCross':case 'woodlandFinish':this.playOnce('bladeExecute',e,mirrored,{gain:.92});break;
-      case 'woodlandVerdict':this.playOnce('bladeExecute',e,mirrored,{gain:1.0,pitch:.88});break;
+      case 'woodlandBasicHit':this.playChar('woodland-mushroom','hit',e,mirrored,{gain:.80});break;
+      case 'woodlandBlade':case 'woodlandContact':this.playChar('woodland-mushroom','skill',e,mirrored,{group:'woodBlade',window:.045,limit:3,gain:.86});break;
+      case 'woodlandCross':case 'woodlandFinish':this.playChar('woodland-mushroom','skill',e,mirrored,{gain:.92,pitch:.92});break;
+      case 'woodlandVerdict':this.playVerdict('woodland-mushroom',e,mirrored,{gain:1.0});break;
       case 'woodlandHold':this.playOnce('heartbeat',e,mirrored,{gain:.82});break;
 
       // Umber Mushroom (褐伞菇) 1–5★
-      case 'umberSwing':this.playOnce('vineWhip',e,mirrored,{gain:.80,pitch:.82});break;
-      case 'umberGrab':this.playOnce('heavyChomp',e,mirrored,{gain:.82,pitch:.90});break;
-      case 'umberThrowLaunch':this.playOnce('poleVault',e,mirrored,{gain:.76,pitch:.85});break;
-      case 'umberThrowLand':this.playOnce('heavyBoom',e,mirrored,{gain:.82,pitch:1.15});break;
-      case 'umberBackstab':this.playOnce(e.star===5?'bladeExecute':'bladeSlash',e,mirrored,{gain:e.star===5?.96:.88,pitch:.88});break;
+      case 'umberSwing':this.playChar('umber-mushroom','attack',e,mirrored,{gain:.82});break;
+      case 'umberGrab':this.playChar('umber-mushroom','hit',e,mirrored,{gain:.84});break;
+      case 'umberThrowLaunch':this.playOnce('poleVault',e,mirrored,{gain:.76,pitch:.82});break;
+      case 'umberThrowLand':this.playChar('umber-mushroom','skill',e,mirrored,{gain:.88});break;
+      case 'umberBackstab':if(e.star===5)this.playVerdict('umber-mushroom',e,mirrored,{gain:.98});else this.playChar('umber-mushroom','skill',e,mirrored,{gain:.90});break;
 
       // Snapping Vine (咬合藤) 1–5★
-      case 'vineSnap':this.playOnce('vineWhip',e,mirrored,{gain:.82});break;
-      case 'vineGrab':case 'vineEat':this.playOnce('heavyChomp',e,mirrored,{gain:.88});break;
-      case 'vineSpit':case 'vineAbsorb':this.playOnce('acidSplash',e,mirrored,{gain:.82});break;
+      case 'vineSnap':this.playChar('snapping-vine','attack',e,mirrored,{gain:.82});break;
+      case 'vineGrab':case 'vineEat':this.playChar('snapping-vine','hit',e,mirrored,{gain:.88});break;
+      case 'vineSpit':case 'vineAbsorb':this.playChar('snapping-vine','skill',e,mirrored,{gain:.82,pitch:1.08});break;
       case 'vineAssemble':this.playOnce('energyConverge',e,mirrored,{gain:.84,pitch:.85});break;
-      case 'vineFragmentHit':this.playOnce('leafThud',e,mirrored,{group:'vineFrag',window:.05,limit:3,gain:.78});break;
-      case 'vineRollHit':this.playOnce('heavyBoom',e,mirrored,{group:'vineRoll',window:.08,limit:2,gain:.90});break;
+      case 'vineFragmentHit':this.playChar('snapping-vine','hit',e,mirrored,{group:'vineFrag',window:.05,limit:3,gain:.78,pitch:1.12});break;
+      case 'vineRollHit':this.playChar('snapping-vine','skill',e,mirrored,{group:'vineRoll',window:.08,limit:2,gain:.90});break;
 
       // Repeater / Gatling Pea / Threepeater / Split Pea
       case 'repeaterShift':this.playOnce('shadowDash',e,mirrored,{gain:.76,pitch:1.05});break;
-      case 'repeaterExecute':this.playOnce('bladeExecute',e,mirrored,{gain:.92,pitch:1.06});break;
-      case 'gatlingLoad':this.playOnce('shieldClang',e,mirrored,{gain:.72,pitch:1.15});break;
+      case 'repeaterExecute':this.playVerdict('classic-repeater',e,mirrored,{gain:.96});break;
+      case 'gatlingLoad':this.playChar('classic-gatling-pea','spawn',e,mirrored,{gain:.76,pitch:1.12});break;
       case 'gatlingSpin':this.playOnce('gatlingSpin',e,mirrored,{gain:.80});break;
       case 'gatlingStop':this.playOnce('timeFreeze',e,mirrored,{gain:.92});break;
       case 'gatlingConverge':this.playOnce('energyConverge',e,mirrored,{gain:.88});break;
-      case 'gatlingCollapse':this.playOnce('megaExplosion',e,mirrored,{gain:.98});break;
+      case 'gatlingCollapse':this.playVerdict('classic-gatling-pea',e,mirrored,{gain:.98});break;
       case 'threepeaterFusion':this.playOnce('energyConverge',e,mirrored,{gain:.86});break;
       case 'threepeaterImpact':
-        this.playOnce(e.element==='ice'?'iceHit':e.element==='fire'?'firePunch':e.element==='poison'?'sporeBurst':'peaHit',
-          e,mirrored,{group:'threeImp',window:.055,limit:3,gain:e.final?.90:.76});
+        this.playChar('classic-threepeater',e.final?'skill':'hit',e,mirrored,{group:'threeImp',window:.055,limit:3,gain:e.final?.90:.78,
+          pitch:e.element==='ice'?1.15:e.element==='fire'?.88:e.element==='poison'?.94:1});
         break;
-      case 'threepeaterFinale':this.playOnce('megaExplosion',e,mirrored,{gain:.96});break;
+      case 'threepeaterFinale':this.playVerdict('classic-threepeater',e,mirrored,{gain:.96});break;
       case 'splitTurn':this.playOnce('shadowDash',e,mirrored,{gain:.74});break;
       case 'plantSkillImpact':
-        this.playOnce(e.kind==='classic-puff-shroom'?'sporeHit':'peaHit',e,mirrored,{group:'plantSkillImp',window:.05,limit:3,gain:.78});
+        this.playChar(e.kind??'classic-split-pea','hit',e,mirrored,{group:'plantSkillImp',window:.05,limit:3,gain:.78});
         break;
-      case 'splitMine':this.playOnce('heavyBoom',e,mirrored,{gain:.86,pitch:1.10});break;
-      case 'splitFinale':this.playOnce(e.star===5?'megaExplosion':'heavyBoom',e,mirrored,{gain:e.star===5?.96:.88});break;
+      case 'splitMine':this.playChar('classic-split-pea','skill',e,mirrored,{gain:.88});break;
+      case 'splitFinale':if(e.star===5)this.playVerdict('classic-split-pea',e,mirrored,{gain:.96});else this.playChar('classic-split-pea','skill',e,mirrored,{gain:.88});break;
 
       // Puff-shroom / Sea-shroom / Starfruit / Chomper / Gloom-shroom
-      case 'puffBurst':this.playOnce('sporeBurst',e,mirrored,{gain:e.star>=4?.88:.78});break;
-      case 'puffInfect':this.playOnce('sporeHit',e,mirrored,{group:'puffInf',window:.07,limit:2,gain:.68});break;
-      case 'puffPillar':this.playOnce('sporeBurst',e,mirrored,{group:'puffPil',window:.08,limit:2,gain:.84,pitch:.88});break;
-      case 'puffRain':this.playOnce('sporeHit',e,mirrored,{group:'puffRain',window:.06,limit:3,gain:.72});break;
-      case 'puffFinale':this.playOnce('megaExplosion',e,mirrored,{gain:.94,pitch:1.06});break;
+      case 'puffBurst':this.playChar('classic-puff-shroom','skill',e,mirrored,{gain:e.star>=4?.88:.80});break;
+      case 'puffInfect':this.playChar('classic-puff-shroom','hit',e,mirrored,{group:'puffInf',window:.07,limit:2,gain:.72});break;
+      case 'puffPillar':this.playChar('classic-puff-shroom','skill',e,mirrored,{group:'puffPil',window:.08,limit:2,gain:.86,pitch:.90});break;
+      case 'puffRain':this.playChar('classic-puff-shroom','hit',e,mirrored,{group:'puffRain',window:.06,limit:3,gain:.74,pitch:1.08});break;
+      case 'puffFinale':this.playVerdict('classic-puff-shroom',e,mirrored,{gain:.96});break;
 
-      case 'seaBubblePop':this.playOnce('bubblePop',e,mirrored,{group:'seaBub',window:.05,limit:3,gain:.78});break;
+      case 'seaBubblePop':this.playChar('classic-sea-shroom','hit',e,mirrored,{group:'seaBub',window:.05,limit:3,gain:.80});break;
       case 'seaZap':this.playOnce('electricZap',e,mirrored,{group:'seaZap',window:.055,limit:3,gain:.82});break;
-      case 'seaPressureEnd':case 'seaJellyBlast':this.playOnce('sporeBurst',e,mirrored,{gain:.86});break;
-      case 'seaMawGrab':case 'seaMawBite':this.playOnce('heavyChomp',e,mirrored,{gain:.88,pitch:.85});break;
-      case 'seaMawBlast':this.playOnce('heavyBoom',e,mirrored,{gain:.90});break;
+      case 'seaPressureEnd':case 'seaJellyBlast':this.playChar('classic-sea-shroom','skill',e,mirrored,{gain:.88});break;
+      case 'seaMawGrab':case 'seaMawBite':this.playChar('classic-sea-shroom','skill',e,mirrored,{gain:.88,pitch:.86});break;
+      case 'seaMawBlast':this.playChar('classic-sea-shroom','skill',e,mirrored,{gain:.92,pitch:.80});break;
       case 'seaRiteBeat':
         if(e.stage===3)this.playOnce('energyConverge',e,mirrored,{gain:.84,pitch:.85});
         else if(e.stage===4)this.playOnce('heartbeat',e,mirrored,{gain:.86});
         break;
-      case 'seaRiteVerdict':this.playOnce('seaVerdict',e,mirrored,{gain:.98});break;
+      case 'seaRiteVerdict':this.playVerdict('classic-sea-shroom',e,mirrored,{gain:.98});break;
 
-      case 'starHit':this.playOnce('starHit',e,mirrored,{group:'starHit',window:.05,limit:3,gain:.80});break;
-      case 'starMeteorLand':this.playOnce('heavyBoom',e,mirrored,{group:'starMet',window:.06,limit:2,gain:.84,pitch:1.15});break;
-      case 'starArrayBlast':this.playOnce('starVerdict',e,mirrored,{gain:.90,pitch:1.08});break;
+      case 'starHit':this.playChar('classic-starfruit','hit',e,mirrored,{group:'starHit',window:.05,limit:3,gain:.80});break;
+      case 'starMeteorLand':this.playChar('classic-starfruit','skill',e,mirrored,{group:'starMet',window:.06,limit:2,gain:.86});break;
+      case 'starArrayBlast':this.playChar('classic-starfruit','skill',e,mirrored,{gain:.92,pitch:1.08});break;
       case 'starRiteBeat':
         if(e.stage===4)this.playOnce('heartbeat',e,mirrored,{gain:.84});
         else if(e.stage===5)this.playOnce('energyConverge',e,mirrored,{gain:.88,pitch:1.08});
         break;
-      case 'starVerdict':this.playOnce('starVerdict',e,mirrored,{gain:.98});break;
+      case 'starVerdict':this.playVerdict('classic-starfruit',e,mirrored,{gain:.98});break;
 
-      case 'chompTongueContact':this.playOnce('vineWhip',e,mirrored,{gain:.80});break;
-      case 'chompBite':this.playOnce('heavyChomp',e,mirrored,{gain:.92});break;
+      case 'chompTongueContact':this.playChar('classic-chomper','attack',e,mirrored,{gain:.82});break;
+      case 'chompBite':this.playChar('classic-chomper','hit',e,mirrored,{gain:.92});break;
       case 'chompAcidLand':this.playOnce('acidSplash',e,mirrored,{gain:.84});break;
       case 'chompChain':case 'chompChainFinal':
-        this.playOnce('chainSlam',e,mirrored,{gain:t==='chompChainFinal'?.94:.80,pitch:t==='chompChainFinal'?.88:1.06});
+        this.playChar('classic-chomper','skill',e,mirrored,{gain:t==='chompChainFinal'?.94:.84,pitch:t==='chompChainFinal'?.88:1.06});
         break;
       case 'chompRiteBeat':
         if(e.stage===1)this.playOnce('engineRev',e,mirrored,{gain:.78,pitch:.85});
         else if(e.stage===4)this.playOnce('heartbeat',e,mirrored,{gain:.88});
         else if(e.stage===5)this.playOnce('chainSlam',e,mirrored,{gain:.84});
         break;
-      case 'chompVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.98,pitch:.90});break;
+      case 'chompVerdict':this.playVerdict('classic-chomper',e,mirrored,{gain:.98});break;
 
-      case 'gloomSporeHit':this.playOnce('sporeHit',e,mirrored,{group:'gloomHit',window:.055,limit:3,gain:.78,pitch:.92});break;
-      case 'gloomToxicBlast':case 'gloomResonanceBlast':this.playOnce('sporeBurst',e,mirrored,{gain:.86,pitch:.88});break;
-      case 'gloomBomb':this.playOnce('heavyBoom',e,mirrored,{gain:.88,pitch:.94});break;
-      case 'gloomImplosion':this.playOnce('megaExplosion',e,mirrored,{gain:.94,pitch:.94});break;
+      case 'gloomSporeHit':this.playChar('classic-gloom-shroom','hit',e,mirrored,{group:'gloomHit',window:.055,limit:3,gain:.80});break;
+      case 'gloomToxicBlast':case 'gloomResonanceBlast':this.playChar('classic-gloom-shroom','skill',e,mirrored,{gain:.86});break;
+      case 'gloomBomb':this.playChar('classic-gloom-shroom','skill',e,mirrored,{gain:.90,pitch:.90});break;
+      case 'gloomImplosion':this.playChar('classic-gloom-shroom','verdict',e,mirrored,{gain:.94});break;
       case 'gloomRiteBeat':
         if(e.stage===2)this.playOnce('energyConverge',e,mirrored,{gain:.84,pitch:.78});
         else if(e.stage===4)this.playOnce('heartbeat',e,mirrored,{gain:.86});
         break;
-      case 'gloomVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.98,pitch:.88});break;
+      case 'gloomVerdict':this.playVerdict('classic-gloom-shroom',e,mirrored,{gain:.98});break;
 
       // Spikeweed / Spikerock / Tall-nut / Pumpkin / Garlic / Support / Potato Mine / Catapult Plants / Cob Cannon
-      case 'spikeStart':this.playOnce(e.kind==='classic-spikerock'?'spikerockSmash':'spikeStab',e,mirrored,{gain:.74});break;
+      case 'spikeStart':this.playChar(e.kind??'classic-spikeweed','attack',e,mirrored,{gain:.78});break;
       case 'spikeHit':case 'spikeInfect':case 'spikeLockHit':
-        this.playOnce(e.kind==='classic-spikerock'?'spikerockSmash':'spikeStab',e,mirrored,{group:'spikeHit',window:.05,limit:3,gain:.82});
+        this.playChar(e.kind??'classic-spikeweed','hit',e,mirrored,{group:'spikeHit',window:.05,limit:3,gain:.84});
         break;
       case 'spikeReflect':this.playOnce('shieldClang',e,mirrored,{gain:.86,pitch:1.12});break;
       case 'spikeBeat':
-        this.playOnce(e.hold?'heartbeat':e.clash?'metalSmash':'spikeStab',e,mirrored,{gain:.82});
+        if(e.hold)this.playOnce('heartbeat',e,mirrored,{gain:.82});
+        else this.playChar(e.kind??'classic-spikeweed','skill',e,mirrored,{gain:.84});
         break;
-      case 'spikeVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.96,pitch:e.kind==='classic-spikerock'?.84:1.02});break;
+      case 'spikeVerdict':this.playVerdict(e.kind??'classic-spikeweed',e,mirrored,{gain:.96});break;
 
       case 'garlicStart':this.playOnce('garlicInhale',e,mirrored,{gain:.76});break;
       case 'garlicBeat':
-        this.playOnce(e.style==='pressure'||e.style==='storm'?'garlicSneeze':'garlicPuff',e,mirrored,{group:'garlicBeat',window:.08,limit:2,gain:.84});
+        if(e.style==='pressure'||e.style==='storm')this.playOnce('garlicSneeze',e,mirrored,{group:'garlicBeat',window:.08,limit:2,gain:.86});
+        else this.playChar('classic-garlic','skill',e,mirrored,{group:'garlicBeat',window:.08,limit:2,gain:.84});
         break;
       case 'garlicInhale':this.playOnce('garlicInhale',e,mirrored,{gain:.82});break;
-      case 'garlicSpent':this.playOnce('garlicPuff',e,mirrored,{gain:.72});break;
-      case 'garlicVerdict':this.playOnce('garlicSneeze',e,mirrored,{gain:1.0,pitch:.82});this.playOnce('heavyBoom',e,mirrored,{gain:.86,pitch:.88});break;
+      case 'garlicSpent':this.playChar('classic-garlic','hit',e,mirrored,{gain:.74});break;
+      case 'garlicVerdict':this.playOnce('garlicSneeze',e,mirrored,{gain:.96,pitch:.82});this.playVerdict('classic-garlic',e,mirrored,{gain:.92});break;
 
       case 'fortressImpact':case 'fortressPeak':case 'fortressPillar':case 'fortressShieldLand':
-        if(e.kind!=='nut')this.playOnce(t==='fortressPeak'?'heavyBoom':'spikerockSmash',e,mirrored,{group:'tallnut',window:.06,limit:2,gain:t==='fortressPeak'?.94:.82});
+        if(e.kind!=='nut')this.playChar('classic-tallnut',t==='fortressPeak'?'skill':'hit',e,mirrored,{group:'tallnut',window:.06,limit:2,gain:t==='fortressPeak'?.94:.84});
         break;
       case 'fortressRiteBeat':
         if(e.kind!=='nut'){
-          if(e.stage===1)this.playOnce('engineRev',e,mirrored,{gain:.82,pitch:.76});
+          if(e.stage===1)this.playChar('classic-tallnut','spawn',e,mirrored,{gain:.84});
           if(e.stage===4)this.playOnce('heartbeat',e,mirrored,{gain:.86});
         }
         break;
       case 'fortressVerdict':
-        if(e.kind!=='nut')this.playOnce('megaExplosion',e,mirrored,{gain:.98,pitch:.84});
+        if(e.kind!=='nut')this.playVerdict('classic-tallnut',e,mirrored,{gain:.98});
         break;
 
       case 'pumpkinStart':this.playOnce('pumpkinBell',e,mirrored,{gain:.76});break;
       case 'pumpkinBeat':
-        this.playOnce(e.hold?'heartbeat':e.release?'heavyBoom':'pumpkinBell',e,mirrored,{gain:e.release?.92:.84});
+        if(e.hold)this.playOnce('heartbeat',e,mirrored,{gain:.84});
+        else if(e.release)this.playChar('classic-pumpkin','skill',e,mirrored,{gain:.92});
+        else this.playOnce('pumpkinBell',e,mirrored,{gain:.84});
         break;
-      case 'pumpkinHit':this.playOnce('leafThud',e,mirrored,{group:'pumpHit',window:.06,limit:2,gain:.80});break;
+      case 'pumpkinHit':this.playChar('classic-pumpkin','hit',e,mirrored,{group:'pumpHit',window:.06,limit:2,gain:.82});break;
       case 'pumpkinBlock':case 'pumpkinReflect':this.playOnce('shieldClang',e,mirrored,{group:'pumpBlk',window:.06,limit:2,gain:.80,pitch:.88});break;
-      case 'pumpkinVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.94});this.playOnce('pumpkinBell',e,mirrored,{gain:.88,pitch:.78});break;
+      case 'pumpkinVerdict':this.playVerdict('classic-pumpkin',e,mirrored,{gain:.96});this.playOnce('pumpkinBell',e,mirrored,{gain:.84,pitch:.78});break;
 
-      case 'supportStart':this.playOnce(e.kind==='classic-plantern'?'lanternChime':'leafThud',e,mirrored,{gain:.80});break;
-      case 'supportContact':this.playOnce(e.kind==='classic-plantern'?'lanternChime':'spikerockSmash',e,mirrored,{group:'supCon',window:.08,limit:2,gain:.82});break;
+      case 'supportStart':this.playChar(e.kind??'classic-flower-pot','spawn',e,mirrored,{gain:.80});break;
+      case 'supportContact':this.playChar(e.kind??'classic-flower-pot','skill',e,mirrored,{group:'supCon',window:.08,limit:2,gain:.84});break;
       case 'supportAid':this.playOnce('enchantChime',e,mirrored,{group:'supAid',window:.12,limit:1,gain:.72});break;
-      case 'planternVerdict':this.playOnce('starVerdict',e,mirrored,{gain:.94});break;
-      case 'soilVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.96,pitch:.88});break;
+      case 'planternVerdict':this.playVerdict('classic-plantern',e,mirrored,{gain:.96});break;
+      case 'soilVerdict':this.playVerdict('classic-flower-pot',e,mirrored,{gain:.96});break;
 
-      case 'potatoBlast':this.playOnce(e.star>=4?'megaExplosion':'heavyBoom',e,mirrored,{gain:e.star>=4?.98:.92});break;
-      case 'potatoChain':this.playOnce('heavyBoom',e,mirrored,{group:'potChain',window:.07,limit:3,gain:.86,pitch:1.08});break;
-      case 'potatoQuake':this.playOnce('megaExplosion',e,mirrored,{gain:.98,pitch:.85});break;
+      case 'potatoBlast':if(e.star>=4)this.playVerdict('classic-potato-mine',e,mirrored,{gain:.98});else this.playChar('classic-potato-mine','skill',e,mirrored,{gain:.92});break;
+      case 'potatoChain':this.playChar('classic-potato-mine','hit',e,mirrored,{group:'potChain',window:.07,limit:3,gain:.88,pitch:1.08});break;
+      case 'potatoQuake':this.playVerdict('classic-potato-mine',e,mirrored,{gain:.98});break;
 
-      case 'cabbageStart':this.playOnce('leafThud',e,mirrored,{gain:.74,pitch:1.12});break;
+      case 'cabbageStart':this.playChar('classic-cabbage-pult','attack',e,mirrored,{gain:.78});break;
       case 'cabbageImpact':
-        if(['hammer','core','rain'].includes(e.style))this.playOnce('heavyBoom',e,mirrored,{group:'cabHeavy',window:.06,limit:2,gain:.88});
-        else this.playOnce('leafThud',e,mirrored,{group:'cabHit',window:.05,limit:3,gain:.80});
+        this.playChar('classic-cabbage-pult',['hammer','core','rain'].includes(e.style)?'skill':'hit',e,mirrored,{group:'cabHit',window:.055,limit:3,gain:.86});
         break;
-      case 'cabbageVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.96,pitch:.94});break;
+      case 'cabbageVerdict':this.playVerdict('classic-cabbage-pult',e,mirrored,{gain:.96});break;
 
-      case 'kernelStart':case 'kernelBeat':this.playOnce('kernelHit',e,mirrored,{gain:.78,pitch:t==='kernelBeat'?1.08:.92});break;
+      case 'kernelStart':case 'kernelBeat':this.playChar('classic-kernel-pult','attack',e,mirrored,{gain:.80,pitch:t==='kernelBeat'?1.08:.94});break;
       case 'kernelImpact':case 'kernelPress':
-        this.playOnce(e.typeOfHit==='butter'||t==='kernelPress'?'butterSplat':'kernelHit',e,mirrored,{group:'kerHit',window:.055,limit:3,gain:.82});
+        if(e.typeOfHit==='butter'||t==='kernelPress')this.playOnce('butterSplat',e,mirrored,{group:'kerBut',window:.055,limit:3,gain:.84});
+        else this.playChar('classic-kernel-pult','hit',e,mirrored,{group:'kerHit',window:.055,limit:3,gain:.82});
         break;
-      case 'kernelVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.95});this.playOnce('butterSplat',e,mirrored,{gain:.88,pitch:.80});break;
+      case 'kernelVerdict':this.playVerdict('classic-kernel-pult',e,mirrored,{gain:.96});this.playOnce('butterSplat',e,mirrored,{gain:.86,pitch:.82});break;
 
       case 'melonImpact':
-        if(e.kind==='classic-winter-melon')this.playOnce(e.style==='heavy'?'iceBurst':'winterMelonHit',e,mirrored,{group:'wMelon',window:.055,limit:3,gain:e.style==='heavy'?.92:.82});
-        else this.playOnce(e.style==='heavy'?'heavyBoom':'melonHit',e,mirrored,{group:'melon',window:.055,limit:3,gain:e.style==='heavy'?.90:.82});
+        this.playChar(e.kind??'classic-melon-pult',e.style==='heavy'?'skill':'hit',e,mirrored,{group:'melon:'+(e.kind??'m'),window:.055,limit:3,gain:e.style==='heavy'?.92:.84});
         break;
-      case 'melonFracture':this.playOnce('iceBurst',e,mirrored,{gain:.86});break;
+      case 'melonFracture':this.playChar('classic-winter-melon','skill',e,mirrored,{gain:.88});break;
       case 'melonCannonBeat':
-        this.playOnce(e.kind==='classic-winter-melon'?'iceBurst':'heavyBoom',e,mirrored,{group:'mCan',window:.07,limit:2,gain:.90});
+        this.playChar(e.kind??'classic-melon-pult','skill',e,mirrored,{group:'mCan',window:.07,limit:2,gain:.90});
         break;
       case 'melonRiteBeat':
-        if(e.beat===1)this.playOnce('engineRev',e,mirrored,{gain:.80,pitch:.82});
+        if(e.beat===1)this.playChar(e.kind??'classic-melon-pult','spawn',e,mirrored,{gain:.82});
         else if(e.beat===4)this.playOnce('heartbeat',e,mirrored,{gain:.86});
         else if(e.beat===6&&e.kind==='classic-winter-melon')this.playOnce('iceWave',e,mirrored,{gain:.86});
         break;
       case 'melonVerdict':
-        this.playOnce(e.kind==='classic-winter-melon'?'yetiVerdict':'megaExplosion',e,mirrored,{gain:.98});
+        this.playVerdict(e.kind??'classic-melon-pult',e,mirrored,{gain:.98});
         break;
 
       // Cob Cannon (玉米加农炮) 1–5★ — 5★ Orbital Annihilation!
       case 'cobBlast':
-        if(['orbital','final'].includes(e.style))this.playOnce('megaExplosion',e,mirrored,{gain:.98});
-        else if(['heavy','drill','secondary'].includes(e.style))this.playOnce('heavyBoom',e,mirrored,{group:'cobH',window:.06,limit:2,gain:.94});
-        else this.playOnce('firePunch',e,mirrored,{group:'cobSub',window:.055,limit:3,gain:.84,pitch:e.style==='split'?1.18:1});
+        if(['orbital','final'].includes(e.style))this.playChar('classic-cob-cannon','verdict',e,mirrored,{gain:.96});
+        else this.playChar('classic-cob-cannon',['heavy','drill','secondary'].includes(e.style)?'skill':'hit',e,mirrored,{group:'cobSub',window:.055,limit:3,gain:.88});
         break;
-      case 'cobVerdict':this.playOnce('orbitalAnnihilate',e,mirrored,{gain:1.0});break;
+      case 'cobVerdict':this.playOnce('orbitalAnnihilate',e,mirrored,{gain:1.0});this.playOnce('state:executionVerdict',e,mirrored,{group:'execGong',window:.15,limit:1,gain:.72});break;
 
-      // ============ ZOMBIE 1–5★ SKILLS ============
+      // ============ ZOMBIE 1–5★ SKILLS (EVERY ZOMBIE HAS ITS OWN SIGNATURE SOUND!) ============
       // 雪人僵尸 (YETI) 1–5★
       case 'yetiStart':this.playOnce(e.star>=4?'yetiRoar':'yetiStart',e,mirrored,{gain:e.star>=4?.90:.84});break;
       case 'yetiStage':this.playOnce(e.index===1?'yetiRoar':'yetiIceCrack',e,mirrored,{gain:.90});break;
       case 'yetiImpact':
         if(['slam','fracture','grasp','cross'].includes(e.cue))this.playOnce('yetiIceCrack',e,mirrored,{gain:.92});
-        else if(['axe','blade'].includes(e.cue))this.playOnce('yetiClaw',e,mirrored,{gain:.92,pitch:.88});
+        else if(['axe','blade'].includes(e.cue))this.playChar('classic-zombie-yeti','skill',e,mirrored,{gain:.92});
         else if(e.cue==='breath')this.playOnce('iceWave',e,mirrored,{gain:.88});
-        else this.playOnce('yetiClaw',e,mirrored,{group:'yetiHit',window:.05,limit:3,gain:.86});
+        else this.playChar('classic-zombie-yeti','hit',e,mirrored,{group:'yetiHit',window:.05,limit:3,gain:.86});
         break;
-      case 'yetiVerdict':this.playOnce('yetiVerdict',e,mirrored,{gain:1.0});break;
+      case 'yetiVerdict':this.playOnce('yetiVerdict',e,mirrored,{gain:1.0});this.playOnce('state:executionVerdict',e,mirrored,{group:'execGong',window:.15,limit:1,gain:.72});break;
 
       // 8 Melee-Cast Zombies (Normal, Shield, Shell, Conehead, Buckethead, Ducky, Cone-Ducky, Bucket-Ducky)
       case 'meleeSkill':this.meleeSkill(e,mirrored);break;
-      case 'shellOpen':this.playOnce('metalSmash',e,mirrored,{gain:.78,pitch:.88});break;
+      case 'shellOpen':this.playChar('shell','spawn',e,mirrored,{gain:.82});break;
 
       // Charger (冲锋僵尸)
-      case 'chargeStart':case 'chargeWindup':this.playOnce('engineRev',e,mirrored,{gain:.76,pitch:.90});break;
-      case 'chargeImpact':this.playOnce(e.star===5?'megaExplosion':'heavyBoom',e,mirrored,{gain:e.star===5?.96:.88});break;
-      case 'chargeLand':this.playOnce('melonHit',e,mirrored,{gain:.82,pitch:.80});break;
+      case 'chargeStart':case 'chargeWindup':this.playChar('charger','spawn',e,mirrored,{gain:.82});break;
+      case 'chargeImpact':if(e.star===5)this.playVerdict('charger',e,mirrored,{gain:.96});else this.playChar('charger','skill',e,mirrored,{gain:.90});break;
+      case 'chargeLand':this.playChar('charger','hit',e,mirrored,{gain:.84});break;
 
       // Mire Zombie (沼地僵尸)
       case 'mireOpen':case 'mireEmerge':case 'mireCatch':case 'mireRaise':
-        this.playOnce('mudSquelch',e,mirrored,{group:'mire',window:.08,limit:2,gain:t==='mireRaise'?.90:.82,pitch:t==='mireOpen'?.88:1.04});
+        this.playChar('mire-zombie',t==='mireRaise'?'skill':'hit',e,mirrored,{group:'mire',window:.08,limit:2,gain:t==='mireRaise'?.90:.82,pitch:t==='mireOpen'?.88:1.04});
         break;
 
       // Newspaper Zombie (读报僵尸)
       case 'newsTear':this.playOnce('paperTear',e,mirrored,{gain:.88});break;
-      case 'newsHat':this.playOnce('yetiRoar',e,mirrored,{gain:.78,pitch:1.28});break;
+      case 'newsHat':this.playChar('classic-newspaper','spawn',e,mirrored,{gain:.84});break;
       case 'newsRain':this.playOnce('paperTear',e,mirrored,{group:'newsR',window:.07,limit:2,gain:.80,pitch:1.12});break;
-      case 'newsBlackout':this.playOnce('megaExplosion',e,mirrored,{gain:.92,pitch:.82});break;
+      case 'newsBlackout':this.playVerdict('classic-newspaper',e,mirrored,{gain:.96});break;
 
       // Pole Vaulting Zombie (撑杆僵尸)
       case 'polePrepare':case 'poleLaunch':this.playOnce('poleVault',e,mirrored,{gain:e.star===5?.88:.78});break;
       case 'poleCatch':this.playOnce('shieldClang',e,mirrored,{gain:.80});break;
-      case 'poleImpact':this.playOnce(e.sword?'bladeSlash':'coneBash',e,mirrored,{group:'poleImp',window:.055,limit:3,gain:.84});break;
-      case 'poleRain':this.playOnce('spikeStab',e,mirrored,{group:'poleRain',window:.06,limit:3,gain:.82});break;
-      case 'poleRecoilLand':this.playOnce('leafThud',e,mirrored,{gain:.76});break;
+      case 'poleImpact':this.playChar('classic-pole-vaulting',e.sword?'skill':'hit',e,mirrored,{group:'poleImp',window:.055,limit:3,gain:.86});break;
+      case 'poleRain':this.playChar('classic-pole-vaulting','hit',e,mirrored,{group:'poleRain',window:.06,limit:3,gain:.82,pitch:1.12});break;
+      case 'poleRecoilLand':this.playChar('classic-pole-vaulting','spawn',e,mirrored,{gain:.78});break;
 
       // Red Shirt Zombie (红衫僵尸)
-      case 'redFlash':this.playOnce('shadowDash',e,mirrored,{gain:.80,pitch:1.12});break;
-      case 'redPunch':this.playOnce('firePunch',e,mirrored,{gain:.92});break;
+      case 'redFlash':this.playChar('male-cartoon-zombie','attack',e,mirrored,{gain:.82});break;
+      case 'redPunch':this.playChar('male-cartoon-zombie','skill',e,mirrored,{gain:.92});break;
       case 'redRise':case 'redSun':this.playOnce('energyConverge',e,mirrored,{gain:.86,pitch:.92});break;
-      case 'redSunHit':this.playOnce(e.execute?'megaExplosion':'firePunch',e,mirrored,{group:'redSun',window:.065,limit:2,gain:e.execute?.96:.82});break;
-      case 'redLand':this.playOnce('heavyBoom',e,mirrored,{gain:.86});break;
+      case 'redSunHit':if(e.execute)this.playVerdict('male-cartoon-zombie',e,mirrored,{gain:.98});else this.playChar('male-cartoon-zombie','hit',e,mirrored,{group:'redSun',window:.065,limit:2,gain:.84});break;
+      case 'redLand':this.playChar('male-cartoon-zombie','skill',e,mirrored,{gain:.88});break;
 
       // Imp Zombie (小鬼僵尸)
-      case 'impDash':case 'impLeap':this.playOnce('shadowDash',e,mirrored,{gain:.76,pitch:1.18});break;
-      case 'impDashHit':case 'impRideBite':this.playOnce('impSlash',e,mirrored,{group:'impHit',window:.05,limit:3,gain:.82});break;
-      case 'impStand':case 'impMount':this.playOnce('coneBash',e,mirrored,{gain:.80,pitch:1.15});break;
-      case 'impTear':this.playOnce('heavyBoom',e,mirrored,{gain:.92});this.playOnce('impSlash',e,mirrored,{gain:.88,pitch:.90});break;
+      case 'impDash':case 'impLeap':this.playChar('classic-imp','spawn',e,mirrored,{gain:.78});break;
+      case 'impDashHit':case 'impRideBite':this.playChar('classic-imp','hit',e,mirrored,{group:'impHit',window:.05,limit:3,gain:.84});break;
+      case 'impStand':case 'impMount':this.playChar('classic-imp','attack',e,mirrored,{gain:.82});break;
+      case 'impTear':this.playChar('classic-imp','skill',e,mirrored,{gain:.92});break;
 
       // Zomboni (冰车僵尸)
       case 'zomboniRev':this.playOnce('engineRev',e,mirrored,{gain:.88});break;
-      case 'zomboniRush':this.playOnce('sledSlide',e,mirrored,{gain:.84,pitch:.82});break;
-      case 'zomboniCrush':this.playOnce('iceHit',e,mirrored,{group:'zCrush',window:.055,limit:3,gain:.86,pitch:.88});break;
-      case 'zomboniCrash':this.playOnce('metalSmash',e,mirrored,{gain:.94,pitch:.84});break;
-      case 'zomboniBrake':this.playOnce('sledSlide',e,mirrored,{gain:.88,pitch:1.08});break;
-      case 'zomboniScoop':this.playOnce('iceBurst',e,mirrored,{gain:.92});break;
-      case 'zomboniSnowLand':if(e.hit)this.playOnce('iceHit',e,mirrored,{group:'zSnow',window:.06,limit:2,gain:.76});break;
+      case 'zomboniRush':this.playChar('classic-zomboni','spawn',e,mirrored,{gain:.86});break;
+      case 'zomboniCrush':this.playChar('classic-zomboni','hit',e,mirrored,{group:'zCrush',window:.055,limit:3,gain:.88});break;
+      case 'zomboniCrash':this.playChar('classic-zomboni','skill',e,mirrored,{gain:.94});break;
+      case 'zomboniBrake':this.playOnce('sledSlide',e,mirrored,{gain:.86,pitch:.90});break;
+      case 'zomboniScoop':this.playChar('classic-zomboni','skill',e,mirrored,{gain:.92,pitch:1.08});break;
+      case 'zomboniSnowLand':if(e.hit)this.playChar('classic-zomboni','hit',e,mirrored,{group:'zSnow',window:.06,limit:2,gain:.78,pitch:1.12});break;
 
       // Chibi / Green Pixel Zombie (绿衣像素僵尸)
-      case 'pixelPunch':this.playOnce('impSlash',e,mirrored,{group:'pixP',window:.05,limit:3,gain:.80,pitch:1.12});break;
-      case 'pixelDash':case 'pixelJump':this.playOnce('shadowDash',e,mirrored,{gain:.74,pitch:1.22});break;
-      case 'pixelCollapse':case 'pixelShatter':this.playOnce('shieldShatter',e,mirrored,{gain:.88,pitch:1.08});break;
-      case 'foilAbsorbed':this.playOnce('shieldClang',e,mirrored,{gain:.82,pitch:1.15});break;
-      case 'foilCharge':this.playOnce('energyConverge',e,mirrored,{gain:.84,pitch:1.12});break;
-      case 'foilLaunch':this.playOnce('discoLaser',e,mirrored,{gain:.90});break;
+      case 'pixelPunch':this.playChar('chibi-zombie','hit',e,mirrored,{group:'pixP',window:.05,limit:3,gain:.82});break;
+      case 'pixelDash':case 'pixelJump':this.playChar('chibi-zombie','spawn',e,mirrored,{gain:.78});break;
+      case 'pixelCollapse':case 'pixelShatter':this.playChar('chibi-zombie','skill',e,mirrored,{gain:.90});break;
+      case 'foilAbsorbed':this.playOnce('shieldClang',e,mirrored,{gain:.82,pitch:1.18});break;
+      case 'foilCharge':this.playOnce('energyConverge',e,mirrored,{gain:.84,pitch:1.16});break;
+      case 'foilLaunch':this.playChar('chibi-zombie','verdict',e,mirrored,{gain:.92});break;
 
       // Backup Dancer & Dancing King (伴舞僵尸 / 舞王僵尸)
-      case 'dancerStart':case 'kingStart':this.playOnce('discoBeat',e,mirrored,{gain:.82});break;
-      case 'dancerBeat':if(e.hit)this.playOnce(e.star>=4?'heavyBoom':'discoBeat',e,mirrored,{group:'dBeat',window:.055,limit:2,gain:.86});break;
-      case 'dancerFinale':this.playOnce('megaExplosion',e,mirrored,{gain:.94,pitch:1.04});break;
-      case 'kingSummoned':case 'kingCommand':case 'kingRevive':this.playOnce('enchantChime',e,mirrored,{gain:.84});break;
-      case 'kingDisco':case 'kingLaser':this.playOnce('discoLaser',e,mirrored,{group:'kLaser',window:.06,limit:2,gain:.84});break;
-      case 'kingSpectrum':this.playOnce('starVerdict',e,mirrored,{gain:.90});break;
-      case 'kingBlast':this.playOnce('megaExplosion',e,mirrored,{gain:.96});break;
+      case 'dancerStart':this.playChar('classic-backup-dancer','spawn',e,mirrored,{gain:.82});break;
+      case 'kingStart':this.playChar('classic-dancing-zombie','spawn',e,mirrored,{gain:.86});break;
+      case 'dancerBeat':if(e.hit)this.playChar('classic-backup-dancer',e.star>=4?'skill':'hit',e,mirrored,{group:'dBeat',window:.055,limit:2,gain:.86});break;
+      case 'dancerFinale':this.playVerdict('classic-backup-dancer',e,mirrored,{gain:.96});break;
+      case 'kingSummoned':case 'kingCommand':case 'kingRevive':this.playChar('classic-dancing-zombie','attack',e,mirrored,{gain:.84});break;
+      case 'kingDisco':case 'kingLaser':this.playChar('classic-dancing-zombie','skill',e,mirrored,{group:'kLaser',window:.06,limit:2,gain:.84});break;
+      case 'kingSpectrum':this.playChar('classic-dancing-zombie','skill',e,mirrored,{gain:.92,pitch:1.08});break;
+      case 'kingBlast':this.playVerdict('classic-dancing-zombie',e,mirrored,{gain:.98});break;
       case 'judgmentBeat':this.playOnce('heartbeat',e,mirrored,{gain:.84});break;
-      case 'judgmentVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.98});break;
+      case 'judgmentVerdict':this.playVerdict(this.resolveKind(e,'classic-dancing-zombie'),e,mirrored,{gain:.98});break;
 
       // Dolphin Rider (海豚骑士僵尸)
-      case 'dolphinStart':case 'dolphinDive':case 'dolphinSurface':this.playOnce('duckSplash',e,mirrored,{gain:.82,pitch:1.06});break;
-      case 'dolphinRam':case 'dolphinBlade':case 'dolphinPhantomHit':this.playOnce('bladeSlash',e,mirrored,{group:'dolHit',window:.055,limit:3,gain:.84});break;
-      case 'dolphinLand':case 'dolphinWave':this.playOnce('duckSplash',e,mirrored,{group:'dolWav',window:.07,limit:2,gain:.88,pitch:.88});break;
-      case 'dolphinSlam':this.playOnce('seaVerdict',e,mirrored,{gain:.96});break;
+      case 'dolphinStart':case 'dolphinDive':case 'dolphinSurface':this.playChar('classic-dolphin-rider','spawn',e,mirrored,{gain:.82});break;
+      case 'dolphinRam':case 'dolphinBlade':case 'dolphinPhantomHit':this.playChar('classic-dolphin-rider','hit',e,mirrored,{group:'dolHit',window:.055,limit:3,gain:.84});break;
+      case 'dolphinLand':case 'dolphinWave':this.playChar('classic-dolphin-rider','skill',e,mirrored,{group:'dolWav',window:.07,limit:2,gain:.88});break;
+      case 'dolphinSlam':this.playVerdict('classic-dolphin-rider',e,mirrored,{gain:.96});break;
 
       // Snorkel Zombie (潜水僵尸)
-      case 'snorkelStart':case 'snorkelSurface':case 'snorkelWrap':this.playOnce('duckSplash',e,mirrored,{gain:.80,pitch:.94});break;
-      case 'snorkelBubble':this.playOnce('bubblePop',e,mirrored,{group:'snBub',window:.055,limit:3,gain:.78});break;
-      case 'snorkelBite':case 'snorkelDecoyHit':this.playOnce('heavyChomp',e,mirrored,{gain:.84});break;
-      case 'snorkelPressureBlast':this.playOnce('heavyBoom',e,mirrored,{gain:.88});break;
-      case 'snorkelBlast':this.playOnce('seaVerdict',e,mirrored,{gain:.96});break;
+      case 'snorkelStart':case 'snorkelSurface':case 'snorkelWrap':this.playChar('classic-snorkel','spawn',e,mirrored,{gain:.82});break;
+      case 'snorkelBubble':this.playChar('classic-snorkel','attack',e,mirrored,{group:'snBub',window:.055,limit:3,gain:.78});break;
+      case 'snorkelBite':case 'snorkelDecoyHit':this.playChar('classic-snorkel','hit',e,mirrored,{gain:.84});break;
+      case 'snorkelPressureBlast':this.playChar('classic-snorkel','skill',e,mirrored,{gain:.90});break;
+      case 'snorkelBlast':this.playVerdict('classic-snorkel',e,mirrored,{gain:.96});break;
 
       // Jack-in-the-box Zombie (玩偶匣僵尸)
       case 'jackStart':case 'jackCountdown':this.playOnce('circusTick',e,mirrored,{gain:.84,pitch:1+(e.step??0)*.06});break;
-      case 'jackPunch':case 'jackReflect':case 'jackWave':this.playOnce('springBoing',e,mirrored,{gain:.84});break;
-      case 'jackLand':case 'jackMiniBlast':case 'jackBomb':this.playOnce('heavyBoom',e,mirrored,{group:'jackB',window:.06,limit:2,gain:t==='jackBomb'?.94:.88,pitch:t==='jackMiniBlast'?1.12:.96});break;
-      case 'jackSelfBlast':this.playOnce(e.star>=4?'megaExplosion':'heavyBoom',e,mirrored,{gain:.96});break;
-      case 'jackFinale':this.playOnce('megaExplosion',e,mirrored,{group:'jackFinale',gain:1.0});break;
+      case 'jackPunch':case 'jackReflect':case 'jackWave':this.playChar('classic-jack-in-the-box','attack',e,mirrored,{gain:.84});break;
+      case 'jackLand':case 'jackMiniBlast':case 'jackBomb':this.playChar('classic-jack-in-the-box','skill',e,mirrored,{group:'jackB',window:.06,limit:2,gain:t==='jackBomb'?.94:.88});break;
+      case 'jackSelfBlast':if(e.star>=4)this.playVerdict('classic-jack-in-the-box',e,mirrored,{gain:.96});else this.playChar('classic-jack-in-the-box','skill',e,mirrored,{gain:.94});break;
+      case 'jackFinale':this.playVerdict('classic-jack-in-the-box',e,mirrored,{group:'jackFinale',gain:1.0});break;
 
       // Flag Zombie (旗帜僵尸)
       case 'flagStart':case 'flagOrder':case 'flagMarch':case 'flagHorn':case 'flagCheer':
         this.playOnce('warHorn',e,mirrored,{group:'flagHorn',window:.15,limit:1,gain:.86});
         break;
       case 'flagBlood':this.playOnce('heartbeat',e,mirrored,{gain:.84});break;
-      case 'flagCharge':case 'flagArmy':this.playOnce('heavyBoom',e,mirrored,{group:'flagHit',window:.07,limit:2,gain:.90});break;
-      case 'flagCataclysm':case 'flagJudgment':case 'flagVerdict':this.playOnce('megaExplosion',e,mirrored,{group:'flagVerdict',gain:.98});break;
+      case 'flagCharge':case 'flagArmy':this.playChar('classic-flag-zombie','skill',e,mirrored,{group:'flagHit',window:.07,limit:2,gain:.90});break;
+      case 'flagCataclysm':case 'flagJudgment':case 'flagVerdict':this.playVerdict('classic-flag-zombie',e,mirrored,{group:'flagVerdict',gain:.98});break;
 
       // Bobsled Team (雪橇僵尸小队)
-      case 'sledStart':this.playOnce('sledSlide',e,mirrored,{gain:.82,pitch:e.star>=4?.86:1});break;
+      case 'sledStart':this.playChar('classic-bobsled-team','spawn',e,mirrored,{gain:.84});break;
       case 'sledStage':
         if(e.index===2||e.index===5)this.playOnce('sledSlide',e,mirrored,{gain:.90,pitch:1.15});
         else if(e.index===3)this.playOnce('avalanche',e,mirrored,{gain:.88});
         else if(e.index===6)this.playOnce('enchantChime',e,mirrored,{gain:.80});
         break;
-      case 'sledImpact':this.playOnce(e.star>=4?'heavyBoom':'iceHit',e,mirrored,{group:'sledImp',window:.06,limit:2,gain:.88});break;
-      case 'sledVerdict':this.playOnce('avalanche',e,mirrored,{gain:1.0});break;
+      case 'sledImpact':this.playChar('classic-bobsled-team',e.star>=4?'skill':'hit',e,mirrored,{group:'sledImp',window:.06,limit:2,gain:.88});break;
+      case 'sledVerdict':this.playVerdict('classic-bobsled-team',e,mirrored,{gain:1.0});break;
 
       // Balloon Zombie (气球僵尸)
       case 'balloonStart':this.playOnce('balloonInflate',e,mirrored,{gain:.78});break;
@@ -472,13 +515,13 @@ export class CombatAudio extends CuePlayer{
         break;
       case 'balloonPop':this.playOnce('balloonPop',e,mirrored,{gain:.86});break;
       case 'balloonImpact':
-        this.playOnce(e.star===4&&e.index===2?'heavyBoom':'balloonPop',e,mirrored,{gain:e.star===4&&e.index===2?.94:.84});
+        this.playChar('classic-balloon-zombie',e.star===4&&e.index===2?'skill':'hit',e,mirrored,{gain:e.star===4&&e.index===2?.94:.84});
         break;
-      case 'balloonVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.96});break;
+      case 'balloonVerdict':this.playVerdict('classic-balloon-zombie',e,mirrored,{gain:.96});break;
 
       // Digger Zombie (矿工僵尸)
       case 'diggerStart':this.playOnce(e.star>=4?'mineDrill':'pickaxeClink',e,mirrored,{gain:.82});break;
-      case 'diggerEmerge':this.playOnce('heavyBoom',e,mirrored,{gain:.88,pitch:.92});break;
+      case 'diggerEmerge':this.playChar('classic-digger-zombie','spawn',e,mirrored,{gain:.88});break;
       case 'diggerDisarmed':this.playOnce('pickaxeClink',e,mirrored,{gain:.84,pitch:1.16});break;
       case 'diggerStage':
         if(e.index===2)this.playOnce('mineDrill',e,mirrored,{gain:.90});
@@ -486,24 +529,28 @@ export class CombatAudio extends CuePlayer{
         else if(e.index===5)this.playOnce('avalanche',e,mirrored,{gain:.92});
         break;
       case 'diggerStrike':
-        this.playOnce(e.star===4?'heavyBoom':'pickaxeClink',e,mirrored,{group:'digHit',window:.06,limit:2,gain:.86});
+        this.playChar('classic-digger-zombie',e.star===4?'skill':'hit',e,mirrored,{group:'digHit',window:.06,limit:2,gain:.86});
         break;
-      case 'diggerVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.98,pitch:.86});break;
+      case 'diggerVerdict':this.playVerdict('classic-digger-zombie',e,mirrored,{gain:.98});break;
 
-      // Pogo & Bungee Zombies (跳跳僵尸 / 蹦极僵尸)
-      case 'pogoStart':case 'bungeeStart':this.playOnce('springBoing',e,mirrored,{gain:.78,pitch:.88});break;
-      case 'pogoStage':case 'bungeeStage':
-        if(e.star>=4){
-          if(e.star===5&&e.index===4)this.playOnce('springStrain',e,mirrored,{gain:.84});
-          else if(e.star===5&&e.index===5)this.playOnce('heavyBoom',e,mirrored,{gain:.92});
-          else this.playOnce('springBoing',e,mirrored,{gain:.82,pitch:1.12});
-        }else if(e.index===1)this.playOnce('springBoing',e,mirrored,{gain:.80});
+      // Pogo Zombie (跳跳僵尸 — comedic spring boing) & Bungee Zombie (蹦极僵尸 — sky-cord dive & snatch)
+      case 'pogoStart':this.playChar('classic-pogo-zombie','spawn',e,mirrored,{gain:.82});break;
+      case 'bungeeStart':this.playChar('classic-bungee-zombie','spawn',e,mirrored,{gain:.84});break;
+      case 'pogoStage':
+        if(e.star===5&&e.index===4)this.playOnce('springStrain',e,mirrored,{gain:.84});
+        else if(e.star===5&&e.index===5)this.playChar('classic-pogo-zombie','skill',e,mirrored,{gain:.92});
+        else if(e.star>=4||e.index===1)this.playOnce('springBoing',e,mirrored,{gain:.82,pitch:1.12});
         break;
-      case 'pogoDisarmed':this.playOnce('springBoing',e,mirrored,{gain:.76,pitch:1.25});break;
-      case 'pogoImpact':case 'bungeeImpact':
-        this.playOnce(e.final?'heavyBoom':'springBoing',e,mirrored,{group:'spImp',window:.06,limit:2,gain:e.final?.94:.84});
+      case 'bungeeStage':
+        if(e.star===5&&e.index===4)this.playOnce('springStrain',e,mirrored,{gain:.84,pitch:.82});
+        else if(e.star===5&&e.index===5)this.playChar('classic-bungee-zombie','skill',e,mirrored,{gain:.92});
+        else if(e.star>=4||e.index===1)this.playChar('classic-bungee-zombie','attack',e,mirrored,{gain:.82});
         break;
-      case 'pogoVerdict':case 'bungeeVerdict':this.playOnce('megaExplosion',e,mirrored,{gain:.98});break;
+      case 'pogoDisarmed':this.playOnce('springBoing',e,mirrored,{gain:.76,pitch:1.28});break;
+      case 'pogoImpact':this.playChar('classic-pogo-zombie',e.final?'skill':'hit',e,mirrored,{group:'pogoImp',window:.06,limit:2,gain:e.final?.94:.84});break;
+      case 'bungeeImpact':this.playChar('classic-bungee-zombie',e.final?'skill':'hit',e,mirrored,{group:'bungImp',window:.06,limit:2,gain:e.final?.94:.84});break;
+      case 'pogoVerdict':this.playVerdict('classic-pogo-zombie',e,mirrored,{gain:.98});break;
+      case 'bungeeVerdict':this.playVerdict('classic-bungee-zombie',e,mirrored,{gain:.98});break;
 
       // Tactile battlefield feedback
       case 'death':case 'plantDeath':
@@ -512,7 +559,7 @@ export class CombatAudio extends CuePlayer{
       case 'enchant':case 'level':this.playOnce('enchantChime',e,mirrored,{gain:.72});break;
       default:
         if(t.endsWith('Verdict')&&!['plantOffenseVerdict','economyPlantVerdict','specialPlantVerdict','rosterVerdict'].includes(t))
-          this.playOnce('megaExplosion',e,mirrored,{group:'verdict:'+t,gain:.96});
+          this.playVerdict(this.resolveKind(e),e,mirrored,{group:'verdict:'+t,gain:.96});
         break;
     }
   }
@@ -525,48 +572,54 @@ export class CombatAudio extends CuePlayer{
       return;
     }
     if(kind==='classic-conehead'){
-      if((cue==='start'&&star===5)||cue==='coneSiren'){this.playOnce('roadSiren',e,mirrored,{gain:.82});if(star>=4)this.playOnce('engineRev',e,mirrored,{gain:.78});}
-      else if(['coneHeadbutt','coneBounce','coneGrind','conePulse'].includes(cue))this.playOnce('coneBash',e,mirrored,{group:'cone',window:.06,limit:2,gain:.86});
-      else if(['coneBomb','coneCross','coneImpact','coneShock'].includes(cue))this.playOnce(star===5?'megaExplosion':'heavyBoom',e,mirrored,{gain:.92});
+      if((cue==='start'&&star===5)||cue==='coneSiren'){this.playOnce('roadSiren',e,mirrored,{gain:.82});if(star>=4)this.playChar(kind,'spawn',e,mirrored,{gain:.78});}
+      else if(['coneHeadbutt','coneBounce','coneGrind','conePulse'].includes(cue))this.playChar(kind,'hit',e,mirrored,{group:'cone',window:.06,limit:2,gain:.86});
+      else if(['coneBomb','coneCross','coneImpact','coneShock'].includes(cue)){
+        if(star===5)this.playVerdict(kind,e,mirrored,{gain:.96});
+        else this.playChar(kind,'skill',e,mirrored,{gain:.90});
+      }
       return;
     }
     if(kind==='classic-buckethead'){
       if(['bucketHeadbutt','bucketFist','bucketAssemble','bucketJoin','bucketRain','bucketTendril'].includes(cue))
-        this.playOnce('metalSmash',e,mirrored,{group:'bucket',window:.06,limit:2,gain:cue==='bucketJoin'?.72:.86});
-      else if(cue==='bucketForge')this.playOnce('engineRev',e,mirrored,{gain:.84,pitch:.82});
-      else if(['bucketHammer','bucketCollision','bucketEnthrall'].includes(cue))
-        this.playOnce(star===5?'megaExplosion':'metalSmash',e,mirrored,{gain:.96,pitch:.84});
+        this.playChar(kind,'hit',e,mirrored,{group:'bucket',window:.06,limit:2,gain:cue==='bucketJoin'?.74:.88});
+      else if(cue==='bucketForge')this.playChar(kind,'spawn',e,mirrored,{gain:.86});
+      else if(['bucketHammer','bucketCollision','bucketEnthrall'].includes(cue)){
+        if(star===5)this.playVerdict(kind,e,mirrored,{gain:.98});
+        else this.playChar(kind,'skill',e,mirrored,{gain:.92});
+      }
       return;
     }
     if(kind==='classic-ducky-tube'){
       if(cue==='duckStretch')this.playOnce('duckStretch',e,mirrored,{gain:.82});
-      else if(['duckVerdict','duckFinalSplash'].includes(cue))this.playOnce('seaVerdict',e,mirrored,{gain:.96});
-      else if(['duckLand','duckFlood'].includes(cue))this.playOnce('heavyBoom',e,mirrored,{gain:.88});
-      else if(cue!=='start')this.playOnce('duckSplash',e,mirrored,{group:'duck',window:.06,limit:2,gain:.84});
+      else if(['duckVerdict','duckFinalSplash'].includes(cue))this.playVerdict(kind,e,mirrored,{gain:.96});
+      else if(['duckLand','duckFlood'].includes(cue))this.playChar(kind,'skill',e,mirrored,{gain:.88});
+      else if(cue!=='start')this.playChar(kind,'hit',e,mirrored,{group:'duck',window:.06,limit:2,gain:.84});
       return;
     }
     if(kind==='classic-cone-ducky'||kind==='classic-bucket-ducky'){
       const steel=kind==='classic-bucket-ducky';
       if(cue==='start'&&star===5)this.playOnce(steel?'engineRev':'roadSiren',e,mirrored,{gain:.82});
       else if(['marineRise','marineOverload','marinePressure','armorArm'].includes(cue))
-        this.playOnce(steel?'metalSmash':'roadSiren',e,mirrored,{gain:.82});
-      else if(['marineBreach','marineWaterHit','platformBurst','wreckCrush','barrierBurst','armorCrash','damVerdict','shipVerdict'].includes(cue))
-        this.playOnce(star===5?'seaVerdict':'heavyBoom',e,mirrored,{gain:.94});
-      else if(['marineHeadbutt','winchAnchor','marineRelease'].includes(cue))
-        this.playOnce(steel?'metalSmash':'coneBash',e,mirrored,{gain:.84});
+        this.playChar(kind,'spawn',e,mirrored,{gain:.84});
+      else if(['marineBreach','marineWaterHit','platformBurst','wreckCrush','barrierBurst','armorCrash','damVerdict','shipVerdict'].includes(cue)){
+        if(star===5)this.playVerdict(kind,e,mirrored,{gain:.96});
+        else this.playChar(kind,'skill',e,mirrored,{gain:.90});
+      }
+      else if(['marineHeadbutt','winchAnchor','marineRelease','contact'].includes(cue))
+        this.playChar(kind,'hit',e,mirrored,{group:'duckC:'+kind,window:.055,limit:3,gain:.84});
       else if(['marineReturn','barrierJet','wreckTwister','platformRoll','platformToss'].includes(cue))
-        this.playOnce('duckSplash',e,mirrored,{group:'duckW',window:.06,limit:2,gain:.82});
-      else if(cue==='contact')
-        this.playOnce(steel?'metalSmash':'coneBash',e,mirrored,{group:'duckC',window:.055,limit:3,gain:.82});
+        this.playChar(kind,'attack',e,mirrored,{group:'duckW:'+kind,window:.06,limit:2,gain:.82});
       return;
     }
-    // Normal, Shield, Shell zombies
-    if(cue==='verdict'||cue==='cataclysm'||cue==='shellCollapse')this.playOnce('megaExplosion',e,mirrored,{gain:.98});
+    // Normal, Shield, Shell zombies — each plays its OWN distinct signature!
+    const k=characterCueKey(kind,'hit')?kind:'normal';
+    if(cue==='verdict'||cue==='cataclysm'||cue==='shellCollapse')this.playVerdict(k,e,mirrored,{gain:.98});
     else if(cue==='shellStill')this.playOnce('heartbeat',e,mirrored,{gain:.86});
-    else if(['slam','shellSlam','shellWave','shellCharge','shellStormSlam','shellLand'].includes(cue))this.playOnce('heavyBoom',e,mirrored,{gain:.92});
+    else if(['slam','shellSlam','shellWave','shellCharge','shellStormSlam','shellLand'].includes(cue))this.playChar(k,'skill',e,mirrored,{gain:.92});
     else if(['bash','ram','catch','absorb','shellCatch','shellBounce','shellTremor','shellRoll','plantShield','rift','lockPlates'].includes(cue))
-      this.playOnce('metalSmash',e,mirrored,{group:'meleeM',window:.055,limit:2,gain:.86});
-    else if(['bite','punch','claw','fan'].includes(cue))this.playOnce('heavyChomp',e,mirrored,{group:'meleeC',window:.05,limit:3,gain:.84});
+      this.playChar(k,'skill',e,mirrored,{group:'meleeM:'+k,window:.055,limit:2,gain:.86,pitch:1.06});
+    else if(['bite','punch','claw','fan'].includes(cue))this.playChar(k,'hit',e,mirrored,{group:'meleeC:'+k,window:.05,limit:3,gain:.84});
   }
 
   clear(){

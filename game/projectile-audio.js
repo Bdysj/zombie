@@ -1,6 +1,7 @@
 import {CACTUS} from './cactus-skill.js';
 import {PLANTS} from './config.js';
 import {CuePlayer,cueLayer as layer,cueSound as sound} from './cue-player.js';
+import {characterCues,characterCueKey} from './character-audio-profiles.js';
 
 // Weighty, chesty, punchy botanical projectile audio — deep low-mid thump + warm tube resonance + air expulsion.
 const cues={
@@ -79,20 +80,16 @@ const cues={
   ],[
     layer(1520,340,.68,.009,3.8,{noiseType:'pink',filter:'lp'}),
   ],{drive:1.3,reverb:.24,reverbTime:.48}),
+  ...characterCues,
 };
 
 const volley={group:'volley',gain:.52};
 const contact={group:'contact',gain:.64,window:.048,limit:3};
-const lob={pitch:.78,gain:1.08};
+const lob={gain:1.06};
 const jets=new Set(['classicWindLaunch','frostExhale','threepeaterBeam','seaPressureFire','gloomWave','gatlingRelease','chompAcidLaunch']);
 const shots=new Set(['plantSkillMuzzle','starScatter','starMeteorLaunch']);
 
-const plantPitch={
-  pea:.96,frost:.90,'classic-repeater':1.02,'classic-gatling-pea':1.06,'classic-threepeater':.94,
-  'classic-split-pea':.98,'classic-cactus':1.12,'classic-puff-shroom':.90,'classic-sea-shroom':.88,
-  'classic-scaredy-shroom':.96,'classic-starfruit':1.08,'classic-cattail':1.10,
-  'classic-cabbage-pult':.80,'classic-kernel-pult':.86,'classic-melon-pult':.72,'classic-winter-melon':.70,
-};
+const launchCue=kind=>kind==='pea'?'launch':characterCueKey(kind,'attack')??'launch';
 
 export class ProjectileAudio extends CuePlayer{
   constructor(audio,bus){
@@ -104,27 +101,31 @@ export class ProjectileAudio extends CuePlayer{
       return;
     }
     if(shots.has(e.type)||e.type==='threepeaterMuzzle'&&e.head===0){
-      this.play('launch',e,mirrored,{pitch:plantPitch[e.kind]??1});
+      const kind=e.kind||(e.type==='threepeaterMuzzle'?'classic-threepeater':e.type.startsWith('star')?'classic-starfruit':null);
+      this.play(launchCue(kind),e,mirrored);
       return;
     }
     switch(e.type){
      case 'attack':
       if(e.kind==='pea')this.play('windup',e,mirrored);
-      if(e.kind===CACTUS)this.play(e.star===5?'heavyDischarge':'launch',e,mirrored,{pitch:e.star===5?.92:1.10});
+      else if(e.kind===CACTUS)this.play(e.star===5?'heavyDischarge':launchCue(CACTUS),e,mirrored,{pitch:e.star===5?.92:1});
+      else if(e.kind&&!PLANTS[e.kind]){
+        const atk=characterCueKey(e.kind,'attack');
+        if(atk)this.play(atk,e,mirrored,{group:'zAtk:'+e.kind,window:.06,limit:3,gain:.78});
+      }
       break;
      case 'fire':
       if(Object.hasOwn(PLANTS,e.kind)&&e.kind!==CACTUS&&e.mouthUntil===undefined)
-        this.play('launch',e,mirrored,e.mode==='almanacArc'||e.mode==='lob'
-          ?{pitch:plantPitch[e.kind]??lob.pitch,gain:lob.gain}:{pitch:plantPitch[e.kind]??1});
+        this.play(launchCue(e.kind),e,mirrored,e.mode==='almanacArc'||e.mode==='lob'?lob:undefined);
       break;
      case 'mouthRelease':
       if(Object.hasOwn(PLANTS,e.kind)&&e.mode!=='firework')
-        this.play('launch',e,mirrored,e.mode==='radial'?volley:e.mode==='frostArc'?lob:{pitch:plantPitch[e.kind]??1});
+        this.play(launchCue(e.kind),e,mirrored,e.mode==='radial'?volley:e.mode==='frostArc'?lob:undefined);
       break;
      case 'cobLaunch':
       this.play('heavyDischarge',e,mirrored,{pitch:e.star>=4?.78:.92,gain:1.12});
       break;
-     case 'melonLaunch':this.play('launch',e,mirrored,{pitch:e.kind==='classic-winter-melon'?.70:.74,gain:1.10});break;
+     case 'melonLaunch':this.play(launchCue(e.kind),e,mirrored,lob);break;
      case 'projectileContact':
       if(e.kind==='pea')this.play(e.surface==='body'?'impact':e.surface,e,mirrored,e.mode==='radial'?contact:undefined);
       break;
