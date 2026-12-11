@@ -43,7 +43,7 @@ function catchInMire(b,target,zone,execute){
 function startLocal(b,u,cells,targets){
   const finishAt=b.time+LOCAL.sink;
   const zone={id:b.nextId++,source:u.id,x:cells.reduce((x,cell)=>x+cellX(cell.col),0)/cells.length,
-    lane:u.lane,cols:cells.length,start:b.time,finishAt,end:finishAt+LOCAL.rise,damage:b.damage(u)*LOCAL.damage};
+    lane:cells[0].lane,cols:cells.length,start:b.time,finishAt,end:finishAt+LOCAL.rise,damage:b.damage(u)*LOCAL.damage};
   b.mires.push(zone);
   u.mireReadyAt=finishAt+LOCAL.cooldown;
   b.beginAbility(u);
@@ -112,8 +112,10 @@ export function tickMireZombie(b,u){
         return;
       }
     }else{
-      const edge=columnAt(u.x);
-      const cells=[1,2].map(n=>({lane:u.lane,col:edge+u.direction*n})).filter(cell=>cell.col>=0&&cell.col<RULES.cols);
+      // Auto-battle aims the two mud cells at the chosen target's row; otherwise the next two cells ahead.
+      const aim=enemies.includes(u.autoSkillTarget)?u.autoSkillTarget:null;
+      const edge=aim?columnAt(aim.x)-u.direction:columnAt(u.x),lane=Math.round(aim?.lane??u.lane);
+      const cells=[1,2].map(n=>({lane,col:edge+u.direction*n})).filter(cell=>cell.col>=0&&cell.col<RULES.cols);
       const victims=enemies.filter(target=>!target.mireSink&&cells.some(cell=>coversCell(target,cell)));
       if(victims.length){
         startLocal(b,u,cells,victims);

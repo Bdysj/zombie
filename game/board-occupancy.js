@@ -5,9 +5,44 @@ export const columnAt = x => Math.max(0, Math.min(RULES.cols - 1, Math.round((x 
 export const clampBoardX = (x, radius = 0) => Math.max(cellX(radius), Math.min(cellX(RULES.cols - 1 - radius), x));
 export const clampBoardLane = (lane, radius = 0) => Math.max(radius, Math.min(RULES.lanes - 1 - radius, lane));
 export const clampBoardZ = (z, radius = 0) => Math.max(laneZ(radius), Math.min(laneZ(RULES.lanes - 1 - radius), z));
-export const laneDistance = (unit, lane) => Math.max(0, Math.abs(lane - unit.lane) - footprintRadius(unit));
+// Auto-battle picks skill targets by straight-line distance, while native skills still use
+// lane/column geometry. While a released skill runs, its caster and chosen target count as
+// touching, so native target checks accept the target the auto-battle layer already picked.
+let autoContact = null;
+export function withAutoContact(caster, target, run) {
+  if (!caster || !target) return run();
+  const previous = autoContact;
+  autoContact = {
+    caster, target,
+    lanes: [caster.lane, caster.autoContactLane ?? caster.lane],
+    xs: [caster.x, caster.autoContactX ?? caster.x],
+  };
+  try { return run(); } finally { autoContact = previous; }
+}
+const matches = (value, list) => list.some(item => Math.abs(value - item) < 1e-6);
+function standsInFor(unit, caster, key, values) {
+  if (unit === caster || unit?.id === caster.id || unit?.source === caster.id) return true;
+  // Other live units never stand in; plain position records ({lane, x}) on the caster's spot do.
+  return unit?.hp === undefined && unit?.team === undefined && matches(unit?.[key], values);
+}
+// Skills often measure from a copy of the caster ({lane, x} snapshots or cast records), so
+// anything sitting exactly on the caster's lane or x stands in for the caster.
+function touchingLane(unit, lane) {
+  if (!autoContact) return false;
+  const {caster, target, lanes} = autoContact;
+  if (unit === target) return matches(lane, lanes);
+  return Math.abs(lane - target.lane) < 1e-6 && standsInFor(unit, caster, 'lane', lanes);
+}
+function touchingX(unit, x) {
+  if (!autoContact) return false;
+  const {caster, target, xs} = autoContact;
+  if (unit === target) return matches(x, xs);
+  return Math.abs(x - target.x) < 1e-6 && standsInFor(unit, caster, 'x', xs);
+}
+
+export const laneDistance = (unit, lane) => touchingLane(unit, lane) ? 0 : Math.max(0, Math.abs(lane - unit.lane) - footprintRadius(unit));
 export const laneGap = (a, b) => Math.max(0, laneDistance(a, b.lane) - footprintRadius(b));
-export const xDistance = (unit, x) => Math.max(0, Math.abs(unit.x - x) - footprintRadius(unit) * RULES.cell);
+export const xDistance = (unit, x) => touchingX(unit, x) ? 0 : Math.max(0, Math.abs(unit.x - x) - footprintRadius(unit) * RULES.cell);
 export const xGap = (a, b) => Math.max(0, xDistance(a, b.x) - footprintRadius(b) * RULES.cell);
 
 export function aimVector(from,to){

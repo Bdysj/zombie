@@ -29,7 +29,9 @@ export function umberSkillInfo(star,criticalMultiplier=2) {
 }
 
 const point = unit => ({x:unit.x,lane:unit.lane});
-const inReach = (u,target) => laneGap(u,target)===0 && xGap(u,target)<=u.range+EPSILON;
+const inReach = (u,target,diagonal=false) => diagonal?
+  Math.hypot(xGap(u,target),laneGap(u,target)*RULES.laneGap)<=u.range+.65:
+  laneGap(u,target)===0 && xGap(u,target)<=u.range+EPSILON;
 const canGrab = (battle,target) => !target.invulnerable && !target.grabbedBy && target.rebirthLeft<=0 &&
   battle.canMove(target) && !(target.skill?.kind==='nut' && target.skill.age>=.65 && target.skill.age<1.45);
 
@@ -133,11 +135,11 @@ export function tickUmberMushroom(battle,u) {
       return;
     }
     if(skill.grab&&!skill.held&&age+EPSILON>=TIMING.grab){
-      if(!inReach(u,target)||!canGrab(battle,target)){endUmberSkill(battle,u);return;}
+      if(!inReach(u,target,skill.diagonal)||!canGrab(battle,target)){endUmberSkill(battle,u);return;}
       capture(battle,u,target,skill);
     }
     if(age+EPSILON>=TIMING.hit&&
-      ((!skill.landing&&!inReach(u,target))||!hit(battle,u,target,skill)))endUmberSkill(battle,u);
+      ((!skill.landing&&!inReach(u,target,skill.diagonal))||!hit(battle,u,target,skill)))endUmberSkill(battle,u);
     if(age+EPSILON>=TIMING.end)endUmberSkill(battle,u);
     return;
   }
@@ -155,10 +157,11 @@ export function tickUmberMushroom(battle,u) {
       }
     }
   }
-  target??=enemies.find(enemy=>inReach(u,enemy)&&(u.star!==2||canGrab(battle,enemy)));
+  const diagonal=Boolean(u.autoSkillTarget);
+  target??=enemies.find(enemy=>inReach(u,enemy,diagonal)&&(u.star!==2||canGrab(battle,enemy)));
   if(!target)return;
   battle.beginAbility(u);
   const direction=landing?target.direction:Math.sign(target.x-u.x)||u.direction;
-  u.skill={kind:UMBER_MUSHROOM,star:u.star,targetId:target.id,start:battle.time,landing,from:point(u),grab:u.star===2,direction};
+  u.skill={kind:UMBER_MUSHROOM,star:u.star,targetId:target.id,start:battle.time,landing,from:point(u),grab:u.star===2,direction,diagonal};
   battle.emit('skillStart',{id:u.id,kind:UMBER_MUSHROOM,...point(u),star:u.star});
 }

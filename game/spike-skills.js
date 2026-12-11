@@ -83,7 +83,7 @@ export function spikeInfo(kind,star,balance){
 
 const markOf=({id,x,lane,star,type})=>({id,x,lane,height:type==='charger'&&star===5?2.8:1});
 const emit=(b,c,type,extra={})=>b.emit(type,{id:c.source,cast:c.id,kind:c.kind,star:c.star,x:c.x,lane:c.lane,...extra});
-const inRange=(c,s,t)=>laneDistance(t,c.lane)<=s.rows+EPS&&
+const inRange=(c,s,t)=>laneDistance(t,c.lane)<=s.rows+(c.laneSlack??0)+EPS&&
  (s.cells===undefined||xDistance(t,c.x)<=s.cells*RULES.cell+EPS);
 const targets=(b,c,s)=>b.targets(c.attack).filter(t=>inRange(c,s,t)&&!t.invulnerable);
 const enemiesForVerdict=(b,u)=>b.units.filter(t=>t.team!==u.team&&t.hp>0);
@@ -94,6 +94,9 @@ export function startSpikeSkill(b,u){
  const kind=u.abilityId,s=SPIKE_STARS[kind][u.star-1],attack=b.attackContext(u,true);
  const c={kind,star:u.star,source:u.id,team:u.team,start:b.time,end:b.time+s.duration,
   x:u.x,lane:u.lane,col:u.col,attack,base:b.balance.attackValue(s.base),index:0,stage:0};
+ // Auto-battle stands units between rows: row-bound spikes erupt along the chosen target's row
+ // and keep half a row of slack, so a diagonal target is pierced like one in the plant's row.
+ if(u.autoSkillTarget&&s.rows===0){c.lane=u.autoSkillTarget.lane;c.laneSlack=.5;}
  const victims=c.star===5?enemiesForVerdict(b,u):targets(b,c,s);
  if(!victims.length||c.star===5&&(attack.blindOrigin||victims.some(t=>t.finaleLock)))return false;
  c.id=b.nextId++;

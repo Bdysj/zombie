@@ -4,12 +4,13 @@ export class AdditiveParticles {
   count=0;
   cloud=null;
 
-  constructor(scene,geometry,{side=T.FrontSide,toneMapped=true,particleOpacity=false}={}){
+  constructor(scene,geometry,{side=T.FrontSide,toneMapped=true,particleOpacity=false,blending=T.AdditiveBlending,renderOrder=0}={}){
     this.scene=scene;
     this.geometry=geometry;
     this.particleOpacity=particleOpacity;
+    this.renderOrder=renderOrder;
     this.material=new T.MeshBasicMaterial({
-      blending:T.AdditiveBlending,transparent:true,depthWrite:false,side,toneMapped,forceSinglePass:true
+      blending,transparent:true,depthWrite:false,side,toneMapped,forceSinglePass:blending===T.AdditiveBlending
     });
     if(particleOpacity)this.material.onBeforeCompile=shader=>{
       shader.vertexShader=shader.vertexShader
@@ -28,7 +29,7 @@ export class AdditiveParticles {
     const size=Math.max(32,2**Math.ceil(Math.log2(capacity)));
     const cloud=this.cloud=new T.InstancedMesh(this.geometry,this.material,size);
     cloud.count=0;
-    cloud.frustumCulled=false;
+    cloud.frustumCulled=false;cloud.renderOrder=this.renderOrder;
     cloud.instanceMatrix.setUsage(T.DynamicDrawUsage);
     cloud.instanceColor=new T.InstancedBufferAttribute(new Float32Array(size*3),3).setUsage(T.DynamicDrawUsage);
     if(this.particleOpacity)

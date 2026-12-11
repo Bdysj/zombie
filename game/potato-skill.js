@@ -51,6 +51,15 @@ function throwClones(b,u,skill,star){
   }
 }
 
+// Auto-battle foes stand between cells; a released mine blasts around itself instead of one cell.
+export const AUTO_BLAST_RADIUS=RULES.cell*.9;
+function blastAround(b,u,attack,damage){
+  for(const target of groundTargets(b,attack)){
+    if(Math.hypot(target.x-u.x,(target.lane-u.lane)*RULES.laneGap)<=AUTO_BLAST_RADIUS)
+      b.strike(u,target,damage,{shieldFace:'top'});
+  }
+}
+
 function detonate(b,u,skill){
   const quake=u.star===5,cell=cellAt(u);
   if(quake){
@@ -58,8 +67,9 @@ function detonate(b,u,skill){
     for(const unit of b.units)if(unit!==u&&unit.hp>0)b.applyStatus(unit,{kind:'stun',duration:QUAKE_STUN,source:u.id});
     b.emit('potatoQuake',{id:u.id,x:u.x,lane:u.lane});
   }else{
-    blastCell(b,cell,u,skill.attack,b.damage(u)*5);
-    b.emit('potatoBlast',{id:u.id,x:cellX(cell.col),lane:cell.lane});
+    if(skill.autoBlast)blastAround(b,u,skill.attack,b.damage(u)*5);
+    else blastCell(b,cell,u,skill.attack,b.damage(u)*5);
+    b.emit('potatoBlast',skill.autoBlast?{id:u.id,x:u.x,lane:u.lane}:{id:u.id,x:cellX(cell.col),lane:cell.lane});
     if(u.star>=2)throwClones(b,u,skill,u.star);
   }
   b.hit(u,u.hp,{source:u.id,execute:true,vanished:true});
@@ -83,12 +93,24 @@ function chase(b,u,targets,dt){
 
 export function tickPotato(b,u,dt){
   if(u.skill?.kind===POTATO_MINE){
+    const prey=u.skill.chaseId!==undefined&&groundTargets(b,u.skill.attack).find(t=>t.id===u.skill.chaseId);
+    if(prey)chase(b,u,[prey],dt);
     if(ready(b.time,u.skill.until))detonate(b,u,u.skill);
     return;
   }
   const attack=b.attackContext(u);
   const targets=u.star===5?[]:groundTargets(b,attack);
   const seek=(u.star===3||u.star===4)&&b.canMove(u);
+  // A mana release arms the mine on the auto-battle target: the auto layer already checked reach,
+  // seekers keep chasing it through the fuse, and the blast covers the area around the mine.
+  const aim=u.star<5&&targets.includes(u.autoSkillTarget)?u.autoSkillTarget:null;
+  if(aim){
+    b.beginAbility(u);
+    u.skill={kind:POTATO_MINE,phase:'fuse',attack,start:b.time,until:b.time+FUSE,autoBlast:true,
+      ...(seek&&{chaseId:aim.id})};
+    b.emit('skillStart',{id:u.id,kind:POTATO_MINE,x:u.x,lane:u.lane,duration:FUSE});
+    return;
+  }
   if(u.star!==5&&!(seek?chase(b,u,targets,dt):targets.some(target=>coversCell(target,cellAt(u)))))return;
   const duration=u.star===5?QUAKE_CHARGE:FUSE;
   b.beginAbility(u);

@@ -338,7 +338,7 @@ class MergeShow{
     this.random=Array.from({length:Math.max(this.spec.intake,this.spec.spray)},()=>{
       return [rng(),rng(),rng(),rng(),rng(),rng(),rng(),rng()];
     });
-    if(source?.sprite.material.map){
+    if(source?.sprite.material.map&&!source.model3d){
       const {sprite,root}=source;
       const ghost=mesh(this.root,sprite.geometry.clone(),spriteEnergy(true));
       ghost.position.copy(root.position).sub(this.root.position).add(sprite.position);
@@ -663,7 +663,8 @@ class MergeShow{
   }
 
   pose(actor,reduced,rig){
-    if(!actor||!actor.root.visible||!actor.sprite.visible&&!rig?.visible||actor.dead||actor.data.hp<=0||
+    const modelRoot=actor?.model3d?.root;
+    if(!actor||!actor.root.visible||!actor.sprite.visible&&!modelRoot?.visible&&!rig?.visible||actor.dead||actor.data.hp<=0||
       Math.abs(actor.data.x-this.x)>.39||Math.abs(actor.data.lane-this.lane)>.3)return null;
     const {age,star,spec}=this;
     const pulse=fraction(age,spec.hit,star===2?.52:spec.hit+.28);
@@ -671,7 +672,7 @@ class MergeShow{
     const elastic=Math.sin(pulse*Math.PI*2.5)*(1-pulse);
     const scale=1+(reduced?0:amplitude*(1.24*elastic));
     const y=this.labelLift;
-    const nodes=[actor.sprite,actor.ghost,actor.nutBody,rig].filter(node=>node?.visible);
+    const nodes=[modelRoot,actor.ghost3d?.root,actor.sprite,actor.ghost,actor.nutBody,rig].filter(node=>node?.visible);
     const snapshots=nodes.map(node=>({node,y:node.position.y,scale:node.scale.clone(),order:node.renderOrder}));
     const barY=actor.bars.position.y, badge=actor.level.visible;
     for(const {node} of snapshots){
@@ -681,7 +682,7 @@ class MergeShow{
     }
     actor.bars.position.y+=y;
     actor.level.visible=badge&&age>=spec.life-.045;
-    const atlas=actor.sprite.material.map, uniforms=this.body.material.uniforms;
+    const atlas=!modelRoot?actor.sprite.material.map:null, uniforms=this.body.material.uniforms;
     const gloss=star>=3?smooth(age,.12,.37)*fade(age,spec.settle,spec.life):0;
     if(actor.sprite.visible&&atlas&&gloss>.006){
       this.body.geometry=actor.sprite.geometry;
@@ -778,7 +779,7 @@ export class MergeVFX{
   }
 
   capture(event){
-    if(event.type!=='merge'||!RANKS[event.star])return;
+    if((event.type!=='merge'&&event.type!=='cardEvolve')||!RANKS[event.star])return;
     if(event.seq!==undefined){
       if(event.seq<=this.lastSequence)return;
       this.lastSequence=event.seq;

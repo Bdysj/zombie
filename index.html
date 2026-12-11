@@ -1,59 +1,534 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>异变花园 · 1v1 自走棋对决</title><link rel="icon" href="./game/favicon.svg"><link rel="stylesheet" href="./game/style.css"></head><body>
-<div class="app duel-app">
-<header class="topbar"><a class="brand" href="./"><span class="brand-mark">✳</span><span><strong>异变花园</strong><small>AUTOCHESS / 1V1</small></span></a><div class="chapter"><span class="eyebrow">1v1 自走棋 · 六轮定胜负</span><span>半场自由摆阵 · 普攻回蓝 · 五星处决</span></div><div class="tools"><button id="new-match" class="icon-button">选择模式</button><button id="sound" class="icon-button">音效 关</button></div></header>
-<div class="battle-layout"><button id="open-library" class="library-reopen" aria-controls="library" aria-label="展开己方技能面板">技能 ‹</button>
-<section class="battle-frame">
-<div class="match-hud">
-  <div><span class="signal"></span><strong id="phase-label">备战</strong><span id="phase-note">植物阵容</span><span id="round-badge" class="round-badge">第 1/6 轮 · 1分</span></div>
-  <div class="match-timer"><span id="clock">00:25</span><small id="rush-label">25秒备战 · 35秒交战</small></div>
-  <div class="score-pill" id="score-pill" aria-label="当前比分"><span>植物 <b id="plant-score">0</b></span><span class="score-sep">:</span><span><b id="zombie-score">0</b> 僵尸</span></div>
-  <div class="hp-totals"><span>人口 <b id="pop-count">0/4</b></span><span>植物HP <b id="plant-hp">0</b></span><span>僵尸HP <b id="zombie-hp">0</b></span></div>
-</div>
-<main class="arena-shell"><div id="arena" aria-label="连续坐标双阵营棋盘"></div><div class="arena-top"><div class="mission"><span class="eyebrow" id="team-label">PLANTS / ZOMBIES</span><strong id="mission-text">半场自由摆阵</strong></div><div class="arena-controls"><button id="pause" class="round-button">Ⅱ</button><select id="quality" aria-label="战斗特效强度"><option value="full">特效 · 高</option><option value="light">特效 · 中</option><option value="still">特效 · 低</option></select><details class="visual-comfort"><summary class="round-button" aria-label="视觉设置" title="视觉设置">视觉</summary><div><label><input id="reduce-flashes" type="checkbox">减弱闪光</label><label><input id="reduce-shake" type="checkbox">减弱震屏</label></div></details></div></div><div id="layer-preview" class="layer-preview" hidden></div><div class="lane-legend"><span>上路</span><span>中路</span><span>下路</span></div><div class="battle-note"><span class="dot"></span><span id="battle-note-text">拖放卡牌显示占地与射程 · 普攻回蓝 0/30</span></div><div id="wave-banner" class="wave-banner"></div><div id="loader" class="loader"><span class="loading-flower">✳</span><h2>花园正在苏醒</h2><p id="load-detail">准备场地与角色…</p></div></main>
-</section>
-<aside id="library" class="side-panel" aria-label="植物技能"><div class="library-header"><div><span id="library-eyebrow" class="eyebrow">ENCHANTMENT ATLAS</span><h2 id="library-title">植物技能</h2></div><button id="close-library" aria-label="收起植物技能">×</button></div><div id="library-categories" class="library-tabs" role="group" aria-label="技能分类"><button data-catalog="plants" aria-pressed="true">植物技能</button><button data-catalog="zombies" aria-pressed="false">僵尸技能</button></div><p id="library-intro" class="library-intro">点击角色可查看 1–5 星技能并进入独立演示。</p><div id="plant-list" class="plant-list"></div>
-<p id="character-catalog-status" class="muted" role="status" hidden>动作卡片暂时无法读取，刷新页面后重试。</p>
-<section id="character-preview" class="character-preview" aria-labelledby="character-preview-name" hidden>
-  <h3 id="character-preview-name"></h3>
-  <div class="character-preview-stage" aria-hidden="true">
-    <img alt="" hidden>
-    <canvas width="280" height="152" hidden></canvas>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>异变花园 · 3D 双人卡牌对决</title>
+  <link rel="icon" href="./game/favicon.svg">
+  <link rel="stylesheet" href="./game/style.css">
+</head>
+<body>
+<div class="app duel-app clash-app">
+  <header class="topbar">
+    <a class="brand" href="./">
+      <span class="brand-mark">✳</span>
+      <span>
+        <strong>异变花园</strong>
+        <small>3D CARD CLASH · 1V1 PVP</small>
+      </span>
+    </a>
+    <div class="chapter">
+      <span class="eyebrow">全 87 角色 · 1v1 双人卡牌对决</span>
+      <span>12 卡构筑 · 起手调度 · 灵能 1×→2×→3× · 三路防线塔 + 主核 · 绝杀加时</span>
+    </div>
+    <div class="tools">
+      <button id="rules-btn" type="button" class="icon-button rules-button">📜 规则</button>
+      <button id="new-match" type="button" class="icon-button">模式 / 卡组</button>
+      <button id="sound" type="button" class="icon-button">音效 关</button>
+    </div>
+  </header>
+
+  <div class="battle-layout">
+    <button id="open-library" type="button" class="library-reopen" aria-controls="library" aria-label="展开 3D 图鉴与技能面板">3D 图鉴 ‹</button>
+
+    <section class="battle-frame">
+      <div class="match-hud" aria-label="双人攻城与战局状态栏">
+        <div class="hud-main-row">
+          <div id="plants-fortress" class="fortress-panel plants-fortress">
+            <div class="fortress-head">
+              <span class="fortress-name">
+                <span class="fortress-crest" aria-hidden="true">🌿</span>
+                <strong>植物守护军</strong>
+                <small id="plants-seat-tag" class="seat-tag" hidden>我方</small>
+              </span>
+              <span class="core-hp-num" title="主基地核心生命">
+                <b id="plant-core-hp">2400</b><small>/<span id="plant-core-max">2400</span></small>
+              </span>
+            </div>
+            <div class="core-bar" aria-label="植物主基地核心血量">
+              <div id="plant-core-fill" class="core-bar-fill" style="width:100%"></div>
+            </div>
+            <div id="plant-towers" class="tower-pips" aria-label="植物上中下三座防区塔">
+              <div class="tower-pip" data-sector="0" title="上路防区塔">
+                <span class="tower-sector">上</span>
+                <span class="tower-mini-bar"><i style="width:100%"></i></span>
+                <b class="tower-hp-text">1200</b>
+              </div>
+              <div class="tower-pip" data-sector="1" title="中路防区塔">
+                <span class="tower-sector">中</span>
+                <span class="tower-mini-bar"><i style="width:100%"></i></span>
+                <b class="tower-hp-text">1200</b>
+              </div>
+              <div class="tower-pip" data-sector="2" title="下路防区塔">
+                <span class="tower-sector">下</span>
+                <span class="tower-mini-bar"><i style="width:100%"></i></span>
+                <b class="tower-hp-text">1200</b>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-center">
+            <div id="score-pill" class="crown-scoreboard" aria-label="皇冠比分">
+              <span class="crown-side plants-crowns" title="植物已夺皇冠">
+                <span class="crown-icon" aria-hidden="true">👑</span>
+                <b id="plant-crowns">0</b>
+              </span>
+              <div class="clock-stack">
+                <span id="clock" class="match-clock">03:00</span>
+                <span id="energy-stage-badge" class="energy-stage-badge" data-stage="1x">1× 常规交锋</span>
+                <small id="stage-next" class="stage-next"></small>
+              </div>
+              <span class="crown-side zombies-crowns" title="僵尸已夺皇冠">
+                <b id="zombie-crowns">0</b>
+                <span class="crown-icon" aria-hidden="true">👑</span>
+              </span>
+            </div>
+            <div class="hud-phase-line">
+              <span class="signal"></span>
+              <span id="phase-label" class="phase-chip">实时卡牌交锋</span>
+            </div>
+          </div>
+
+          <div id="zombies-fortress" class="fortress-panel zombies-fortress">
+            <div class="fortress-head">
+              <span class="core-hp-num" title="主基地核心生命">
+                <b id="zombie-core-hp">2400</b><small>/<span id="zombie-core-max">2400</span></small>
+              </span>
+              <span class="fortress-name">
+                <small id="zombies-seat-tag" class="seat-tag" hidden>敌方</small>
+                <strong>僵尸破城军</strong>
+                <span class="fortress-crest" aria-hidden="true">💀</span>
+              </span>
+            </div>
+            <div class="core-bar zombie-bar" aria-label="僵尸主基地核心血量">
+              <div id="zombie-core-fill" class="core-bar-fill" style="width:100%"></div>
+            </div>
+            <div id="zombie-towers" class="tower-pips" aria-label="僵尸上中下三座防区塔">
+              <div class="tower-pip" data-sector="0" title="上路防区塔">
+                <span class="tower-sector">上</span>
+                <span class="tower-mini-bar"><i style="width:100%"></i></span>
+                <b class="tower-hp-text">1200</b>
+              </div>
+              <div class="tower-pip" data-sector="1" title="中路防区塔">
+                <span class="tower-sector">中</span>
+                <span class="tower-mini-bar"><i style="width:100%"></i></span>
+                <b class="tower-hp-text">1200</b>
+              </div>
+              <div class="tower-pip" data-sector="2" title="下路防区塔">
+                <span class="tower-sector">下</span>
+                <span class="tower-mini-bar"><i style="width:100%"></i></span>
+                <b class="tower-hp-text">1200</b>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-subbar">
+          <div id="synergy-bar" class="synergy-bar" aria-label="场上激活羁绊">
+            <span class="synergy-placeholder">场上同流派满 2 / 4 名角色自动激活阵营羁绊增益</span>
+          </div>
+          <div class="hud-sub-right">
+            <span id="opponent-info" class="opponent-info">战术 AI · 手牌 4 张</span>
+            <span id="opponent-energy" class="opponent-energy" title="对手当前灵能"><i></i><b>⚡ 5.0</b></span>
+            <span id="comeback-chip" class="comeback-chip" hidden>🔥 逆境之怒</span>
+            <div class="emote-widget">
+              <button id="emote-btn" type="button" class="emote-trigger" aria-expanded="false" aria-controls="emote-popover" title="发送实时对战表情 (快捷键 E)">💬 表情</button>
+              <div id="emote-popover" class="emote-popover" role="menu" aria-label="快捷对战表情" hidden></div>
+            </div>
+          </div>
+        </div>
+        <div id="p2-bar" class="p2-bar" hidden aria-label="同屏双人 P2 手牌"></div>
+      </div>
+
+      <main class="arena-shell">
+        <div id="arena" aria-label="3D 连续坐标双阵营卡牌战场"></div>
+
+        <div class="arena-top">
+          <div class="mission">
+            <span class="eyebrow" id="team-label">PLANTS / 植物守护军</span>
+            <strong id="mission-text">拖放卡牌部署 3D 军团 · 同卡进化 · 奇袭法术全图瞬发</strong>
+          </div>
+          <div class="arena-controls">
+            <button id="pause" type="button" class="round-button" aria-label="暂停">Ⅱ</button>
+            <select id="quality" aria-label="战斗特效强度">
+              <option value="full">特效 · 高</option>
+              <option value="light">特效 · 中</option>
+              <option value="still">特效 · 低</option>
+            </select>
+            <details class="visual-comfort">
+              <summary class="round-button" aria-label="视觉设置" title="视觉设置">视觉</summary>
+              <div>
+                <label><input id="reduce-flashes" type="checkbox">减弱闪光</label>
+                <label><input id="reduce-shake" type="checkbox">减弱震屏</label>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div id="layer-preview" class="layer-preview" hidden></div>
+        <div id="play-feed" class="play-feed" aria-live="polite"></div>
+        <div id="mulligan-overlay" class="mulligan-overlay" hidden></div>
+        <div class="lane-legend"><span>上防区</span><span>中防区</span><span>下防区</span></div>
+        <div id="emote-bubbles" class="emote-bubbles" aria-live="polite"></div>
+
+        <div id="room-waiting-overlay" class="room-waiting-overlay" hidden>
+          <div class="room-waiting-card">
+            <div class="room-waiting-header">
+              <div>
+                <span class="eyebrow">REAL-TIME 1V1 ROOM LOBBY</span>
+                <h2>双人 1v1 实时对战准备室</h2>
+              </div>
+              <div class="room-code-badge">
+                <small>6 位房间码</small>
+                <strong id="waiting-room-code">------</strong>
+                <span id="waiting-seat-count" class="seat-pill">1/2 人</span>
+              </div>
+            </div>
+
+            <div class="room-quick-links">
+              <button id="copy-room-code" type="button" class="secondary-button">📋 复制房间码与邀请链接</button>
+              <button id="open-dual-window" type="button" class="primary-button dual-launch-btn">⚡ 同机一键开新窗口联机 (P2)</button>
+            </div>
+
+            <div class="room-loadout-grid">
+              <div class="room-side-col">
+                <span class="section-label">1. 选择你的阵营偏好</span>
+                <div id="room-side-picker" class="room-side-picker" role="group" aria-label="房间阵营偏好">
+                  <button type="button" data-room-side="plants" aria-pressed="false">🌿 植物守护军</button>
+                  <button type="button" data-room-side="zombies" aria-pressed="false">💀 僵尸破城军</button>
+                  <button type="button" data-room-side="random" aria-pressed="true">🎲 随机分配</button>
+                </div>
+                <div id="room-seats-summary" class="room-seats-summary">
+                  正在同步双方席位与出战卡组…
+                </div>
+              </div>
+
+              <div class="room-deck-col">
+                <div class="room-deck-head">
+                  <span class="section-label">2. 选择 12 张出战卡组</span>
+                  <button id="room-open-deck-builder" type="button" class="mini-customize-btn">🛠 自定义 12 卡组</button>
+                </div>
+                <div id="room-deck-list" class="room-deck-list"></div>
+              </div>
+            </div>
+
+            <div class="room-waiting-footer">
+              <button id="leave-room-btn" type="button" class="secondary-button">退出房间</button>
+              <button id="room-start-btn" type="button" class="primary-button room-go-btn" disabled>等待第 2 名玩家加入…</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="battle-note">
+          <span class="dot"></span>
+          <span id="battle-note-text">拖放手牌上场 · 同名卡落在友军身上直接进化 ★+1 · 攻破防区塔前推部署线</span>
+        </div>
+        <div id="wave-banner" class="wave-banner"></div>
+        <div id="loader" class="loader">
+          <span class="loading-flower">✳</span>
+          <h2>3D 异变花园正在苏醒</h2>
+          <p id="load-detail">构建 3D 战场与 87 名立体角色模型…</p>
+        </div>
+      </main>
+    </section>
+
+    <aside id="library" class="side-panel" aria-label="植物 3D 图鉴与技能">
+      <div class="library-header">
+        <div>
+          <span id="library-eyebrow" class="eyebrow">3D ALMANAC &amp; SKILL LAB</span>
+          <h2 id="library-title">植物技能</h2>
+        </div>
+        <button id="close-library" type="button" aria-label="收起植物技能">×</button>
+      </div>
+      <div id="library-categories" class="library-tabs" role="group" aria-label="技能分类">
+        <button type="button" data-catalog="plants" aria-pressed="true">植物 3D 图鉴</button>
+        <button type="button" data-catalog="zombies" aria-pressed="false">僵尸 3D 图鉴</button>
+      </div>
+      <p id="library-intro" class="library-intro">点击任意角色查看 3D 立体动作预览与 1–5 星技能独立靶场演示。</p>
+      <div id="plant-list" class="plant-list"></div>
+      <p id="character-catalog-status" class="muted" role="status" hidden>动作卡片暂时无法读取，刷新页面后重试。</p>
+      <section id="character-preview" class="character-preview" aria-labelledby="character-preview-name" hidden>
+        <h3 id="character-preview-name"></h3>
+        <div class="character-preview-stage" aria-hidden="true">
+          <img alt="" hidden>
+          <canvas width="280" height="152" hidden></canvas>
+        </div>
+        <div class="library-tabs character-preview-actions" role="group" aria-label="预览动作">
+          <button type="button" data-preview-action="idle" aria-pressed="true">待机</button>
+          <button type="button" data-preview-action="walk" aria-pressed="false" hidden>行走</button>
+          <button type="button" data-preview-action="attack" aria-pressed="false">攻击</button>
+          <button type="button" data-preview-action="death" aria-pressed="false" hidden>死亡</button>
+        </div>
+        <p class="muted character-preview-status" role="status" hidden></p>
+      </section>
+      <div id="skill-details">
+        <div id="star-picker" class="star-picker"></div>
+        <h3 id="skill-name"></h3>
+        <p id="skill-stats" class="muted"></p>
+        <div id="skill-timing" class="skill-timing"></div>
+        <ol id="skill-steps" class="skill-steps"></ol>
+        <p id="skill-note" class="muted"></p>
+        <p id="skill-basic-info" class="muted" hidden></p>
+        <label class="field">演示承载者
+          <select id="skill-host">
+            <option value="native">原生角色</option>
+            <option value="pea">豌豆射手</option>
+            <option value="nut">坚果守卫</option>
+            <option value="normal">普通僵尸</option>
+            <option value="charger">冲锋僵尸</option>
+            <option value="shield">护盾僵尸</option>
+          </select>
+        </label>
+        <label class="field skill-status-field">技能附带状态
+          <select id="skill-status" aria-describedby="skill-status-detail">
+            <option value="">原有技能效果</option>
+          </select>
+          <small id="skill-status-detail" class="muted" hidden></small>
+        </label>
+        <div class="lab-status">
+          <span class="signal"></span>
+          <span id="skill-phase">选择角色后可进入 3D 独立技能演示</span>
+        </div>
+        <div class="lab-actions">
+          <button id="replay-skill" type="button" class="primary-button">进入技能演示</button>
+          <button id="preview-upgrade" type="button" class="secondary-button">预览升星</button>
+        </div>
+        <button id="preview-basic" type="button" class="secondary-button" hidden>演示近身普攻</button>
+      </div>
+      <button id="return-match" type="button" class="secondary-button" hidden>返回卡牌对战</button>
+    </aside>
   </div>
-  <div class="library-tabs character-preview-actions" role="group" aria-label="预览动作">
-    <button type="button" data-preview-action="idle" aria-pressed="true">待机</button>
-    <button type="button" data-preview-action="walk" aria-pressed="false" hidden>行走</button>
-    <button type="button" data-preview-action="attack" aria-pressed="false">攻击</button>
-    <button type="button" data-preview-action="death" aria-pressed="false" hidden>死亡</button>
-  </div>
-  <p class="muted character-preview-status" role="status" hidden></p>
-</section>
-<div id="skill-details"><div id="star-picker" class="star-picker"></div><h3 id="skill-name"></h3><p id="skill-stats" class="muted"></p><div id="skill-timing" class="skill-timing"></div><ol id="skill-steps" class="skill-steps"></ol><p id="skill-note" class="muted"></p><label class="field">演示承载者<select id="skill-host"><option value="native">原生植物</option><option value="pea">豌豆射手</option><option value="nut">坚果守卫</option><option value="normal">普通僵尸</option><option value="charger">冲锋僵尸</option><option value="shield">护盾僵尸</option></select></label><label class="field skill-status-field">技能附带状态<select id="skill-status" aria-describedby="skill-status-detail"><option value="">原有技能效果</option></select><small id="skill-status-detail" class="muted" hidden></small></label><div class="lab-status"><span class="signal"></span><span id="skill-phase">选择技能后可进入独立演示</span></div><div class="lab-actions"><button id="replay-skill" class="primary-button">进入技能演示</button><button id="preview-upgrade" class="secondary-button">预览升星</button></div></div>
-<button id="return-match" class="secondary-button" hidden>返回对战</button></aside>
+
+  <section class="command-deck" aria-label="3D 战术手牌与灵能指挥台">
+    <div class="energy-strip">
+      <div class="energy-readout" title="当前可用灵能 / 上限 12">
+        <span class="energy-bolt" aria-hidden="true">⚡</span>
+        <strong id="energy-int">5</strong>
+        <small id="energy-float">5.0 / 10</small>
+      </div>
+      <div id="energy-cells" class="energy-cells" aria-label="10 格实时灵能槽"></div>
+      <div class="energy-meta">
+        <span id="energy-rate" class="energy-rate">+0.6⚡/s</span>
+        <span id="deck-cycle-info" class="deck-cycle-info">12卡循环</span>
+      </div>
+    </div>
+
+    <div class="deck-controls-row">
+      <div class="deck-wing deck-queue-wing">
+        <div id="next-card-box" class="next-card-box" title="出牌或换牌后下一张补入手牌的角色">
+          <span class="wing-eyebrow">下一张 NEXT</span>
+          <div id="next-card-slot" class="next-card-slot">
+            <span class="next-empty">待发牌</span>
+          </div>
+        </div>
+        <button id="mulligan-btn" type="button" class="mulligan-btn" title="花费 1 灵能将一张手牌洗回牌底并立即抽取下一张（也可直接将手牌拖至此处）">
+          <span class="mulligan-icon" aria-hidden="true">↻</span>
+          <span class="mulligan-copy">
+            <strong id="mulligan-label">换牌重抽</strong>
+            <small id="mulligan-sub">点选或拖入卡牌</small>
+          </span>
+          <b id="mulligan-cost" class="cost-chip">1⚡</b>
+        </button>
+      </div>
+
+      <div id="cards" class="cards hand-fan" role="group" aria-label="4 张战术手牌"></div>
+
+      <div class="deck-wing commander-wing">
+        <button id="overdrive-btn" type="button" class="overdrive-btn" title="释放指挥官战术超载技能 (快捷键 Q)">
+          <span class="overdrive-ring-wrap" aria-hidden="true">
+            <svg class="overdrive-ring" viewBox="0 0 44 44">
+              <circle class="ring-bg" cx="22" cy="22" r="19"></circle>
+              <circle id="overdrive-ring-fg" class="ring-fg" cx="22" cy="22" r="19"></circle>
+            </svg>
+            <span id="overdrive-icon" class="overdrive-icon">☀</span>
+          </span>
+          <span class="overdrive-copy">
+            <span class="wing-eyebrow">指挥官战技 · Q</span>
+            <strong id="overdrive-title">阳光圣佑</strong>
+            <small id="overdrive-desc">全军护盾回血 +30%攻速</small>
+          </span>
+          <b id="overdrive-cost" class="overdrive-cost">3⚡</b>
+        </button>
+        <div class="match-mini-status">
+          <span id="mode-label" class="eyebrow">SINGLE PLAYER · AI</span>
+          <span id="room-info" class="room-mini-text">实时对战 · 摧毁核心即胜</span>
+          <button id="start" type="button" class="primary-button mini-start-btn" hidden>开始对决 ▶</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span id="context-hint">拖放或点选 1–5 号手牌投放入场；同名卡投放到友军身上直接进化升星（最高 5★）！</span>
+    <nav id="plant-layer-picker" aria-label="同格植物槽位" hidden></nav>
+    <button id="shovel-plant" type="button" hidden>铲除</button>
+    <span class="keyboard-hint">快捷键：1–4 选牌 · R 换牌(1⚡) · Q 指挥官战技(3⚡) · E 表情 · 同屏 P2：7–0 / P</span>
+    <button id="restart" type="button">切换模式 / 卡组</button>
+  </footer>
 </div>
-<div id="bench-row" class="bench-row" aria-label="备战席">
-  <span class="bench-title">备战席 <b id="bench-count">0/6</b></span>
-  <div id="bench-slots" class="bench-slots"></div>
-  <div class="bench-actions">
-    <button id="buy-bench" type="button" class="mini-btn" hidden>买入备战席</button>
-    <button id="recall-unit" type="button" class="mini-btn" hidden>撤回备战席</button>
-    <button id="sell-unit" type="button" class="mini-btn danger-btn" hidden>出售</button>
-    <button id="ascend-five" type="button" class="ascend-btn" title="第5轮备战起每局1次：按固定价格将已有4星定向升至5星"><span id="ascend-label">定向升五星 · 第5轮开放</span><b id="ascend-cost">◈ 22</b></button>
+
+<div id="toast" class="toast" role="status"></div>
+
+<dialog id="welcome" class="welcome">
+  <div class="welcome-hero">
+    <div>
+      <span class="eyebrow">3D TACTICAL CARD CLASH · 1V1 REAL-TIME PVP</span>
+      <h1>异变花园 · <i>3D 双人卡牌对决</i></h1>
+    </div>
+    <div class="rule-pills">
+      <span>🃏 12 卡构筑 · 稀有度 1–5★ · 起手调度</span>
+      <span>⚡ 灵能 1× → 2:00 狂潮 2× → 4:00 决胜 3×</span>
+      <span>🛡 三路防线塔 + 主核 · 碎核即胜 · 绝杀加时</span>
+      <span>🔥 连携返能 · 反制返能 · 逆境之怒翻盘</span>
+      <button id="welcome-rules" type="button" class="text-button">📜 查看完整规则</button>
+    </div>
   </div>
-</div>
-<section class="command-deck">
-<div class="deck-label">
-  <div class="shop-heading"><h2>卡牌商店</h2><span id="shop-level">1 级</span></div>
-  <div class="shop-actions">
-    <button id="refresh" class="refresh-button" title="点击金币刷新四张卡牌"><span>金币 <b id="coins">16</b></span><span>↻ 刷新 · <b id="refresh-cost">2</b></span></button>
-    <button id="shop-upgrade" class="refresh-button"><span id="shop-upgrade-label">升至 2 级</span><span id="shop-upgrade-cost">◈ 4</span></button>
+
+  <div class="lobby-grid">
+    <div class="lobby-mode-col">
+      <div class="lobby-box">
+        <div class="lobby-box-head">
+          <span class="section-label">1. 选择出战阵营</span>
+          <select id="team-select" aria-label="选择出战阵营">
+            <option value="plants">植物守护军</option>
+            <option value="zombies">僵尸破城军</option>
+            <option value="random">随机阵营</option>
+          </select>
+        </div>
+        <div id="faction-cards" class="faction-cards" role="group" aria-label="阵营选择卡片">
+          <button type="button" class="faction-card active" data-faction="plants" aria-pressed="true">
+            <span class="faction-icon">🌿</span>
+            <strong>植物守护军</strong>
+            <small>53 名 3D 植物 · 阳光圣佑</small>
+          </button>
+          <button type="button" class="faction-card" data-faction="zombies" aria-pressed="false">
+            <span class="faction-icon">💀</span>
+            <strong>僵尸破城军</strong>
+            <small>34 名 3D 僵尸 · 亡灵号角</small>
+          </button>
+          <button type="button" class="faction-card" data-faction="random" aria-pressed="false">
+            <span class="faction-icon">🎲</span>
+            <strong>随机阵营</strong>
+            <small>开局随机分边</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="lobby-box">
+        <span class="section-label">2. 选择对战模式</span>
+        <button id="single-play" type="button" class="primary-button lobby-primary-cta">
+          <span>⚔ 单人 3D 卡牌对决 · 迎战战术 AI</span>
+          <b>即刻开战 ▶</b>
+        </button>
+
+        <button id="hotseat-play" type="button" class="secondary-button lobby-hotseat-cta">
+          <span>👥 同屏双人对决 · 一台电脑 P1 vs P2</span>
+          <b>本地开战 ▶</b>
+        </button>
+
+        <div class="pvp-divider"><span>或 双人 1v1 实时联机房间</span></div>
+
+        <div class="pvp-actions-stack">
+          <div class="pvp-create-row">
+            <button id="create-room" type="button" class="secondary-button">🌐 创建双人 1v1 房间</button>
+            <button id="create-dual-window" type="button" class="secondary-button dual-accent-btn" title="自动创建房间并弹出第二个玩家窗口，单台电脑一键体验双人实时对战！">⚡ 同机一键双窗联机</button>
+          </div>
+          <div class="join-row">
+            <input id="room-code" maxlength="6" placeholder="输入 6 位房间码" aria-label="房间码">
+            <button id="join-room" type="button" class="secondary-button">加入房间</button>
+          </div>
+          <p id="lobby-feedback" class="muted" role="status">双人入房后可各自挑选阵营与 12 张出战卡组，房主一键开战。</p>
+        </div>
+      </div>
+
+      <div class="welcome-skill-links">
+        <button id="welcome-trial" type="button" class="text-button">🌿 先看 53 植物 3D 图鉴与技能</button>
+        <button id="welcome-zombies" type="button" class="text-button">💀 先看 34 僵尸 3D 图鉴与技能</button>
+      </div>
+    </div>
+
+    <div class="lobby-deck-col">
+      <div class="lobby-deck-header">
+        <div>
+          <span class="section-label">3. 选择 12 张战术卡组</span>
+          <div id="deck-faction-tabs" class="deck-faction-tabs" role="group" aria-label="卡组阵营切换">
+            <button type="button" data-deck-faction="plants" aria-pressed="true">🌿 植物流派卡组</button>
+            <button type="button" data-deck-faction="zombies" aria-pressed="false">💀 僵尸流派卡组</button>
+          </div>
+        </div>
+        <button id="open-deck-builder" type="button" class="deck-customize-btn">🛠 自定义 12 张卡组</button>
+      </div>
+      <div id="archetype-list" class="archetype-list" role="radiogroup" aria-label="预设与自定义 12 卡组"></div>
+    </div>
   </div>
-</div>
-<div id="cards" class="cards"></div>
-<div class="wave-command"><span class="eyebrow" id="mode-label">SINGLE PLAYER</span><p id="room-info">对手自动买牌、升星与调站位</p><button id="start" class="primary-button">锁定开战 ▶</button><p id="start-hint">前四轮计1分 · 后两轮计2分</p></div>
-</section>
-<footer class="footer"><span id="context-hint">拖放卡牌到己方半场布阵，显示占地与射程</span><nav id="plant-layer-picker" aria-label="同格植物槽位" hidden></nav><button id="shovel-plant" type="button" hidden>铲除</button><select id="enchant-choice" aria-label="选择附魔技能"></select><button id="enchant">附魔选中角色 · ◈3</button><button id="restart">重新选择模式</button></footer>
-</div><div id="toast" class="toast" role="status"></div>
-<dialog id="welcome" class="welcome"><span class="eyebrow">1V1 AUTOCHESS</span><h1>花园自走棋。<br><i>六轮定胜负。</i></h1><p class="welcome-copy">每轮 25 秒备战、35 秒自动交战；前四轮胜者计 1 分，第 5–6 轮计 2 分，平分加赛。<br>己方半场连续坐标自由摆阵，开战后移动单位跨中线绕侧翼、直线距离斜向索敌；取消计时冷却，普攻 +10 MP 满蓝释放 1–5★ 技能！<br>保留 1–10 级商店（7 级起可刷 4★、人口 4→6），第 5 轮备战起每局开放 1 次 4★→5★ 定向升星。</p><div class="mode-options"><label>单人阵营<select id="team-select"><option value="plants">植物阵容</option><option value="zombies">僵尸阵容</option></select></label><button id="single-play" class="primary-button">单人 1v1 自走棋 · 智能对手</button><button id="create-room" class="secondary-button">创建双人 1v1 房间</button><div class="join-row"><input id="room-code" maxlength="6" placeholder="输入6位房间码" aria-label="房间码"><button id="join-room" class="secondary-button">加入房间</button></div><p id="lobby-feedback" class="muted" role="status">双人入房后由房主开局随机分边，备战隐藏新阵型、开战同时揭晓。</p></div><div class="welcome-skill-links"><button id="welcome-trial" class="text-button">先查看植物技能</button><button id="welcome-zombies" class="text-button">先查看僵尸技能</button></div></dialog>
-<dialog id="result" class="result"><span class="eyebrow">MATCH RESULT</span><h1 id="result-title"></h1><p id="result-detail"></p><button id="again" class="primary-button">再来一局 / 选择模式</button></dialog>
+</dialog>
+
+<dialog id="deck-builder" class="deck-builder-dialog" aria-labelledby="deck-builder-title">
+  <div class="builder-header">
+    <div>
+      <span class="eyebrow">CUSTOM 12-CARD TACTICAL DECK BUILDER</span>
+      <h2 id="deck-builder-title">自定义 12 张出战卡组</h2>
+    </div>
+    <div class="builder-header-controls">
+      <div id="builder-faction-tabs" class="deck-faction-tabs" role="group" aria-label="编辑阵营切换">
+        <button type="button" data-builder-faction="plants" aria-pressed="true">🌿 植物卡池 (53)</button>
+        <button type="button" data-builder-faction="zombies" aria-pressed="false">💀 僵尸卡池 (34)</button>
+      </div>
+      <select id="builder-preset-select" aria-label="从流派模板载入">
+        <option value="">从推荐流派载入模板…</option>
+      </select>
+      <button id="close-deck-builder" type="button" class="close-inline-btn" aria-label="关闭卡组编辑器">×</button>
+    </div>
+  </div>
+
+  <div class="builder-selected-section">
+    <div class="builder-stats-bar">
+      <span>当前卡组：<strong id="builder-count-badge">12 / 12</strong> 张</span>
+      <span>平均灵能：<strong id="builder-avg-cost">3.5 ⚡</strong></span>
+      <span id="builder-mix-summary" class="muted">点击上方卡槽可移除或选中替换，点击下方全角色卡池即可编入</span>
+    </div>
+    <div id="custom-deck-slots" class="custom-deck-slots"></div>
+  </div>
+
+  <div class="builder-pool-toolbar">
+    <div id="roster-filters" class="roster-filters" role="group" aria-label="卡牌类型筛选">
+      <button type="button" data-cat-filter="all" aria-pressed="true">全部角色</button>
+      <button type="button" data-cat-filter="unit" aria-pressed="false">召唤主力</button>
+      <button type="button" data-cat-filter="spell" aria-pressed="false">瞬发奇袭</button>
+      <button type="button" data-cat-filter="support" aria-pressed="false">护甲/辅助/灵能</button>
+    </div>
+    <input id="roster-search" type="search" placeholder="搜索角色名、流派或特性…" aria-label="搜索卡牌">
+  </div>
+
+  <div id="custom-roster-grid" class="custom-roster-grid"></div>
+
+  <div class="builder-footer">
+    <button id="cancel-deck-builder" type="button" class="secondary-button">取消</button>
+    <button id="save-custom-deck" type="button" class="primary-button">✓ 保存并启用自定义 12 卡组</button>
+  </div>
+</dialog>
+
+<dialog id="result" class="result">
+  <span class="eyebrow">3D CARD CLASH · MATCH RESULT</span>
+  <div id="result-crowns" class="result-crowns">👑 0 : 0 👑</div>
+  <h1 id="result-title"></h1>
+  <p id="result-detail"></p>
+  <div id="result-summary" class="result-summary"></div>
+  <div class="result-actions">
+    <button id="rematch-quick" type="button" class="primary-button">⚡ 再战一局</button>
+    <button id="again" type="button" class="secondary-button">更换模式 / 调整卡组</button>
+  </div>
+</dialog>
+
+<dialog id="rules-panel" class="rules-panel" aria-labelledby="rules-title">
+  <div class="rules-head">
+    <div><span class="eyebrow">CARD BATTLE RULES</span><h2 id="rules-title">📜 卡牌对决规则</h2></div>
+    <button id="close-rules" type="button" class="close-inline-btn" aria-label="关闭规则">×</button>
+  </div>
+  <div id="rules-body" class="rules-body"></div>
+</dialog>
+
 <div id="news-blackout" aria-hidden="true" hidden></div>
-<script type="module" src="./game/main.js"></script></body></html>
+<script type="module" src="./game/main.js"></script>
+</body>
+</html>

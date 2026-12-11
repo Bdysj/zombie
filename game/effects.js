@@ -11,8 +11,14 @@ import {PlantCardAudio} from './plant-card-audio.js';
 import {ZombieRosterAudio} from './zombie-roster-audio.js';
 import {CombatAudio} from './combat-audio.js';
 import {CATAPULT,GIANT,MECH,ROSTER_VERDICT} from './final-roster-cards.js';
-import {makeGlow,ring,labelTexture} from './visuals.js';
+import {makeGlow,labelTexture} from './visuals.js';
 import {AdditiveParticles} from './additive-particles.js';
+import {VfxPool,LabelTextureCache,sharedRing,sharedGeometry,isSharedGeometry,disposeTree} from './vfx-pool.js';
+
+/** Muzzle-flash tint for a fire/mouthRelease event; safe for zombie or tower sources. */
+export function releaseFlashColor(kind){
+ return PLANTS[kind]?.color??(kind==='classic-dr-zomboss'?0xff7845:0xd98057);
+}
 
 export class Effects{
  constructor(world){
@@ -20,6 +26,18 @@ export class Effects{
   this.dot=new T.IcosahedronGeometry(1,0);this.shared=new Set([this.dot]);this.colors=new Map();
   this.burstBatch=new AdditiveParticles(this.scene,this.dot);this.particlePose=new T.Object3D();
   this.quality='full';this.reduced=false;this.sound=false;
+  // Pulses, flashes and floating labels fire on nearly every hit/cast; recycle their meshes and
+  // materials instead of allocating (and later disposing) fresh GPU resources each time.
+  this.pulsePool=new VfxPool(()=>{
+   const group=new T.Group(),wave=sharedRing(0xffffff,.32,.025),glow=makeGlow(this.world.glow,0xffffff,1,.65);
+   glow.position.y=.2;group.add(wave,glow);return {group,wave,glow};
+  },{cap:64,destroy:item=>disposeTree(item.group)});
+  this.flashPool=new VfxPool(()=>makeGlow(this.world.glow,0xffffff,1,1),{cap:64,destroy:disposeTree});
+  this.numberPool=new VfxPool(()=>{
+   const sprite=new T.Sprite(new T.SpriteMaterial({map:null,transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide}));
+   sprite.scale.set(.9,.225,1);return sprite;
+  },{cap:32,destroy:disposeTree});
+  this.labels=new LabelTextureCache(labelTexture,{cap:48});
  }
  setQuality(q,reduced){
   this.quality=q;this.reduced=reduced;
@@ -31,15 +49,30 @@ export class Effects{
  material(color){if(!this.colors.has(color))this.colors.set(color,new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,toneMapped:false}));return this.colors.get(color);}
  burst(x,lane,color,count=18,power=1){
   if(this.reduced)return;
-  count=Math.round(count*(this.quality==='light'?.3:1));
-  const cap=this.quality==='light'?75:300,tint=new T.Color(color),z=laneZ(lane);
+  const scale=this.world.effectScale??1;
+  count=Math.round(count*(this.quality==='light'?.3:1)*scale);
+  const cap=Math.round((this.quality==='light'?75:300)*scale),tint=new T.Color(color),z=laneZ(lane);
   for(let i=0;i<count&&this.particles.length<cap;i++){
    const angle=this.rng()*Math.PI*2,speed=(.5+this.rng()*2)*power,size=.025+this.rng()*.045;
    this.particles.push({position:new T.Vector3(x,.65,z),color:tint,
     v:new T.Vector3(Math.cos(angle)*speed,1+this.rng()*3,Math.sin(angle)*speed*.6),age:0,life:.4+this.rng()*.55,size});
   }
  }
- pulse(x,lane,color,size=1.4,duration=.5){const group=new T.Group();group.position.set(x,.13,laneZ(lane));const wave=ring(color,.32,.025);group.add(wave);const glow=makeGlow(this.world.glow,color,1,.65);glow.position.y=.2;group.add(glow);this.scene.add(group);this.active.push({kind:'pulse',group,wave,glow,size,life:this.reduced?.2:duration,age:0});}
+ pulse(x,lane,color,size=1.4,duration=.5){
+  const scale=this.world.effectScale??1,z=laneZ(lane);
+  if(scale<1){
+   const overlap=this.active.some(e=>e.kind==='pulse'&&e.color===color&&e.age<.065&&Math.abs(e.size-size)<.45&&
+    Math.hypot(e.group.position.x-x,e.group.position.z-z)<.55);
+   if(overlap||this.active.filter(e=>e.kind==='pulse').length>=24)return;
+  }
+  const item=this.pulsePool.acquire(),{group,wave,glow}=item;
+  group.position.set(x,.13,z);
+  wave.material.color.set(color);wave.material.opacity=.75;wave.scale.set(1,1,1);
+  glow.material.map=this.world.glow;glow.material.color.set(color);glow.material.opacity=.65;glow.scale.set(1,1,1);
+  this.scene.add(group);
+  this.active.push({kind:'pulse',group,wave,glow,color,size,life:this.reduced?.2:duration*(scale<1?.81:1),age:0,
+   pool:this.pulsePool,item});
+ }
  cactusAsh(unit){
   if(this.reduced)return;
   const cap=this.quality==='light'?105:360;
@@ -56,9 +89,20 @@ export class Effects{
     age:0,life:.75+this.rng()*.68,size,gravity:.64});
   }
  }
- number(x,lane,text,color='#eff8ca'){if(this.active.filter(e=>e.kind==='number').length>(this.quality==='full'?30:10))return;const map=labelTexture(text,color,34),sprite=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false}));sprite.scale.set(.9,.225,1);sprite.position.set(x,1.65,laneZ(lane)+.1);this.scene.add(sprite);this.active.push({kind:'number',group:sprite,age:0,life:.7,map});}
- flash(x,lane,color,size=2,position){const glow=makeGlow(this.world.glow,color,size,1);if(position)glow.position.copy(position);else glow.position.set(x,.75,laneZ(lane));this.scene.add(glow);this.active.push({kind:'flash',group:glow,age:0,life:this.reduced?.12:.27,size});}
- crystals(x,lane,five){if(this.reduced)return;const group=new T.Group();group.position.set(x,.1,laneZ(lane));const material=new T.MeshStandardMaterial({color:0xa4ecff,emissive:0x278bc3,emissiveIntensity:.7,transparent:true,opacity:.8,roughness:.2});const count=five?9:4;for(let i=0;i<count;i++){const angle=i/count*Math.PI*2,crystal=new T.Mesh(new T.ConeGeometry(.14,five?.9:.4,4),material);crystal.position.set(Math.cos(angle)*(five?.9:.4),.3,Math.sin(angle)*(five?.65:.3));crystal.rotation.z=Math.cos(angle)*.4;group.add(crystal);}this.scene.add(group);this.active.push({kind:'crystals',group,age:0,life:five?.85:.45});}
+  number(x,lane,text,color='#eff8ca'){
+   let numbers=0;for(const e of this.active)if(e.kind==='number')numbers++;
+   if(numbers>(this.quality==='full'?30:10))return;
+   const map=this.labels.acquire(text,color,34),sprite=this.numberPool.acquire();
+   sprite.material.map=map;sprite.material.opacity=1;sprite.position.set(x,1.65,laneZ(lane)+.1);
+   this.scene.add(sprite);this.active.push({kind:'number',group:sprite,age:0,life:.7,map,pool:this.numberPool,item:sprite});
+  }
+  flash(x,lane,color,size=2,position){
+   const glow=this.flashPool.acquire();
+   glow.material.map=this.world.glow;glow.material.color.set(color);glow.material.opacity=1;glow.scale.set(size,size,1);
+   if(position)glow.position.copy(position);else glow.position.set(x,.75,laneZ(lane));
+   this.scene.add(glow);this.active.push({kind:'flash',group:glow,age:0,life:this.reduced?.12:.27,size,pool:this.flashPool,item:glow});
+  }
+  crystals(x,lane,five){if(this.reduced)return;const group=new T.Group();group.position.set(x,.1,laneZ(lane));const material=new T.MeshStandardMaterial({color:0xa4ecff,emissive:0x278bc3,emissiveIntensity:.7,transparent:true,opacity:.8,roughness:.2});const count=five?9:4;const geometry=sharedGeometry(five?'effects:crystal5':'effects:crystal',()=>new T.ConeGeometry(.14,five?.9:.4,4));for(let i=0;i<count;i++){const angle=i/count*Math.PI*2,crystal=new T.Mesh(geometry,material);crystal.position.set(Math.cos(angle)*(five?.9:.4),.3,Math.sin(angle)*(five?.65:.3));crystal.rotation.z=Math.cos(angle)*.4;group.add(crystal);}this.scene.add(group);this.active.push({kind:'crystals',group,age:0,life:five?.85:.45});}
  meteor(e){
   const group=new T.Group();group.position.set(e.x,.14,laneZ(e.lane));const points=[];for(let i=0;i<14;i++){const a=i/14*Math.PI*2,len=1.2+this.rng()*1.3;let last=new T.Vector3(Math.cos(a)*.15,0,Math.sin(a)*.15);for(let j=1;j<=4;j++){const t=j/4,next=new T.Vector3(Math.cos(a)*len*t+Math.sin(j*2+i)*.09,.015,Math.sin(a)*len*t);points.push(last,next);last=next;}}
   const cracks=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color:0xffe9b1,transparent:true,opacity:.9,depthWrite:false,toneMapped:false}));group.add(cracks);const plume=new T.Mesh(new T.ConeGeometry(.65,3.3,12,1,true),new T.MeshBasicMaterial({color:0xffd497,transparent:true,opacity:.25,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));plume.position.y=1.4;group.add(plume);this.scene.add(group);this.active.push({kind:'meteor',group,cracks,plume,age:0,life:.85});
@@ -70,7 +114,8 @@ export class Effects{
   this.brushCross??=createBrushCrossTexture();
   const material=new T.MeshBasicMaterial({map:this.brushCross,color,transparent:true,depthWrite:false,
    depthTest:false,toneMapped:false,fog:false,side:T.DoubleSide});
-  const mark=new T.Mesh(new T.PlaneGeometry(height,height*.91),material);
+  const mark=new T.Mesh(sharedGeometry('effects:brushCross',()=>new T.PlaneGeometry(1,.91)),material);
+  mark.scale.set(height,height,1);
   mark.renderOrder=19;
   group.add(mark);
   group.position.set(e.x,.08+height*.53,laneZ(e.lane));
@@ -143,12 +188,20 @@ export class Effects{
      break;
     }
     if(e.mouthUntil!==undefined||e.kind===CACTUS||e.kind==='pea')break;
-   case 'mouthRelease':this.flash(e.startX,e.lane,PLANTS[e.kind].color,.22,this.world.actors.shotSocket(e.source,e.kind,e.direction,e.shotLane-e.lane));break;
+   // Zombies (and card-clash tower shots) also emit fire/mouthRelease; their kind is not in PLANTS.
+   case 'mouthRelease':this.flash(e.startX,e.lane,releaseFlashColor(e.kind),.22,this.world.actors.shotSocket?.(e.source,e.kind,e.direction,(e.shotLane??e.lane)-e.lane)??undefined);break;
    case 'almanacGold':
    case 'economyGold':this.number(e.x,e.lane,'+'+e.amount+' 金币','#f6d878');this.burst(e.x,e.lane,0xf6d878,10,.45);break;
    case 'attack':
     if(e.kind===CACTUS)this.flash(e.x,e.lane,0xd9ab55,e.star===5?.48:.26,this.world.actors.cactusSocket(e.id,true));
     break;
+   case 'basicMeleeImpact':{
+    const color=PLANTS[e.kind]?.color??0xe6b28f;
+    if(e.kind==='classic-gloom-shroom'||e.area==='impact')this.pulse(e.x,e.lane,color,1.4,.32);
+    else this.flash(e.x,e.lane,color,.36);
+    this.burst(e.x,e.lane,color,5,.48);
+    break;
+   }
    case 'cactusShatter':this.burst(e.x,e.lane,0xe2d798,23,.8);break;
    case 'classicPlantAction':{
     const color=PLANTS[e.kind].color;
@@ -348,25 +401,27 @@ export class Effects{
    this.plantCardAudio?.update(events,b,this.reduced?'still':this.quality,dt===0,this.world.mirrored);
    this.combatAudio?.update(events,b,this.world.mirrored,dt===0);
   }
-  this.shake=Math.max(0,this.shake-dt*.45);
-  this.burstBatch.begin(this.particles.length);
-  this.particles=this.particles.filter(p=>{
-   p.age+=dt;
-   if(p.age>=p.life){p.mesh?.removeFromParent();return false;}
-   p.v.y-=dt*(p.gravity??5);
+   this.shake=Math.max(0,this.shake-dt*.45);
+   this.burstBatch.begin(this.particles.length);
+   let kept=0;
+   for(const p of this.particles){
+    p.age+=dt;
+    if(p.age>=p.life){p.mesh?.removeFromParent();continue;}
+    p.v.y-=dt*(p.gravity??5);
    const pose=p.mesh??this.particlePose;
    if(!p.mesh){pose.position.copy(p.position);pose.rotation.set(p.age*3,0,p.age*2);}
    else{pose.rotation.x+=dt*3;pose.rotation.z+=dt*2;}
    pose.position.addScaledVector(p.v,dt);
    pose.scale.setScalar(p.size*(1-p.age/p.life));
-   if(!p.mesh){p.position.copy(pose.position);pose.updateMatrix();this.burstBatch.add(pose.matrix,p.color);}
-   return true;
-  });
-  this.burstBatch.commit();
+    if(!p.mesh){p.position.copy(pose.position);pose.updateMatrix();this.burstBatch.add(pose.matrix,p.color);}
+    this.particles[kept++]=p;
+   }
+   this.particles.length=kept;
+   this.burstBatch.commit();
   for(const e of this.active){e.age+=dt;const t=e.age/e.life;
    if(e.kind==='meteor'){e.cracks.material.opacity=(1-t)*.9;e.plume.scale.set(1+t*2,Math.max(.01,1-t*1.4),1+t*2);e.plume.material.opacity=(1-t)*.22;}
-   if(e.kind==='pulse'){e.wave.scale.setScalar(this.reduced?e.size:.4+t*e.size);e.wave.material.opacity=(1-t)*.8;e.glow.scale.setScalar(this.reduced?e.size:.3+e.size*t);e.glow.material.opacity=(1-t)*.45*this.world.flashScale;}
-   if(e.kind==='number'){e.group.material.side=T.DoubleSide;e.group.position.y+=this.reduced?0:dt*.65;e.group.material.opacity=Math.min(1,(1-t)*2);}
+   if(e.kind==='pulse'){e.wave.scale.setScalar(this.reduced?e.size:.4+t*e.size);e.wave.material.opacity=(1-t)*.8*(this.world.effectScale??1);e.glow.scale.setScalar(this.reduced?e.size:.3+e.size*t);e.glow.material.opacity=(1-t)*.45*this.world.flashScale;}
+    if(e.kind==='number'){e.group.position.y+=this.reduced?0:dt*.65;e.group.material.opacity=Math.min(1,(1-t)*2);}
    if(e.kind==='flash'){e.group.material.opacity=(1-t)*.8*this.world.flashScale;e.group.scale.setScalar(e.size*(this.reduced?1:1+t*.5));}
    if(e.kind==='woodlandCross'){
     const actor=this.world.actors.entries.get(e.unitId);
@@ -377,10 +432,15 @@ export class Effects{
     e.material.opacity=Math.min(1,(1-t)*2.7);
    }
    if(e.kind==='crystals'){e.group.scale.y=Math.min(1,e.age/.12);e.group.children[0].material.opacity=(1-t)*.8;}
-   if(e.age>=e.life)this.remove(e);
-  }this.active=this.active.filter(e=>e.age<e.life);
- }
- remove(e){this.scene.remove(e.group);const gs=new Set(),ms=new Set();e.group.traverse(o=>{if(o.geometry&&!this.shared.has(o.geometry))gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());if(e.map)e.map.dispose();}
+    if(e.age>=e.life)this.remove(e);
+   }
+   let live=0;for(const e of this.active)if(e.age<e.life)this.active[live++]=e;this.active.length=live;
+  }
+  remove(e){
+   this.scene.remove(e.group);
+   if(e.pool){if(e.map){e.group.material.map=null;this.labels.release(e.map);}e.pool.release(e.item);return;}
+   const gs=new Set(),ms=new Set();e.group.traverse(o=>{if(o.geometry&&!this.shared.has(o.geometry)&&!isSharedGeometry(o))gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());if(e.map)e.map.dispose();
+  }
  setSound(enabled){this.sound=enabled;if(enabled){
   this.audio??=new (window.AudioContext||window.webkitAudioContext)();
   this.studioBus??=createStudioBus(this.audio);
@@ -410,7 +470,8 @@ export class Effects{
   this.quietLevel=gain;
   if(this.audioBus)this.audioBus.gain.setTargetAtTime(gain,this.audio.currentTime,enabled?.009:plantHold?.022:.016);
  }
- dispose(){this.clear();this.burstBatch.dispose();this.brushCross?.dispose();this.shared.forEach(g=>g.dispose());this.colors.forEach(m=>m.dispose());if(this.audio)this.audio.close();}
+  dispose(){this.clear();this.burstBatch.dispose();this.brushCross?.dispose();this.shared.forEach(g=>g.dispose());this.colors.forEach(m=>m.dispose());
+   this.pulsePool.dispose();this.flashPool.dispose();this.numberPool.dispose();this.labels.dispose();if(this.audio)this.audio.close();}
  clearVisuals(){for(const p of this.particles)p.mesh?.removeFromParent();this.particles=[];this.burstBatch.clear();for(const e of this.active)this.remove(e);this.active=[];this.shake=0;}
  clear(){this.clearVisuals();this.projectileAudio?.clear();this.plantAudio?.clear();this.combatAudio?.clear();this.rosterAudio?.clear();this.plantCardAudio?.clear();}
 }

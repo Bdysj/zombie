@@ -63,13 +63,23 @@ export function missingBase(b,u,lane,col,excluded){
 
 export function plantLayerLabel(u){return PLANT_SLOTS[plantSlot(u)]??'';}
 
+// Teams that field any base-slot plant (flower pot / lily pad). Without one, baseUnder() is
+// always null, so the per-plant O(n) cell scans can be skipped.
+function baseTeams(b){
+  const teams=new Set();
+  for(const u of b.units)if(u.kind===FLOWER_POT||u.kind===LILY_PAD)teams.add(u.team);
+  return teams;
+}
+
 export function syncPlantLayers(b){
   const clock=b.garlicTime??b.time;
+  let bases=null;
   for(const u of b.units){
     const slot=plantSlot(u);
     if(!slot||u.hp<=0||u.jackRetreat)continue;
     if(slot==='main'){
-      const base=baseUnder(b,u),bonus=base?.kind===FLOWER_POT?POT_HEALTH[base.star-1]:0;
+      bases??=baseTeams(b);
+      const base=bases.has(u.team)?baseUnder(b,u):null,bonus=base?.kind===FLOWER_POT?POT_HEALTH[base.star-1]:0;
       if(bonus!==(u.potHealthBonus??0)){
         const ratio=u.hp/u.maxHp,unbuffed=u.maxHp/(1+(u.potHealthBonus??0));
         u.potHealthBonus=bonus;
@@ -88,6 +98,7 @@ export function syncPlantLayers(b){
       b.emit('plantSupportLost',{id:u.id,x:u.x,lane:u.lane,until:b.time+1});
     }else if(clock+1e-8>=u.supportLostAt){
       b.hit(u,u.hp,{source:u.id,execute:true,vanished:true,feedback:'supportCollapse'});
+      bases=null;
     }
   }
 }

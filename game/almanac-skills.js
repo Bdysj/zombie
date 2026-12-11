@@ -236,7 +236,8 @@ export function tickAlmanacZombie(b,u,dt){
  const approaching=nearest(u,path);
  if(u.pogoCast)return;
  if(kind===POGO){
-  if(u.cooldown<=EPS&&approaching&&xGap(u,approaching)<=u.range&&!attack.blindOrigin&&
+  // The vault is a walking trait; a released mana skill goes straight to the pogo strike.
+  if(!u.autoSkillTarget&&u.cooldown<=EPS&&approaching&&xGap(u,approaching)<=u.range&&!attack.blindOrigin&&
      ahead(u,approaching,attack)&&isAirborne(u,b.time)===isAirborne(approaching,b.time)&&cross(b,u,approaching,kind))return;
   if(tickPogo(b,u))return;
  }

@@ -35,12 +35,16 @@ export function chargerSkillInfo(star) {
 
 function chargePath(unit, direction, count) {
   const radius = footprintRadius(unit);
-  const first = columnAt(unit.x) + direction * (radius + 1);
+  // Auto-battle targets can already press against a wide charger's front edge, so its
+  // released charge sweeps from the front column of its own footprint.
+  const first = columnAt(unit.x) + direction * (unit.autoSkillTarget ? 1 : radius + 1);
+  // Auto-battle units stand on fractional lanes; cells are whole rows.
+  const row = Math.round(unit.lane);
   const cells = [];
   for (let step = 0; step < count; step++) {
     const col = first + step * direction;
     if (col < 0 || col >= RULES.cols) break;
-    for (let lane = unit.lane - radius; lane <= unit.lane + radius; lane++) cells.push({lane, col});
+    for (let lane = row - radius; lane <= row + radius; lane++) cells.push({lane, col});
   }
   return cells;
 }

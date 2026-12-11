@@ -4,6 +4,26 @@ const pendingImages=new Map(),decodedImages=new Map(),queue=[];
 const CONCURRENT_DECODES=4;
 let decoding=0;
 
+/** True for textures created from 2D character atlases (used by the "no visible 2D sprite" audit). */
+export function isAtlasTexture(texture){return Boolean(texture?.userData?.atlas2D);}
+
+let blankAtlas=null;
+/**
+ * 3D-only loader: characters are rendered exclusively by 3D models, so the 2D atlas PNGs are
+ * never downloaded/decoded. Atlas *metadata* (frame timings/UV layout) is still used to drive
+ * animation timing and invisible transform proxies; every atlas texture resolves to one shared
+ * 1×1 fully transparent image, so any proxy/clone that still samples it draws nothing.
+ */
+export function loadBlankAtlasImage(){
+  if(!blankAtlas){
+    if(typeof document!=='undefined'){
+      blankAtlas=document.createElement('canvas');
+      blankAtlas.width=blankAtlas.height=1;
+    }else blankAtlas={width:1,height:1,data:new Uint8Array(4)};
+  }
+  return Promise.resolve(blankAtlas);
+}
+
 function startDecodes(){
   while(decoding<CONCURRENT_DECODES&&queue.length){
     const {url,resolve,reject}=queue.shift();
@@ -53,6 +73,7 @@ export class AtlasCache {
         texture.generateMipmaps=false;
         texture.minFilter=texture.magFilter=pixelArt?NearestFilter:LinearFilter;
         texture.needsUpdate=true;
+        texture.userData.atlas2D=true;
         entry.texture=texture;
         entry.bytes=image.width*image.height*4;
         this.bytes+=entry.bytes;

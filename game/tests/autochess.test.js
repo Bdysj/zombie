@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../duel.js';
-import {AUTOCHESS,BOARD_MID_X,autoAttackRange,autoUnitAt,isInPrepHalf,laneToZ,performAutoBasicAttack,setUnitWorldPos,unitBodyRadius} from '../autochess.js';
+import {AUTOCHESS,BOARD_MID_X,autoAttackRange,autoMoveSpeed,hasManaSkill,autoUnitAt,euclideanEdgeDistance,isInPrepHalf,laneToZ,performAutoBasicAttack,setUnitWorldPos,settleAutoRound,steerAutoUnit2D,stepBasicMelee,unitBodyRadius} from '../autochess.js';
+import {basicMeleePose} from '../melee-basic.js';
+import {laneGap,withAutoContact,xGap} from '../board-occupancy.js';
 import {ARENA_HALF_DEPTH,ARENA_HALF_WIDTH,BOARD_MIN_X,clampArenaPoint,inArena} from '../arena-layout.js';
 import {autochessNextLevelCost,autochessPopCap,autochessShopOdds,rollAutochessStar} from '../shop-rules.js';
 import {EFFECTS} from '../statuses.js';
@@ -97,7 +99,11 @@ test('same-star basic attacks share a narrow DPS budget and one critical per vol
   performAutoBasicAttack(b,jack,pea);
   performAutoBasicAttack(b,weak,pea);
   performAutoBasicAttack(b,gatling,jack);
-  for(let frame=0;frame<55;frame++){b.time+=1/60;b.stepShots(1/60);}
+  for(let frame=0;frame<55;frame++){
+    b.time+=1/60;
+    for(const unit of [jack,weak])stepBasicMelee(b,unit);
+    b.stepShots(1/60);
+  }
   const hits=hitsFor(gatling);
   const dose=unit=>hitsFor(unit).reduce((sum,e)=>sum+e.damageAmount,0);
   assert.equal(rolls,3,'Roll once for an attack action, regardless of projectile count');
@@ -108,21 +114,78 @@ test('same-star basic attacks share a narrow DPS budget and one critical per vol
   assert.ok(dose(jack)/dose(weak)<1.6);
 });
 
+test('close attacks use authored windup and damage only the still reachable target at contact',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true,soloArena:true});
+  const plant=b.addUnit('plants','glassjaw-flower',1,4,2);
+  const zombie=b.addUnit('zombies','female-cartoon-zombie',1,4,3);
+  setUnitWorldPos(plant,0,0,b.arena);
+  setUnitWorldPos(zombie,-1.5,.5,b.arena);
+  b.start();
+  const life=zombie.hp;
+  assert.ok(performAutoBasicAttack(b,plant,zombie));
+  const swing=plant.basicMelee;
+  assert.equal(swing.hitAt,.36);
+  assert.equal(swing.direction,-1);
+  assert.ok(swing.aimZ>0);
+  assert.equal(basicMeleePose(swing,swing.hitAt).frame,swing.frame);
+  b.time=swing.hitAt-.01;
+  stepBasicMelee(b,plant);
+  assert.equal(zombie.hp,life);
+  b.time=swing.hitAt;
+  stepBasicMelee(b,plant);
+  assert.ok(zombie.hp<life);
+  assert.equal(plant.mp,10);
+  b.time=swing.end;
+  stepBasicMelee(b,plant);
+  performAutoBasicAttack(b,plant,zombie);
+  setUnitWorldPos(zombie,-6.5,0,b.arena);
+  b.time=plant.basicMelee.hitAt;
+  const afterHit=zombie.hp;
+  stepBasicMelee(b,plant);
+  assert.equal(zombie.hp,afterHit);
+  assert.equal(plant.mp,10);
+});
+
+test('close combat preserves enemy contacts for ground spikes, smoke, and angled vine skills',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true,soloArena:true});
+  const spike=b.addUnit('plants','classic-spikerock',1,4,2);
+  const gloom=b.addUnit('plants','classic-gloom-shroom',1,4,2);
+  const vine=b.addUnit('plants','snapping-vine',1,4,2);
+  const ice=b.addUnit('zombies','classic-zomboni',1,4,3);
+  const zombie=b.addUnit('zombies','normal',1,4,3);
+  setUnitWorldPos(spike,0,0,b.arena);
+  setUnitWorldPos(ice,.45,0,b.arena);
+  setUnitWorldPos(gloom,-1,0,b.arena);
+  setUnitWorldPos(vine,3,0,b.arena);
+  setUnitWorldPos(zombie,4.1,.6,b.arena);
+  b.start();
+  ice.basicCooldown=zombie.basicCooldown=999;
+  ice.speed=zombie.speed=0;
+  vine.mp=vine.maxMp;
+  step(b,.55);
+  assert.ok(b.events.some(e=>e.type==='basicMeleeImpact'&&e.id===spike.id&&e.targetId===ice.id));
+  assert.ok(b.events.some(e=>e.type==='basicMeleeImpact'&&e.id===gloom.id&&e.area==='self'));
+  assert.equal(vine.skill?.targetId,zombie.id);
+  assert.equal(vine.skill?.diagonal,true);
+});
+
 test('an unsuccessful native skill attempt cannot bypass the basic attack cadence',()=>{
-  const b=new Duel({team:'zombies',ai:false,starter:false,autoChess:true});
-  const paper=b.addUnit('zombies','classic-newspaper',1,4,3);
-  const pea=b.addUnit('plants','pea',2,4,2);
-  setUnitWorldPos(paper,.42,0);setUnitWorldPos(pea,-.35,0);
-  b.start();paper.mp=paper.maxMp;paper.speed=0;
-  paper.basicCooldown=pea.basicCooldown=10;
+  // Torchwood's 1-star skill only reaches 4 cells ahead: from 6 units away (still inside its
+  // basic-attack range) the native skill finds nothing to light.
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const torch=b.addUnit('plants','classic-torchwood',1,4,2);
+  const zombie=b.addUnit('zombies','normal',1,4,4);
+  setUnitWorldPos(torch,-3,0);setUnitWorldPos(zombie,3,0);
+  b.start();torch.mp=torch.maxMp;zombie.speed=0;zombie.maxHp=zombie.hp=4000;
+  torch.basicCooldown=zombie.basicCooldown=10;
   step(b,1.4);
-  assert.ok(b.events.some(e=>e.type==='skillWindup'&&e.id===paper.id));
-  assert.ok(!b.events.some(e=>e.type==='hit'&&e.source===paper.id));
-  assert.equal(paper.mp,paper.maxMp);
-  paper.star=2;
-  step(b,.8);
-  assert.ok(b.events.some(e=>e.type==='skillRelease'&&e.id===paper.id));
-  assert.ok(b.events.some(e=>e.type==='statusStart'&&e.id===pea.id&&e.status==='stun'));
+  assert.ok(b.events.some(e=>e.type==='skillWindup'&&e.id===torch.id));
+  assert.ok(!b.events.some(e=>e.type==='hit'&&e.source===torch.id));
+  assert.equal(torch.mp,torch.maxMp);
+  setUnitWorldPos(zombie,-.6,0);
+  step(b,AUTOCHESS.manaRetryMax+AUTOCHESS.skillWindup+1);
+  assert.ok(b.events.some(e=>e.type==='skillRelease'&&e.id===torch.id));
+  assert.ok(b.events.some(e=>e.type==='statusStart'&&e.id===zombie.id&&e.status==='burn'));
 });
 
 test('basic-attack mana gain replaces timers: 0/30 standard, 0/20 fast, +10 once for Repeater volley, 0 on wait/miss/phantom',()=>{
@@ -272,17 +335,17 @@ test('diagonal skills enter the original animation before releasing and hitting,
   assert.ok(zombie.hp<zombie.maxHp);
 });
 
-test('a stun in the shared windup stops native releases and a missing native target does not spend mana',()=>{
+test('a stun in the shared windup stops native releases and does not spend mana',()=>{
   const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
   const mine=b.addUnit('plants','classic-potato-mine',1,4,2);
   const zombie=b.addUnit('zombies','normal',1,4,4);
   setUnitWorldPos(mine,-1.5,0);
-  setUnitWorldPos(zombie,1.4,0);
+  setUnitWorldPos(zombie,-.8,0);
   zombie.speed=0;zombie.maxHp=4000;
   b.start();mine.mp=mine.maxMp;zombie.basicCooldown=10;
   step(b,.1);
   assert.ok(mine.manaWindup);
-  b.applyStatus(mine,EFFECTS.stun(.4));
+  b.applyStatus(mine,EFFECTS.stun(2));
   assert.equal(mine.manaWindup,undefined);
   assert.ok(b.events.some(e=>e.type==='skillInterrupt'&&e.id===mine.id));
   step(b,1);
@@ -430,4 +493,152 @@ test('bench buy, merge, recall, deploy, and sell work seamlessly in prep',()=>{
   const sold=b.sellBench('zombies',0);
   assert.equal(sold.ok,true);
   assert.ok(b.economy.zombies>goldBefore);
+});
+
+test('allies blocking the approach make a walker slide around them instead of freezing in place',()=>{
+  const b=new Duel({team:'zombies',ai:false,starter:false,autoChess:true,seed:11});
+  const pea=b.addUnit('plants','pea',1,4,1);setUnitWorldPos(pea,-4,0);
+  for(const z of [-.45,.45])setUnitWorldPos(b.addUnit('zombies','shield',1,4,3),-.4,z);
+  const walker=b.addUnit('zombies','normal',1,4,5);setUnitWorldPos(walker,.2,0);
+  const before=euclideanEdgeDistance(walker,pea);
+  for(let i=0;i<120;i++)steerAutoUnit2D(b,walker,pea,1/60);
+  const progress=before-euclideanEdgeDistance(walker,pea);
+  assert.ok(progress>autoMoveSpeed(walker)*2*.4,`walker only closed ${progress.toFixed(2)} in 2s`);
+});
+
+test('a skill with no valid native target backs off instead of re-winding every half second',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const torch=b.addUnit('plants','classic-torchwood',1,4,2);
+  const zombie=b.addUnit('zombies','normal',1,4,4);
+  setUnitWorldPos(torch,-3,0);setUnitWorldPos(zombie,3,0);
+  b.start();torch.mp=torch.maxMp;zombie.speed=0;zombie.basicCooldown=1e9;zombie.hp=zombie.maxHp=1e6;
+  step(b,5);
+  const windups=b.events.filter(e=>e.type==='skillWindup'&&e.id===torch.id).length;
+  assert.ok(windups>=2&&windups<=4,`expected backoff, saw ${windups} windups in 5s`);
+  assert.ok(b.events.some(e=>e.type==='hit'&&e.source===torch.id&&e.basicAttackId!==undefined),'basic attacks continue while waiting');
+});
+
+test('units summoned mid-round do not push the remaining-HP ratio past the starting roster',()=>{
+  const b=new Duel({team:'plants',ai:false,starter:false,autoChess:true});
+  const pea=b.addUnit('plants','pea',1,4,1);setUnitWorldPos(pea,-3,0);
+  const king=b.addUnit('zombies','normal',1,4,5);setUnitWorldPos(king,3,0);
+  b.start();
+  pea.hp=pea.maxHp/2;
+  king.hp=king.maxHp/2;
+  const summon=b.addUnit('zombies','normal',1,2,5);setUnitWorldPos(summon,3,-2);
+  summon.hp=summon.maxHp=5000;
+  settleAutoRound(b,'test');
+  assert.equal(b.lastRoundResult.zRatio,50);
+  assert.equal(b.lastRoundResult.pRatio,50);
+  assert.equal(b.lastRoundResult.winner,'draw');
+});
+
+// Places a full-mana caster and a sturdy, passive target at fixed arena points, then runs combat.
+function diagonalCast(team,kind,star,from,to,foe,seconds=3){
+  const b=new Duel({team,ai:false,starter:false,autoChess:true,soloArena:true,seed:5});
+  const u=b.addUnit(team,kind,star,4,2);
+  const t=b.addUnit(team==='plants'?'zombies':'plants',foe,1,4,3);
+  setUnitWorldPos(u,...from,b.arena);setUnitWorldPos(t,...to,b.arena);
+  b.start();
+  t.speed=0;t.hp=t.maxHp=1e6;
+  u.mp=u.maxMp;
+  for(let i=0;i<seconds*60;i++){t.basicCooldown=1e9;b.step(1/60);}
+  const released=b.events.some(e=>e.type==='skillRelease'&&e.id===u.id);
+  return {b,u,t,released};
+}
+
+const released=(c,type)=>c.b.events.some(e=>e.type===type&&e.id===c.u.id);
+const windups=c=>c.b.events.filter(e=>e.type==='skillWindup'&&e.id===c.u.id).length;
+const hurt=c=>c.t.hp<c.t.maxHp;
+
+test('row-bound skills step into the target row before winding up, then connect',()=>{
+  const charger=diagonalCast('zombies','charger',1,[2.5,1.1],[-.5,0],'pea',4);
+  assert.ok(charger.released&&hurt(charger),'Charger must charge down the diagonal target row');
+  const windup=charger.b.events.find(e=>e.type==='skillWindup'&&e.id===charger.u.id);
+  assert.ok(Math.abs(windup.lane-charger.t.lane)<.2,'Charger winds up only once it stands in the target row');
+  const giant=diagonalCast('zombies','charger',5,[2.4,.9],[1.1,0],'pea',4);
+  assert.ok(giant.released&&hurt(giant),'a 5-star charger pressed against its target still charges through it');
+});
+
+test('instant native skills count as a release instead of repeating while mana stays full',()=>{
+  const giant=diagonalCast('zombies','classic-gargantuar',1,[1,.6],[0,0],'pea',2);
+  assert.ok(giant.released);
+  assert.equal(windups(giant),1);
+  const pogo=diagonalCast('zombies','classic-pogo-zombie',1,[1.4,1.2],[0,0],'pea');
+  assert.ok(released(pogo,'pogoStart'),'the mana skill is the pogo strike, not the vault trait');
+  assert.ok(!released(pogo,'almanacPogoLaunch'));
+  assert.ok(hurt(pogo));
+});
+
+test('stars without an active skill never fill mana or wind up',()=>{
+  const paper=diagonalCast('zombies','classic-newspaper',1,[.5,0],[-.3,0],'pea',2);
+  assert.equal(paper.u.maxMp,0);
+  assert.equal(windups(paper),0);
+  for(const [type,star,active] of [['classic-zomboni',3,false],['classic-zomboni',4,true],['mire-zombie',1,false],['mire-zombie',2,true]])
+    assert.equal(hasManaSkill({type,star}),active,`${type} ${star}`);
+});
+
+test('area skills wait until the target is inside the area they really cover',()=>{
+  const far=diagonalCast('plants','classic-cherry-bomb',1,[-3,0],[0,1.2],'normal',1.5);
+  assert.equal(windups(far),0,'Cherry Bomb does not wind up on a foe outside its blast');
+  const near=diagonalCast('plants','classic-cherry-bomb',1,[-3,0],[-2.2,.7],'normal',2);
+  assert.ok(near.released&&hurt(near));
+  const mine=diagonalCast('plants','classic-potato-mine',1,[-3,0],[-2.2,.7],'normal',2);
+  assert.ok(mine.released&&hurt(mine),'a released Potato Mine blasts the diagonal foe beside it');
+  const scaredy=diagonalCast('plants','classic-scaredy-shroom',2,[-3,0],[-2.1,.6],'normal',2);
+  assert.ok(scaredy.released);
+  assert.equal(windups(scaredy),1);
+});
+
+test('ground, mud and delayed lane skills hit a diagonal target',()=>{
+  const spike=diagonalCast('plants','classic-spikeweed',1,[-3,0],[-1.8,.9],'normal',2);
+  assert.ok(spike.released&&hurt(spike),'spikes erupt on the target row');
+  const cactus=diagonalCast('plants','classic-cactus',1,[-3,0],[-.5,1.2],'normal',2);
+  assert.ok(cactus.released&&hurt(cactus),'the delayed cactus spike follows the released target');
+  const mire=diagonalCast('zombies','mire-zombie',3,[1.5,.4],[.2,-.3],'pea',2);
+  assert.ok(mire.released&&mire.b.events.some(e=>e.type==='mireCatch'&&e.id===mire.t.id));
+});
+
+test('a lane-bound skill releases on a diagonal target and its hits land',()=>{
+  const cabbage=diagonalCast('plants','classic-cabbage-pult',1,[-3,-2],[-.4,0],'normal');
+  assert.ok(cabbage.released,'Cabbage-pult must release on a diagonal target');
+  assert.ok(cabbage.t.hp<cabbage.t.maxHp);
+  const dancer=diagonalCast('zombies','classic-backup-dancer',1,[1.2,.5],[0,0],'pea');
+  assert.ok(dancer.released,'Backup dancer must release when a diagonal target is in reach');
+});
+
+test('lane shots from a diagonal release bend into the target lane and hit',()=>{
+  const {b,u,t,released}=diagonalCast('plants','classic-repeater',1,[-3,-2],[-.4,0],'normal',.6);
+  assert.ok(released);
+  const shot=b.projectiles.find(s=>s.source===u.id&&s.autoDrift);
+  assert.ok(shot,'the released shot is tagged to follow the target');
+  for(let i=0;i<60;i++){t.basicCooldown=1e9;u.basicCooldown=1e9;b.step(1/60);}
+  assert.ok(t.hp<t.maxHp,'the bent shot must reach the diagonal target');
+});
+
+test('a zombie melee skill waits until a large target is inside its real reach',()=>{
+  const b=new Duel({team:'zombies',ai:false,starter:false,autoChess:true,soloArena:true,seed:5});
+  const shield=b.addUnit('zombies','shield',1,4,3);
+  const nut=b.addUnit('plants','nut',1,4,1);
+  setUnitWorldPos(shield,-1.14,.54,b.arena);setUnitWorldPos(nut,-3.11,2.1,b.arena);
+  b.start();
+  nut.hp=nut.maxHp=1e6;nut.basicCooldown=1e9;shield.mp=shield.maxMp;
+  for(let i=0;i<180;i++){nut.basicCooldown=1e9;b.step(1/60);}
+  const windups=b.events.filter(e=>e.type==='skillWindup'&&e.id===shield.id).length;
+  assert.ok(b.events.some(e=>e.type==='skillRelease'&&e.id===shield.id),'shield bash must release on the Wall-nut');
+  assert.equal(windups,1,'no rejected windups before the release');
+});
+
+test('auto contact only pairs the caster with its chosen target, and only inside the call',()=>{
+  const caster={id:1,team:'zombies',hp:10,lane:4.4,x:-1},target={id:2,team:'plants',hp:10,lane:5.8,x:-3};
+  const bystander={id:3,team:'zombies',hp:10,lane:4.4,x:-1};
+  assert.ok(laneGap(caster,target)>0);
+  withAutoContact(caster,target,()=>{
+    assert.equal(laneGap(caster,target),0);
+    assert.equal(xGap(target,caster),0);
+    assert.equal(laneGap({lane:caster.lane,x:caster.x},target),0,'a position record on the caster stands in for it');
+    assert.equal(laneGap({source:1,lane:9,x:9},target),0,'a cast record from the caster stands in for it');
+    assert.ok(laneGap(bystander,target)>0,'another live unit on the same spot does not');
+  });
+  assert.ok(laneGap(caster,target)>0);
 });

@@ -1,5 +1,5 @@
 import {RULES,cellX,laneZ} from './config.js';
-import {clampBoardX,columnAt,laneDistance,xDistance} from './board-occupancy.js';
+import {aimOffset,aimVector,clampBoardX,columnAt,laneDistance,xDistance} from './board-occupancy.js';
 import {startKnock} from './knock-motion.js';
 import {anchorFinale,finaleTargets,lockFinale,releaseFinale} from './finale-lock.js';
 import {CHOMPER,EPS,cellDistance,skillStrike} from './plant-skill-projectiles.js';
@@ -50,8 +50,13 @@ export function chompPhase(age,s=CHOMP_STARS[4]){
 }
 
 function biteTargets(b,cast,range,rows=0,ground=true){
+  const inReach=t=>{
+    if(!cast.aim)return laneDistance(t,cast.lane)<=rows+.08&&forward(cast,t,range);
+    const offset=aimOffset(cast,t,cast.aim);
+    return t.id===cast.aimTarget&&Math.abs(offset.side)<=.60&&offset.ahead>=-.12&&offset.ahead<=range*RULES.cell+.45;
+  };
   return b.targets(cast.attack).filter(t=>!t.invulnerable&&!t.jackRetreat&&
-    (!ground||!isAirborne(t,b.time))&&laneDistance(t,cast.lane)<=rows+.08&&forward(cast,t,range))
+    (!ground||!isAirborne(t,b.time))&&inReach(t))
     .sort((a,c)=>xDistance(a,cast.x)-xDistance(c,cast.x)||a.id-c.id);
 }
 
@@ -210,7 +215,8 @@ function tickTongue(b,u,cast,s,age){
     if(t&&biteTargets(b,cast,s.range).includes(t)){
       biteHit(b,cast,t,s.whipPower,s.whipPower,'chompWhip');
       cast.latched=t.hp>0;
-      if(cast.latched)startKnock(b,u,t,{x:u.x+u.direction*.89,lane:t.lane},
+      if(cast.latched)startKnock(b,u,t,{x:u.x+(cast.aim?.x??u.direction)*.89,
+        lane:cast.aim?u.lane+cast.aim.z*.89/RULES.laneGap:t.lane},
         {kind:'chompPull',duration:s.pull,airborne:false,keepExactLanding:true});
       b.emit('chompTongueContact',{id:u.id,target:t.id,x:t.x,lane:t.lane});
     }
@@ -236,6 +242,10 @@ export function tickChomper(b,u){
   if(!cast){
     if(!attained(b.time,u.chompReadyAt??0)||b.time+s.duration>b.timeLimit+EPS)return false;
     const attack=b.attackContext(u,star<=2),aim={x:u.x,lane:u.lane,direction:u.direction,attack};
+    if(star<=2&&u.autoSkillTarget){
+      aim.aim=aimVector(u,u.autoSkillTarget);
+      aim.aimTarget=u.autoSkillTarget.id;
+    }
     const targets=star===5?finaleTargets(b,u,{complete:true}):biteTargets(b,aim,s.range,star>=3?1:0,star!==4);
     if(!targets.length)return false;
     b.beginAbility(u);

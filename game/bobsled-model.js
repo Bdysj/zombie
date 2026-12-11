@@ -1,5 +1,6 @@
 import * as T from './three.js';
 import {laneZ} from './config.js';
+import {basicMeleePose} from './melee-basic.js';
 
 export const sledEase=(t,from,to)=>T.MathUtils.smoothstep(t,from,to);
 const mix=T.MathUtils.lerp;
@@ -174,14 +175,20 @@ export class SledModels{
   const c=u.sledCast,age=c?Math.max(0,phaseTime-c.start):0;
   const p=c?sledHeroPose(c,age):zero;
   const crewTime=c?.star===5&&age>=5.5&&age<5.8?c.start+5.5:time;
-  const walking=u.mode==='walk',biting=u.reserveActionAt!==undefined&&time-u.reserveActionAt<.38;
+  const basic=basicMeleePose(u.basicMelee,time);
+  const walking=u.mode==='walk',biting=basic||u.reserveActionAt!==undefined&&time-u.reserveActionAt<.38;
   const disbanded=u.sledDisbanded&&!c;
   const push=c?p.push:walking&&!u.sledOnIce&&!disbanded?1:0;
   const active=c||walking||biting;
   r.root.position.copy(base);
   r.root.position.x+=p.x;r.root.position.y+=p.y;r.root.position.z+=p.z;
+  if(basic){
+   const swing=u.basicMelee;
+   r.root.position.x+=swing.aimX*basic.reach;
+   r.root.position.z+=swing.aimZ*basic.reach;
+  }
   r.root.rotation.y=(u.direction<0?Math.PI:0)+p.yaw;
-  r.rack.rotation.set(p.bank,0,p.pitch);
+  r.rack.rotation.set(p.bank,0,p.pitch-(basic?.drive??0)*.09);
   r.rack.position.y=-.019*Math.sin(time*22)*(walking&&u.sledOnIce?1:0);
   const breakAt=u.sledDisbandedAt??time-.44;
   const breakup=disbanded?sledEase(time,breakAt,breakAt+.42):0;

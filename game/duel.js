@@ -12,10 +12,12 @@ import {BLOOM,FIREWORK,cancelBloomSkill,checkBloomCast,configureBloomTargets,fir
 import {configureShellTargets,pullShellProjectile,shellDamageFactor,tickShellZombie} from './shell-zombie-skill.js';
 import {RULES,PLANTS,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,cellX,laneZ,seededRandom,priceFor} from './config.js';
 import {nextLevelCost,rollShopStar,autochessNextLevelCost,autochessPopCap,autochessShopOdds} from './shop-rules.js';
+import {ROOM_ARENA,SOLO_ARENA,inArena} from './arena-layout.js';
+import * as Clash from './card-clash.js';
 import {AUTOCHESS,BOARD_MID_X,advanceToNextPrep,autoAttackRange,beginAutoCombat,checkAutoRoundEnd,
   findPrepTargetOrBlocker,gainAutoMana,initAutoChess,isCastingSkill,isConsumableUnit,isInPrepHalf,laneToZ,lockSkillTimers,
-  rollAutoCard,roundPoints,sellPriceFor,setUnitWorldPos,stepAutoBolt,stepAutoChessAI,stepAutoChessUnit,
-  teamPopCap,teamPopCount,unitBodyRadius,unitMaxMp,zToLane} from './autochess.js';
+  driftAutoShot,rollAutoCard,roundPoints,seedSoloFormation,sellPriceFor,setUnitWorldPos,stepAutoBolt,stepAutoChessAI,stepAutoChessUnit,
+  stepMeleeTrial,teamPopCap,teamPopCount,unitBodyRadius,unitMaxMp,usesAutoMelee,zToLane} from './autochess.js';
 import {doomBlocksPlant,stepDoom,syncDoomCraters} from './doom-skill.js';
 import {configurePotatoTargets,stepPotatoClones} from './potato-skill.js';
 import {CACTUS,configureCactusTargets,stepCactusShot,stepCactusWound} from './cactus-skill.js';
@@ -104,17 +106,24 @@ export function rosterStats(key,star,balance=BASELINE_BALANCE){
 }
 
 export class Duel{
- constructor({team='plants',ai=true,training=false,starter=true,fullBoard=false,autoChess=false,seed=718,balance=BASELINE_BALANCE,waterLanes,plantTerrain}={}){
-  this.fullBoard=fullBoard||autoChess;
+constructor({team='plants',ai=true,training=false,starter=true,fullBoard=false,autoChess=false,cardClash=false,soloArena=false,seed=718,balance=BASELINE_BALANCE,waterLanes,plantTerrain,deckId,customCards,decks,aiDeckId,waiting=false,skipMulligan=false,hotseat=false}={}){
+  if(cardClash)autoChess=false;
+  this.fullBoard=fullBoard||autoChess||Boolean(cardClash);
   this.autoChess=Boolean(autoChess);
+  this.soloArena=Boolean(autoChess&&soloArena&&!training);
+  this.arena=this.soloArena?SOLO_ARENA:ROOM_ARENA;
   this.balance=balance instanceof BalanceRules?balance:new BalanceRules(balance);
   this.waterLanes=waterLanes;
   this.plantTerrain=plantTerrain;
   this.criticalRandom=seededRandom(seed^0x71b845c3);
   this.regularCriticalRandom=seededRandom(seed^0xc2b2ae35);
   this.duel=true;this.playerTeam=team;this.aiTeam=ai?opposite(team):null;this.training=training;this.phase=training?'combat':'prep';this.time=0;this.combatStartedAt=0;this.garlicTime=0;this.units=[];this.occupiedCells=[];this.projectiles=[];this.zones=[];this.events=[];this.nextId=1;this.rng=seededRandom(seed);this.economy={plants:MATCH.startingCoins,zombies:MATCH.startingCoins};this.levels={plants:0,zombies:0};this.shops={plants:[],zombies:[]};this.incomeClock=0;this.aiClock=0;this.winner=null;this.resultReason='';this.rush=false;this.kills=0;this.source={types:ZOMBIES};
-  if(this.autoChess){
+  if(cardClash&&!training){
+   this.hotseat=Boolean(hotseat);
+   Clash.initCardClash(this,{deckId,customCards,decks,aiDeckId,waiting,skipMulligan});
+  }else if(this.autoChess){
    initAutoChess(this);
+   if(this.soloArena&&starter)seedSoloFormation(this);
   }else{
    for(const t of ['plants','zombies'])this.shops[t]=Array.from({length:4},(_,i)=>this.rollCard(t,i));
    if(starter)for(const t of ['plants','zombies'])for(const lane of [1,4,7])this.addUnit(t,t==='plants'?['pea','frost','bloom'][Math.floor(lane/3)]:'normal',1,lane,t==='plants'?1:5);
@@ -160,6 +169,7 @@ export class Duel{
  get timeLimit(){
   if(this.training)return Infinity;
   if(this.autoChess)return this.time+(this.phaseTimeLeft??0);
+  if(this.cardClash)return Infinity;
   return MATCH.duration;
  }
  get statuses(){return this.statusManager ??= new StatusManager(this);}
@@ -180,6 +190,7 @@ export class Duel{
   const wasInterrupted=this.autoChess&&this.phase==='combat'&&u.hp>0&&
    (u.manaWindup||u.manaCastActive&&isCastingSkill(u));
   delete u.manaWindup;
+  delete u.basicMelee;
   cancelSpecialPlant(this,u);
   finishFinalRoster(this,u);
   endMeleeCast(this,u,true);
@@ -268,12 +279,23 @@ export class Duel{
   return {source:u.id,targetTeam:blind?u.team:opposite(u.team),melee,airborne:isAirborne(u,this.time),
    ...(blind?{blindOrigin:{x:u.x,lane:u.lane}}:{})};
  }
- targets({source,targetTeam,melee,airborne,blindOrigin,includeArmor=false}){
-  return this.units.filter(target=>target.hp>0&&!target.jackRetreat&&(!isMireHidden(target,this.time)||isIlluminated(this,target))&&target.id!==source&&target.team===targetTeam&&
-   (includeArmor||!isPumpkin(target)||!pumpkinCompanion(this,target))&&
-   (!melee||!['base','support'].includes(plantSlot(target))||!this.plantSlots(target.lane,columnAt(target.x),target.team).main)&&
-   (!melee||isAirborne(target,this.time)===airborne)&&
-   (!blindOrigin||(laneDistance(target,blindOrigin.lane)===0&&xDistance(target,blindOrigin.x)<=BLIND_RANGE)));
+ // Pure predicate behind targets(): cheap team/hp/id checks run first so scans over many units
+ // reject most candidates before the costlier mire/pumpkin/layer/airborne checks.
+ isTarget(target,{source,targetTeam,melee,airborne,blindOrigin,includeArmor=false}){
+  if(target.team!==targetTeam||!(target.hp>0)||target.jackRetreat||target.id===source)return false;
+  if(target.mireCast&&isMireHidden(target,this.time)&&!isIlluminated(this,target))return false;
+  if(!includeArmor&&isPumpkin(target)&&pumpkinCompanion(this,target))return false;
+  if(melee){
+   const slot=plantSlot(target);
+   if((slot==='base'||slot==='support')&&this.plantSlots(target.lane,columnAt(target.x),target.team).main)return false;
+   if(isAirborne(target,this.time)!==airborne)return false;
+  }
+  return !blindOrigin||(laneDistance(target,blindOrigin.lane)===0&&xDistance(target,blindOrigin.x)<=BLIND_RANGE);
+ }
+ targets(attack){
+  const out=[];
+  for(const target of this.units)if(this.isTarget(target,attack))out.push(target);
+  return out;
  }
  basicProjectileTargets(attack){return [...this.targets(attack),...snorkelDecoys(this,attack)];}
  projectileTarget(id,attack){if(id!=null)return this.units.find(unit=>unit.id===id&&unit.hp>0&&!unit.jackRetreat)??snorkelDecoys(this,attack).find(unit=>unit.id===id);}
@@ -322,7 +344,28 @@ export class Duel{
   }
   if(target)u.direction=Math.sign(target.x-u.x)||u.direction;
  }
+ playCard(team,index,x,z){return Clash.playCard(this,team,index,x,z,rosterStats);}
+ cardPreviewAt(team,index,x,z){return Clash.cardPreviewAt(this,team,index,x,z);}
+ mulliganCard(team,index){
+  if(this.phase==='mulligan')return Clash.toggleOpeningMulligan(this,team,index);
+  return Clash.mulliganCard(this,team,index);
+ }
+ confirmMulligan(team){return Clash.confirmOpeningMulligan(this,team);}
+ castOverdrive(team){return Clash.castOverdrive(this,team);}
+ sendEmote(team,id){return Clash.sendEmote(this,team,id);}
+ selectDeck(team,deckId,cards){
+  if(!this.cardClash)return {ok:false,message:'当前模式没有卡组'};
+  if(!['waiting','mulligan'].includes(this.phase)||this.openingMulligan?.ready?.[team])return {ok:false,message:'开战后不能更换卡组'};
+  const res=Clash.selectCardClashDeck(this,team,Array.isArray(cards)&&cards.length?{deckId,customCards:cards}:deckId);
+  if(this.openingMulligan)this.openingMulligan.marked[team]=[];
+  return res;
+ }
+ summary(){return this.cardClash?Clash.matchSummary(this):null;}
  start(){
+  if(this.cardClash){
+   if(this.phase==='waiting'){this.phase='mulligan';return true;}
+   return Clash.startCardClashCombat(this);
+  }
   if(this.autoChess){
    if(this.phase!=='prep')return false;
    if(this.aiTeam)stepAutoChessAI(this);
@@ -348,6 +391,7 @@ export class Duel{
   return {ok:true,ready:{...this.ready}};
  }
  canArrange(){
+  if(this.cardClash)return false;
   if(this.autoChess)return !this.training&&this.phase==='prep';
   return !this.newsBlackout?.landed&&(this.training||((this.phase==='prep'||this.phase==='combat')&&this.combatTime<MATCH.rushAt));
  }
@@ -399,10 +443,17 @@ export class Duel{
   const incoming={team,...(team==='plants'?{kind:c.unit}:{type:c.unit}),star:c.star};
   return this.deploymentPreviewAt(incoming,x,z);
  }
+ deploymentBoundaryMessage(team,x,z,radius){
+  if(!inArena(x,z,radius,this.arena))return '请把单位的占地范围完整放在场地内';
+  if(!(this.soloArena&&team===this.playerTeam)&&!isInPrepHalf(team,x,z,radius,this.arena))
+   return '备战期只能在己方半场布阵，开战后可跨中线';
+  return null;
+ }
  deploymentPreviewAt(incoming,x,z){
   const {team}=incoming;
   const radius=unitBodyRadius(incoming),range=autoAttackRange(incoming);
-  if(!isInPrepHalf(team,x,z,radius))return {ok:false,message:'备战期只能在己方半场布阵，开战后可跨中线',radius,range};
+  const message=this.deploymentBoundaryMessage(team,x,z,radius);
+  if(message)return {ok:false,message,radius,range};
   const {mergeCandidate:q,blockers}=findPrepTargetOrBlocker(this,incoming,x,z);
   if(q)return {ok:true,incoming,q,x:q.x,z:laneToZ(q.lane),radius,range,slot:plantSlot(incoming)};
   if(blockers.length)return {ok:false,message:'同层单位占地重叠，请留出空间',radius,range};
@@ -420,7 +471,7 @@ export class Duel{
   let u=q;
   if(!u){
    u=this.addUnit(team,c.unit,c.star,zToLane(result.z),columnAt(result.x));
-   setUnitWorldPos(u,result.x,result.z);
+   setUnitWorldPos(u,result.x,result.z,this.arena);
    if(u.kind)u.terrainSupported=true;
    this.emit('plant',{id:u.id,x:u.x,lane:u.lane,kind:u.kind||'nut',card:u.kind??u.type,zombieType:u.type,star:u.star});
   }
@@ -433,7 +484,8 @@ export class Duel{
   if(!this.canArrange()||!u)return {ok:false,message:'备战阶段才可调整站位'};
   if(!Number.isFinite(x)||!Number.isFinite(z))return {ok:false,message:'落点无效'};
   const radius=unitBodyRadius(u),range=autoAttackRange(u);
-  if(!isInPrepHalf(team,x,z,radius))return {ok:false,message:'备战期只能在己方半场摆阵',radius,range};
+  const message=this.deploymentBoundaryMessage(team,x,z,radius);
+  if(message)return {ok:false,message,radius,range};
   const {mergeCandidate:q,blockers}=findPrepTargetOrBlocker(this,u,x,z,u.id);
   if(q)return {ok:true,u,q,merge:true,x:q.x,z:laneToZ(q.lane),radius,range};
   if(blockers.length>1)return {ok:false,message:'同层单位占地重叠，请留出空间',radius,range};
@@ -442,7 +494,7 @@ export class Duel{
    // Allow clean swap when dropping directly onto a single teammate if old spot fits them
    const oldX=u.x,oldZ=laneToZ(u.lane);
    const otherZ=laneToZ(other.lane);
-   if(!isInPrepHalf(team,oldX,oldZ,unitBodyRadius(other))||!isInPrepHalf(team,other.x,otherZ,radius))
+   if(this.deploymentBoundaryMessage(team,oldX,oldZ,unitBodyRadius(other))||this.deploymentBoundaryMessage(team,other.x,otherZ,radius))
     return {ok:false,message:'交换后有单位超出棋盘边界',radius,range};
    const {blockers:backBlockers}=findPrepTargetOrBlocker(this,other,oldX,oldZ,other.id);
    if(backBlockers.filter(b=>b.id!==u.id).length)return {ok:false,message:'同层单位占地重叠，无法交换',radius,range};
@@ -456,8 +508,8 @@ export class Duel{
   if(!res.ok)return res;
   const {u,q}=res;
   if(res.merge)return this.merge(q,u)?{ok:true,id:q.id}:{ok:false,message:'当前不能合并'};
-  if(res.swap&&q)setUnitWorldPos(q,res.oldX,res.oldZ);
-  setUnitWorldPos(u,res.x,res.z);
+  if(res.swap&&q)setUnitWorldPos(q,res.oldX,res.oldZ,this.arena);
+  setUnitWorldPos(u,res.x,res.z,this.arena);
   if(u.kind)syncPlantLayers(this);
   return {ok:true,id:u.id};
  }
@@ -500,7 +552,7 @@ export class Duel{
   }
   bench.splice(benchIndex,1);
   const u=this.addUnit(team,item.unit,item.star,zToLane(z),columnAt(x));
-  setUnitWorldPos(u,x,z);
+  setUnitWorldPos(u,x,z,this.arena);
   if(u.kind)u.terrainSupported=true;
   this.emit('plant',{id:u.id,x:u.x,lane:u.lane,kind:u.kind||'nut',card:u.kind??u.type,zombieType:u.type,star:u.star});
   return {ok:true,id:u.id};
@@ -687,6 +739,7 @@ export class Duel{
   if(!z||z.hp<=0||z.jackRetreat&&!commitFinale||!Number.isFinite(amount)||amount<0)return false;
   if(['sledVerdict','diggerVerdict','yetiVerdict','cobVerdict',GARLIC_VERDICT,'balloonVerdict','pogoVerdict','bungeeVerdict',PUMPKIN_VERDICT,KERNEL_VERDICT,CABBAGE_VERDICT,ROSTER_VERDICT,OFFENSE_VERDICT,ECONOMY_VERDICT,SPECIAL_VERDICT,...SUPPORT_VERDICTS,...SPIKE_VERDICTS].includes(z.finaleLock?.mark)&&feedback!==z.finaleLock.mark)commitFinale=false;
   if(!commitFinale&&!vanished&&(z.invulnerable||(!frostShatter&&!isIlluminated(this,z)&&(isMireHidden(z,this.time)||(!swallowed&&z.mireSink?.full)))))return false;
+  if(this.cardClash&&source!=null&&amount>0&&!this.training)Clash.creditUnitDamage(this,source,amount,z);
   const origin={source,sourceTeam:this.damageSources.get(source)??sourceTeam,
    ...(critical&&{critical}),...(feedback&&{feedback}),...(basicAttackId!==undefined&&{basicAttackId}),
    damageStatus:damageStatus??(cactusDrain?'bleed':frostShatter?'freeze':undefined)};
@@ -928,6 +981,7 @@ export class Duel{
  const jacks=this.units.filter(u=>u.hp>0&&u.jackCast?.star===4);
  for(const s of this.projectiles){
   if(s.done)continue;
+  if(s.autoDrift)driftAutoShot(this,s);
   const dt=!snorkels.length||shotPreparing(s)?elapsed:snorkelProjectileStep(this,s,elapsed,snorkels);
   if(s.done||jacks.length&&!shotPreparing(s)&&captureJackProjectile(this,s,dt,jacks)){
    reportProjectileContact(this,s,{surface:'intercept'});continue;
@@ -1045,7 +1099,7 @@ export class Duel{
   const held=Math.max(0,Math.min(this.time,stop.until)-Math.max(this.time-dt,stop.started));
   if(!held)return;
   // Unit motions keep their current pose. Effects already released have their own clocks.
-  for(const motion of [unit.manaWindup,unit.meleeCast,unit.knockFlight,unit.danceCast,unit.kingCast,unit.kingRise,unit.dolphinCast,unit.snorkelCast,unit.jackCast,unit.flagCast,unit.woodlandBasic,(['melee',THREEPEATER,BLOOM,KERNEL,CABBAGE,...SUPPORT_PLANTS,...OFFENSE_PLANTS,...ECONOMY_PLANTS,...SPECIAL_PLANTS,...SKILL_PLANTS,...FORTRESS_PLANTS].includes(unit.skill?.kind)||[DOOM_SHROOM,...MELON_PLANTS].includes(unit.skill?.kind)&&unit.skill.star<5||unit.skill?.kind===WOODLAND_MUSHROOM&&unit.skill.star!==3)?unit.skill:null,unit.impAction,unit.pixelCast,unit.charge,unit.redFlash,
+  for(const motion of [unit.basicMelee,unit.manaWindup,unit.meleeCast,unit.knockFlight,unit.danceCast,unit.kingCast,unit.kingRise,unit.dolphinCast,unit.snorkelCast,unit.jackCast,unit.flagCast,unit.woodlandBasic,(['melee',THREEPEATER,BLOOM,KERNEL,CABBAGE,...SUPPORT_PLANTS,...OFFENSE_PLANTS,...ECONOMY_PLANTS,...SPECIAL_PLANTS,...SKILL_PLANTS,...FORTRESS_PLANTS].includes(unit.skill?.kind)||[DOOM_SHROOM,...MELON_PLANTS].includes(unit.skill?.kind)&&unit.skill.star<5||unit.skill?.kind===WOODLAND_MUSHROOM&&unit.skill.star!==3)?unit.skill:null,unit.impAction,unit.pixelCast,unit.charge,unit.redFlash,
    unit.redPunch,unit.redAscend,unit.zomboniCast,unit.newsTear,unit.reserveCast,unit.almanacCast,
    unit.poleCast&&!unit.poleCast.launched?unit.poleCast:null]){
     if(!motion)continue;
@@ -1103,8 +1157,22 @@ export class Duel{
   for(const u of this.units)if(u.hp<=0)this.rememberPlantCells(u);
   this.units=this.units.filter(u=>u.hp>0);
  }
- step(dt){if(dt<=0)return;if(this.phase==='prep'){this.stepPrep(dt);return;}if(this.autoChess&&this.phase==='settlement'){this.phaseTimeLeft=Math.max(0,(this.phaseTimeLeft??0)-dt);if(this.phaseTimeLeft<=1e-8)advanceToNextPrep(this);return;}if(this.phase!=='combat')return;if(this.autoChess){this.phaseTimeLeft=Math.max(0,(this.phaseTimeLeft??AUTOCHESS.combatDuration)-dt);this.time+=dt;this.garlicTime+=dt;}else{if(!this.training)dt=Math.min(dt,Math.max(0,this.timeLimit-this.time));this.time+=dt;this.garlicTime+=dt;const was=this.rush;this.rush=this.combatTime>=MATCH.rushAt;if(!was&&this.rush)this.emit('rush');this.incomeClock+=dt;while(this.incomeClock>=1){this.incomeClock--;if(!this.rush)for(const t of ['plants','zombies'])this.economy[t]+=MATCH.income;}
-  this.aiClock+=dt;if(this.aiClock>=2.5){this.aiClock=0;this.aiStep();}}
+ stepClashPrelude(dt){
+  if(this.phase==='mulligan'){Clash.stepOpeningMulligan(this,dt);return 0;}
+  if(this.phase!=='combat'&&this.phase!=='overtime')return 0;
+  const used=Clash.stepCardClashClockAndEnergy(this,dt);
+  if(this.aiTeam)Clash.stepCardClashAI(this,rosterStats,this.aiTeam);
+  if(this.autoPilot)for(const t of this.autoPilot)Clash.stepCardClashAI(this,rosterStats,t);
+  if(!(used>0))Clash.checkCardClashMatchTransition(this);
+  return used;
+ }
+ step(dt){if(dt<=0)return;if(this.cardClash&&!this.training){dt=this.stepClashPrelude(dt);if(!(dt>0))return;}else{if(this.phase==='prep'){this.stepPrep(dt);return;}if(this.autoChess&&this.phase==='settlement'){this.phaseTimeLeft=Math.max(0,(this.phaseTimeLeft??0)-dt);if(this.phaseTimeLeft<=1e-8)advanceToNextPrep(this);return;}if(this.phase!=='combat')return;if(this.autoChess){this.phaseTimeLeft=Math.max(0,(this.phaseTimeLeft??AUTOCHESS.combatDuration)-dt);this.time+=dt;this.garlicTime+=dt;}else{if(!this.training)dt=Math.min(dt,Math.max(0,this.timeLimit-this.time));this.time+=dt;this.garlicTime+=dt;const was=this.rush;this.rush=this.combatTime>=MATCH.rushAt;if(!was&&this.rush)this.emit('rush');this.incomeClock+=dt;while(this.incomeClock>=1){this.incomeClock--;if(!this.rush)for(const t of ['plants','zombies'])this.economy[t]+=MATCH.income;}
+  this.aiClock+=dt;if(this.aiClock>=2.5){this.aiClock=0;this.aiStep();}}}
+if(this.training&&this.lab?.action==='basic'){
+   const host=this.demoHost;
+   if(host)stepMeleeTrial(this,host,dt);
+   return;
+  }
   this.statuses.stepFields();
   stepFortressFields(this);
   syncPlantLayers(this);stepPlanternPassives(this);
@@ -1115,7 +1183,7 @@ export class Duel{
   syncDoomCraters(this);
   for(const u of this.units){
    u.rebirthLeft=Math.max(0,u.rebirthLeft-dt);
-   if(!this.autoChess)startGarlic(this,u);
+    if(!this.autoChess&&!this.cardClash)startGarlic(this,u);
    if(u.kingRise?.end<=this.time)delete u.kingRise;
    if(u.hp>0&&u.classicRetireAt)finishClassicWind(this,u);
    if(u.reserveCharm?.until<=this.time){
@@ -1165,6 +1233,10 @@ export class Duel{
     cancelDancer(this,u);cancelKing(this,u);
    }
    if(u.hp<=0||u.reserveCharm?.special||u.supportLostAt!==undefined)continue;
+   if(this.cardClash&&!this.training){
+    Clash.stepCardClashUnit(this,u,dt,runNativeUnit);
+    continue;
+   }
    if(this.autoChess){
     stepAutoChessUnit(this,u,dt,runNativeUnit);
     continue;
@@ -1198,6 +1270,7 @@ export class Duel{
   stepChomperPools(this);
   this.plantFields=this.plantFields.filter(field=>!field.done&&field.end>this.time+1e-8);
   this.stepShots(dt);
+  if(this.cardClash&&!this.training)Clash.stepFortressProjectiles(this);
   stepVines(this,dt);
   stepDoom(this);
   stepPotatoClones(this);
@@ -1233,12 +1306,18 @@ export class Duel{
   stepSpecialFrost(this);
   syncPlantLayers(this);
   for(const u of this.units){
-   if(!this.fullBoard&&u.team==='zombies'&&u.x<cellX(0))u.x=Math.max(RULES.defenseX,u.x);
+   if(this.soloArena||this.cardClash&&!this.training)setUnitWorldPos(u,u.x,laneToZ(u.lane),this.arena);
+   else if(!this.fullBoard&&u.team==='zombies'&&u.x<cellX(0))u.x=Math.max(RULES.defenseX,u.x);
    else keepOnBoard(u);
    if(u.hp<=0)recordFallenGuard(this,u);
   }
   for(const u of this.units)if(u.hp<=0)this.rememberPlantCells(u);
+  if(this.cardClash&&!this.training)for(const u of this.units)if(u.hp<=0)Clash.creditUnitDeath(this,u);
   this.units=this.units.filter(u=>u.hp>0);
+  if(this.cardClash&&!this.training){
+   Clash.checkCardClashMatchTransition(this);
+   return;
+  }
   if(this.autoChess&&!this.training){
    checkAutoRoundEnd(this);
    return;
@@ -1296,6 +1375,16 @@ export class Duel{
   }
  }
  spawnDemoTargets(){const host=this.demoHost;if(!host)return;
+  if(this.lab.action==='basic'){
+   const team=opposite(host.team);
+   const target=this.addUnit(team,team==='plants'?'nut':'normal',1,host.lane,host.col+host.direction);
+   // Offset the dummy slightly in depth so the preview shows a real diagonal attack.
+   const range=autoAttackRange(host);
+   const distance=Math.min(1.55,unitBodyRadius(host)+unitBodyRadius(target)+range*.32);
+   setUnitWorldPos(target,host.x+host.direction*distance,laneToZ(host.lane)+Math.min(range,.38),this.arena);
+   Object.assign(target,{hp:100000,maxHp:100000,speed:0,damage:0});
+   return;
+  }
   if(!this.lab.status&&SPECIAL_PLANTS.includes(host.abilityId)){configureSpecialTrial(this,host);return;}
   if(this.lab.catalog==='zombies'&&!this.lab.status&&hasFinalRoster(host.type)){configureFinalRosterTrial(this,host);return;}
   if(host.type===DOLPHIN_RIDER&&this.lab.catalog==='zombies'&&!this.lab.status){configureDolphinTargets(this,host);return;}
@@ -1398,12 +1487,18 @@ export class Duel{
    return;
   }
   for(let lane=0;lane<9;lane++){const z=this.addUnit(opposite(host.team),host.team==='plants'?'normal':'pea',1,lane,Math.max(0,Math.min(6,host.col+host.direction*(host.range<=1.7?1:host.range<=4.5?2:4))));z.hp=z.maxHp=3000;z.speed=0;z.damage=0;z.abilityId='bite';z.range=0;}}
- configureLab({kind='pea',star=5,host='native',catalog='plants',status=''}={}){this.training=true;this.phase='combat';this.time=0;this.combatStartedAt=0;this.garlicTime=0;this.specialReady={};this.specialFrost=[];this.units=[];this.occupiedCells=[];this.projectiles=[];this.zones=[];this.frostFields=[];this.vineFragments=[];this.vineRollers=[];this.doomCraters=[];this.doomCasts=[];this.doomNuke=null;this.potatoClones=[];this.repeaterVines=[];this.gatlingFields=[];this.dolphinWater=[];this.snorkelWater=[];this.jackPayloads=[];this.plantFields=[];this.seaRites=[];this.starRites=[];this.chompRites=[];this.gloomRites=[];this.fortressRites=[];this.melonRites=[];this.garlicCasts=[];this.mires=[];this.newsSheets=[];this.newsBlackout=null;this.poleShots=[];this.statusFields=[];this.zomboniSnow=[];this.zomboniRingouts=[];this.pixelFoils=[];this.redRingouts=[];this.impTornUntil=0;this.events=[];const key=catalog==='zombies'?kind:host==='native'?kind:host,team=ZOMBIES[key]?'zombies':'plants',u=this.addUnit(team,key,star,4,team==='plants'?1:5);this.lab={kind,star,host,catalog,hostId:u.id,status:Object.hasOwn(STATUS_TRIALS,status)?status:''};this.playerTeam=team;u.invulnerable=this.lab.status!=='lastStand';if(catalog!=='zombies'){u.abilityId=kind;u.range=PLANTS[kind].range;u.speed=0;}this.demoTargets();this.events=[];}
+ configureLab({kind='pea',star=5,host='native',catalog='plants',status='',action='skill'}={}){this.training=true;this.phase='combat';this.time=0;this.combatStartedAt=0;this.garlicTime=0;this.specialReady={};this.specialFrost=[];this.units=[];this.occupiedCells=[];this.projectiles=[];this.zones=[];this.frostFields=[];this.vineFragments=[];this.vineRollers=[];this.doomCraters=[];this.doomCasts=[];this.doomNuke=null;this.potatoClones=[];this.repeaterVines=[];this.gatlingFields=[];this.dolphinWater=[];this.snorkelWater=[];this.jackPayloads=[];this.plantFields=[];this.seaRites=[];this.starRites=[];this.chompRites=[];this.gloomRites=[];this.fortressRites=[];this.melonRites=[];this.garlicCasts=[];this.mires=[];this.newsSheets=[];this.newsBlackout=null;this.poleShots=[];this.statusFields=[];this.zomboniSnow=[];this.zomboniRingouts=[];this.pixelFoils=[];this.redRingouts=[];this.impTornUntil=0;this.events=[];
+  const basic=action==='basic'&&usesAutoMelee(kind);
+  const key=basic||catalog==='zombies'||host==='native'?kind:host;
+  const team=ZOMBIES[key]?'zombies':'plants',u=this.addUnit(team,key,star,4,team==='plants'?1:5);
+  this.lab={kind,star,host,catalog,hostId:u.id,action:basic?'basic':'skill',status:!basic&&Object.hasOwn(STATUS_TRIALS,status)?status:''};
+  this.playerTeam=team;u.invulnerable=this.lab.status!=='lastStand';if(catalog!=='zombies'){u.abilityId=kind;u.range=PLANTS[kind].range;u.speed=0;}this.demoTargets();this.events=[];}
  snapshot(team){
   const hideEnemy=this.autoChess&&this.phase==='prep'&&team;
   const visibleUnits=hideEnemy?this.units.filter(u=>u.team===team):this.units;
   const opponentGhosts=hideEnemy?(this.lastRoundFormation?.[opposite(team)]??[]):[];
   return {duel:true,fullBoard:this.fullBoard,autoChess:this.autoChess,playerTeam:team,aiTeam:this.aiTeam,training:this.training,phase:this.phase,time:this.time,combatStartedAt:this.combatStartedAt,garlicTime:this.garlicTime,units:visibleUnits,opponentGhosts,occupiedCells:this.occupiedCells,waterLanes:this.waterLanes,plantTerrain:this.plantTerrain,projectiles:this.projectiles,zones:this.zones,frostFields:this.frostFields,vineFragments:this.vineFragments,vineRollers:this.vineRollers,doomCraters:this.doomCraters,doomCasts:this.doomCasts,doomNuke:this.doomNuke,specialReady:this.specialReady,specialFrost:this.specialFrost,potatoClones:this.potatoClones,repeaterVines:this.repeaterVines,gatlingFields:this.gatlingFields,dolphinWater:this.dolphinWater,snorkelWater:this.snorkelWater,jackPayloads:this.jackPayloads,plantFields:this.plantFields,seaRites:this.seaRites,starRites:this.starRites,chompRites:this.chompRites,gloomRites:this.gloomRites,fortressRites:this.fortressRites,melonRites:this.melonRites,garlicCasts:this.garlicCasts,mires:this.mires,newsSheets:this.newsSheets,newsBlackout:this.newsBlackout,poleShots:this.poleShots,statusFields:this.statusFields,zomboniSnow:this.zomboniSnow,zomboniRingouts:this.zomboniRingouts,pixelFoils:this.pixelFoils,redRingouts:this.redRingouts,nextId:this.nextId,economy:this.economy,levels:{...this.levels},shops:{[team]:this.shops[team]?.slice()??[]},winner:this.winner,resultReason:this.resultReason,rush:this.rush,kills:this.kills,
-   ...(this.autoChess?{round:this.round,maxRounds:this.maxRounds,scores:{...this.scores},phaseTimeLeft:this.phaseTimeLeft,ready:{...this.ready},ascensionUsed:{...this.ascensionUsed},ascensionRound:AUTOCHESS.ascensionRound,ascensionCost:AUTOCHESS.ascensionCost,bench:{[team]:(this.bench[team]??[]).map(x=>({...x}))},popCount:team?teamPopCount(this,team):0,popCap:team?teamPopCap(this,team):4,lastRoundResult:this.lastRoundResult,roundHistory:this.roundHistory.slice(),roundStartMaxHp:{...this.roundStartMaxHp}}:{})};
+    ...(this.cardClash&&!this.training?{...Clash.snapshotCardClash(this,team),crowns:{...this.crowns}}:{}),
+    ...(this.autoChess?{round:this.round,maxRounds:this.maxRounds,scores:{...this.scores},phaseTimeLeft:this.phaseTimeLeft,ready:{...this.ready},ascensionUsed:{...this.ascensionUsed},ascensionRound:AUTOCHESS.ascensionRound,ascensionCost:AUTOCHESS.ascensionCost,bench:{[team]:(this.bench[team]??[]).map(x=>({...x}))},popCount:team?teamPopCount(this,team):0,popCap:team?teamPopCap(this,team):4,lastRoundResult:this.lastRoundResult,roundHistory:this.roundHistory.slice(),roundStartMaxHp:{...this.roundStartMaxHp}}:{})};
  }
 }

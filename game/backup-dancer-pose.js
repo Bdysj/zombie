@@ -2,19 +2,27 @@ import * as T from './three.js';
 import {DANCE,danceProgress as p} from './backup-dancer-skill.js';
 
 const PI=Math.PI,TAU=PI*2;
-const sizes=[[113,124],[104,124],[124,109],[88,124],[96,124],[117,124],[89,124],[68,124],[124,116],[124,101]];
 
+// Fully 3D parts kit for the backup-dancer echo rigs (no 2D atlas). Indices keep the old layout:
+// 0 head, 1 torso, 2 hips, 3 upper arm, 4 forearm, 5 fist, 6 pointing hand, 7 thigh, 8 shin, 9 shoe.
 export function dancerParts(){
-  const map=new T.TextureLoader().load(new URL('./assets/character-catalog/classic-zombies/backup-dancer-parts.png',import.meta.url).href);
-  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  const geometry=sizes.map(([w,h],i)=>{
-    const plane=new T.PlaneGeometry(1,1),uv=plane.getAttribute('uv');
-    const left=(i%5*128+2.5)/640,top=1-(Math.floor(i/5)*128+2.5)/256;
-    const right=left+(w-1)/640,bottom=top-(h-1)/256;
-    uv.setXY(0,left,top);uv.setXY(1,right,top);uv.setXY(2,left,bottom);uv.setXY(3,right,bottom);
-    return plane;
-  });
-  return {map,geometry,lens:new T.CircleGeometry(1,18),glint:new T.PlaneGeometry(1,1)};
+  const limb=new T.CapsuleGeometry(.32,.42,4,10);
+  const geometry=[
+    new T.SphereGeometry(.42,18,14),          // head
+    new T.BoxGeometry(.8,.9,.55),             // torso (disco jacket)
+    new T.BoxGeometry(.85,.8,.6),             // hips
+    limb,                                     // upper arm
+    limb.clone(),                             // forearm
+    new T.SphereGeometry(.38,12,10),          // fist
+    new T.ConeGeometry(.3,1,10),              // pointing hand
+    limb.clone(),                             // thigh
+    limb.clone(),                             // shin
+    new T.BoxGeometry(.9,.55,.6),             // shoe
+  ];
+  // `map.image` stays null: the main dancer is drawn by its registered 3D model, so
+  // backup-dancer-vfx only shows the tinted echo rigs built here.
+  const map={image:null,dispose(){}};
+  return {map,geometry,lens:new T.SphereGeometry(1,12,8),glint:new T.BoxGeometry(1,1,.2)};
 }
 
 function joint(parent,x=0,y=0,z=0){
@@ -24,21 +32,24 @@ function joint(parent,x=0,y=0,z=0){
 export function dancerRig(parts,color=0xffffff){
   const root=new T.Group(),facing=joint(root),body=joint(facing),hips=joint(body,0,.60);
   const torso=joint(hips,0,.12),head=joint(torso,-.027,.35,.023);
-  const material=new T.MeshBasicMaterial({map:parts.map,color,alphaTest:.07,transparent:true,depthWrite:false,
-    toneMapped:false,side:T.DoubleSide});
+  const material=new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.55,roughness:.4,metalness:.2,
+    transparent:true,depthWrite:false});
   const staticOrder=color===0xffffff?2:1;
   const part=(parent,id,w,h,x,y,z)=>{
     const node=new T.Mesh(parts.geometry[id],material);
-    node.scale.set(w,h,1);node.position.set(x,y,z);node.renderOrder=staticOrder;parent.add(node);return node;
+    node.scale.set(w,h,Math.min(w,h)*.85);node.position.set(x,y,z);node.renderOrder=staticOrder;
+    node.userData.borrowedGeometry=true;parent.add(node);return node;
   };
   part(hips,2,.31,.27,.011,-.025,0);
   part(torso,1,.39,.46,.034,.145,.012);
   part(head,0,.50,.55,-.038,.16,.04);
-  const lenses=new T.MeshBasicMaterial({color:0x141529,transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide});
-  const reflection=new T.MeshBasicMaterial({color:0xacbcf4,transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide});
+  const lenses=new T.MeshStandardMaterial({color:0x141529,roughness:.15,metalness:.6,transparent:true,depthWrite:false});
+  const reflection=new T.MeshBasicMaterial({color:0xacbcf4,transparent:true,depthWrite:false,toneMapped:false});
   for(const [x,w] of [[-.197,.054],[-.071,.077]]){
-    const node=new T.Mesh(parts.lens,lenses);node.scale.set(w,.039,1);node.position.set(x,.151,.050);node.renderOrder=staticOrder+1;head.add(node);
-    const shine=new T.Mesh(parts.glint,reflection);shine.scale.set(w*.9,.009,1);shine.position.set(x,.164,.051);shine.rotation.z=.43;shine.renderOrder=staticOrder+1;head.add(shine);
+    const node=new T.Mesh(parts.lens,lenses);node.scale.set(w,.039,.02);node.position.set(x+.1,.16,.21);node.renderOrder=staticOrder+1;
+    node.userData.borrowedGeometry=true;head.add(node);
+    const shine=new T.Mesh(parts.glint,reflection);shine.scale.set(w*.9,.009,.01);shine.position.set(x+.1,.173,.225);shine.rotation.z=.43;shine.renderOrder=staticOrder+1;
+    shine.userData.borrowedGeometry=true;head.add(shine);
   }
   const arms=[0,1].map(i=>{
     const upper=joint(torso,i===0?.058:-.105,.25,i===0?-.022:.043);

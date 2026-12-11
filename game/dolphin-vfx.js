@@ -44,6 +44,24 @@ function breakerGeometry(depth,direction){
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);return geo;
 }
 
+// Procedural 3D water-dolphin body (faces +X), shared by all phantoms.
+function dolphinGeometries(){
+  const body=new T.SphereGeometry(1,24,16);
+  const beak=new T.ConeGeometry(1,1,14);beak.rotateZ(-Math.PI/2);
+  const fin=new T.ConeGeometry(1,1,10);
+  const fluke=new T.SphereGeometry(1,12,8);
+  return {body,beak,fin,fluke};
+}
+
+const WATER_VERTEX=`varying vec3 vN;varying vec3 vP;
+  void main(){vN=normalize(normalMatrix*normal);vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;
+  gl_Position=projectionMatrix*viewMatrix*w;}`;
+const WATER_FRAGMENT=`varying vec3 vN;varying vec3 vP;uniform float t,alpha;uniform vec3 tint;
+  void main(){float fres=pow(1.-abs(vN.z),2.);
+  float current=pow(.5+.5*sin(vP.x*9.+vP.y*7.+vP.z*5.+t*12.),3.);
+  vec3 light=mix(tint,vec3(.80,.98,1.),clamp(fres*.85+current*.35,0.,1.));
+  gl_FragColor=vec4(light,alpha*(.38+.62*max(fres,current)));}`;
+
 export class DolphinVFX{
   actors=new Map();
   waters=new Map();
@@ -51,20 +69,29 @@ export class DolphinVFX{
   constructor(world){
     this.world=world;this.bursts=new StageBursts(world);
     this.droplet=new T.IcosahedronGeometry(1,0);
-    this.texture=new T.TextureLoader().load(new URL('./assets/character-catalog/classic-zombies/dolphin-water-phantom.png',import.meta.url).href);
-    this.texture.colorSpace=T.SRGBColorSpace;
+    this.dolphin=dolphinGeometries();
   }
 
+  // 3D translucent water dolphin. The Group carries `.material` (shared ShaderMaterial with
+  // t/alpha/tint uniforms) so drawGhost/releaseStage keep working as before.
   phantom(){
-    return fieldMesh(new T.PlaneGeometry(1.58,1),`uniform sampler2D art;
-      void main(){vec4 shade=texture2D(art,q);if(shade.a<.035)discard;
-      vec2 d=max(fwidth(q)*1.8,vec2(.003));
-      float edge=1.-min(texture2D(art,q-d).a,texture2D(art,q+d).a);
-      float current=pow(.5+.5*sin(q.x*62.+q.y*32.+t*12.),3.);
-      vec3 light=mix(tint,vec3(.80,.98,1.),clamp(shade.r*.72+edge*.70+current*.32,0.,1.));
-      gl_FragColor=vec4(light,shade.a*alpha*(.55+.45*max(edge,current)));}`,{
-      color:0x1977f2,blending:T.NormalBlending,extra:{art:{value:this.texture}}
-    });
+    const material=new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,blending:T.NormalBlending,
+      uniforms:{t:{value:0},alpha:{value:0},tint:{value:new T.Color(0x1977f2)}},
+      vertexShader:WATER_VERTEX,fragmentShader:WATER_FRAGMENT});
+    const root=new T.Group(),g=this.dolphin;
+    const add=(geo,pos,scale,rot=[0,0,0])=>{
+      const m=new T.Mesh(geo,material);m.position.set(...pos);m.scale.set(...scale);m.rotation.set(...rot);
+      m.userData.borrowedGeometry=true;root.add(m);return m;
+    };
+    add(g.body,[0,0,0],[.6,.22,.22]);
+    add(g.body,[.36,.06,0],[.24,.17,.17]);
+    add(g.beak,[.68,.02,0],[.2,.07,.07]);
+    add(g.fin,[-.05,.27,0],[.09,.22,.035],[0,0,.55]);
+    for(const s of [-1,1])add(g.fin,[.2,-.12,s*.17],[.06,.16,.025],[s*.9,0,2.2]);
+    add(g.body,[-.56,.02,0],[.14,.09,.09]);
+    for(const s of [-1,1])add(g.fluke,[-.74,.05,s*.12],[.13,.03,.11],[0,s*.5,.25]);
+    root.material=material;
+    return root;
   }
 
   droplets(){
@@ -114,9 +141,9 @@ export class DolphinVFX{
   }
 
   drawGhost(node,x,y,z,direction,size,alpha,time,roll=0,yaw=0){
-    node.position.set(x,y,z);node.quaternion.copy(this.world.camera.quaternion);
-    node.rotateY(yaw);node.rotateZ(roll*direction);
-    node.scale.set(-direction*size,size,1);
+    node.position.set(x,y,z);
+    node.rotation.set(0,(direction<0?Math.PI:0)+yaw,0);node.rotateZ(roll);
+    node.scale.setScalar(size);
     node.material.uniforms.alpha.value=alpha;node.material.uniforms.t.value=time;
   }
 
@@ -184,7 +211,7 @@ export class DolphinVFX{
       focus.position.y=.11;
       secondary=ring(BLUE,1,.047);secondary.position.y=.15;
     }
-    root.add(focus,secondary);this.world.bloom.mark(focus);this.world.scene.add(root);
+    root.add(focus,secondary);focus.traverse(node=>this.world.bloom.mark(node));this.world.scene.add(root);
     const entry={root,focus,secondary,dots};this.waters.set(effect.id,entry);return entry;
   }
 
@@ -244,5 +271,5 @@ export class DolphinVFX{
 
   get lit(){return this.actors.size||this.waters.size||this.bursts.live.length;}
   clear(){for(const map of [this.actors,this.waters]){for(const e of map.values())releaseStage(e.root);map.clear();}this.bursts.clear();}
-  dispose(){this.clear();this.bursts.dispose();this.droplet.dispose();this.texture.dispose();}
+  dispose(){this.clear();this.bursts.dispose();this.droplet.dispose();for(const geo of Object.values(this.dolphin))geo.dispose();}
 }

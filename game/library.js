@@ -12,7 +12,7 @@ import {BLOOM,BLOOM_STARS,bloomPhase} from './bloom-skill.js';
 import {SHELL_STARS,shellInfo} from './shell-zombie-skill.js';
 import {availableCatalogs,selectedCatalog,catalogCards} from './catalog-policy.js';
 import {ZOMBIES,rosterStats} from './duel.js';
-import {BASELINE_BALANCE} from './balance.js';
+import {BASELINE_BALANCE,autoBasicInterval} from './balance.js';
 import {BalancePanel} from './balance-panel.js';
 import {PLANTS,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,statsFor} from './config.js';
 import {mireSkillInfo} from './mire-zombie-skill.js';
@@ -65,16 +65,19 @@ import {STATUS_TRIALS} from './status-trial.js';
 import {chargerSkillInfo} from './charger-zombie-skill.js';
 import {SHIELD_STARS,shieldSkillInfo} from './shield-zombie-skill.js';
 import {CharacterPreview,characterPortrait,loadPreviewCharacters} from './character-preview.js';
+import {autoAttackRange,usesAutoMelee} from './autochess.js';
+import {basicMeleeProfile} from './melee-basic.js';
+import {ZOMBIE_MELEE} from './melee-cards.js';
 const $=id=>document.getElementById(id);
 export class Library{
  constructor(api){this.api=api;this.kind='frost';this.star=5;this.host='native';this.status='';this.open=true;this.catalog='plants';this.zombieKind='normal';this.lastTeam=null;
- this.balanceMode='baseline';
+ this.balanceMode='baseline';this.trialAction='skill';
  this.balancePanel=new BalancePanel($('library-intro'),{
   scenario:()=>$('skill-details').hidden?null:this.trialOptions(),
   preview:(mode,balance)=>this.demo(mode,balance)
  });
  this.characterPreview=new CharacterPreview($('character-preview'));this.previewCharacters=[];
- $('open-library').onclick=()=>this.show();$('close-library').onclick=()=>{this.open=false;this.characterPreview.clear();this.renderSelection();document.querySelector('.app').classList.add('sidebar-closed');$('open-library').focus();};
+ $('open-library').onclick=()=>this.show();$('close-library').onclick=()=>{this.hide();$('open-library').focus();};
  $('library-categories').onclick=e=>{const button=e.target.closest('[data-catalog]');if(button)this.show(button.dataset.catalog);};
  $('plant-list').onclick=e=>{
   const card=e.target.closest('button');
@@ -92,13 +95,16 @@ export class Library{
   if(kind)this.kind=kind;
   if(zombie)this.zombieKind=zombie;
   const character=this.previewCharacters.find(item=>item.id===(kind??zombie));
-  if(character)this.characterPreview.select(character);
+  if(character)this.characterPreview.select(character,usesAutoMelee(kind??zombie)?basicMeleeProfile(kind??zombie):null);
   this.render();
   if(character)$('character-preview').scrollIntoView({block:'nearest'});
   if(this.api.battle.training)this.demo();
  };
  $('star-picker').onclick=e=>{const button=e.target.closest('[data-star]');if(button){this.star=Number(button.dataset.star);this.render();if(this.api.battle.training)this.demo();}};
- $('skill-host').onchange=e=>{this.host=e.target.value;if(this.api.battle.training)this.demo();};$('replay-skill').onclick=()=>this.demo();$('return-match').onclick=()=>this.api.exitTrial();
+ $('skill-host').onchange=e=>{this.host=e.target.value;if(this.api.battle.training)this.demo();};
+ $('replay-skill').onclick=()=>{this.trialAction='skill';this.demo();};
+ $('preview-basic').onclick=()=>{this.trialAction='basic';this.demo();};
+ $('return-match').onclick=()=>{this.trialAction='skill';this.api.exitTrial();};
  for(const [label,positive,advanced] of [['负面',false,false],['高级负面',false,true],['正面',true,false],['高级正面',true,true]]){
   const group=document.createElement('optgroup');group.label=label;
   for(const [kind,spec] of Object.entries(STATUS_TYPES)){
@@ -110,8 +116,18 @@ export class Library{
  $('preview-upgrade').onclick=()=>{if(this.star<2||!this.demo())return;const b=this.api.battle,u=b.demoHost;u.star=this.star-1;const {damage,maxHp,interval}=rosterStats(u.kind||u.type,u.star,b.balance);Object.assign(u,{damage,maxHp,interval,hp:maxHp});b.merge(u,null);this.api.frame();};this.render();
  loadPreviewCharacters().then(characters=>{this.previewCharacters=characters;this.render();},()=>{$('character-catalog-status').hidden=false;});
  }
- show(catalog=this.catalog){this.catalog=selectedCatalog(catalog,this.api.team);this.open=true;document.querySelector('.app').classList.remove('sidebar-closed');this.render();$('library').scrollTop=0;if(matchMedia('(max-width:760px)').matches)$('library').scrollIntoView({block:'start'});}
- trialOptions(){return {catalog:this.catalog,kind:this.catalog==='zombies'?this.zombieKind:this.kind,star:this.star,host:this.host,status:this.status};}
+ show(catalog=this.catalog){this.catalog=catalog==='zombies'?'zombies':'plants';this.open=true;document.querySelector('.app').classList.remove('sidebar-closed');this.render();$('library').scrollTop=0;if(matchMedia('(max-width:760px)').matches)$('library').scrollIntoView({block:'start'});}
+ hide(){
+  this.open=false;
+  this.characterPreview.clear();
+  this.renderSelection();
+  document.querySelector('.app').classList.add('sidebar-closed');
+ }
+ trialOptions(){
+  const kind=this.catalog==='zombies'?this.zombieKind:this.kind;
+  const action=this.trialAction==='basic'&&usesAutoMelee(kind)?'basic':'skill';
+  return {catalog:this.catalog,kind,star:this.star,host:this.host,status:this.status,action};
+ }
  demo(mode=this.balanceMode,balance=mode==='draft'?this.balancePanel.draft(true):BASELINE_BALANCE){
   if(!balance)return false;
   this.balanceMode=mode;
@@ -170,12 +186,28 @@ export class Library{
   return `${target===u?'施法者':'目标'} · ${spec.name} ${seconds}秒${deferred}`;
  }
  render(){
-  this.catalog=selectedCatalog(this.catalog,this.api.team);this.lastTeam=this.api.team;const zombie=this.catalog==='zombies';$('welcome-trial').hidden=this.api.team==='zombies';$('welcome-zombies').hidden=this.api.team==='plants';
+  if(this.api.team!==this.lastTeam){
+   if(this.api.team==='plants'||this.api.team==='zombies')this.catalog=this.api.team;
+   this.lastTeam=this.api.team;
+  }
+  const zombie=this.catalog==='zombies';
+  $('welcome-trial').hidden=false;$('welcome-zombies').hidden=false;
   const category=zombie?'zombie':'plant';
   if(this.characterPreview.character&&this.characterPreview.character.category!==category)this.characterPreview.clear();
-  $('library').setAttribute('aria-label',zombie?'僵尸技能':'植物技能');$('library-title').textContent=zombie?'僵尸技能':'植物技能';$('library-eyebrow').textContent=zombie?'ZOMBIE SKILL ATLAS':'ENCHANTMENT ATLAS';$('library-intro').textContent=zombie?'选择僵尸与星级，查看技能并进入演示。':'技能可以附魔给任意植物或僵尸。';$('close-library').setAttribute('aria-label',zombie?'收起僵尸技能':'收起植物技能');
-  for(const button of $('library-categories').querySelectorAll('[data-catalog]')){button.hidden=!availableCatalogs(this.api.team).includes(button.dataset.catalog);button.setAttribute('aria-pressed',String(button.dataset.catalog===this.catalog));}
-  $('skill-host').closest('.field').hidden=zombie;$('replay-skill').closest('.lab-actions').hidden=false;
+  $('library').setAttribute('aria-label',zombie?'僵尸技能':'植物技能');$('library-title').textContent=zombie?'僵尸技能':'植物技能';$('library-eyebrow').textContent=zombie?'3D ZOMBIE ALMANAC':'3D PLANT ALMANAC';$('library-intro').textContent=zombie?'浏览全部 34 名 3D 僵尸模型动作，自由测试 1–5★ 技能演示。':'浏览全部 53 名 3D 植物模型动作，自由测试 1–5★ 技能演示。';$('close-library').setAttribute('aria-label',zombie?'收起僵尸技能':'收起植物技能');
+  for(const button of $('library-categories').querySelectorAll('[data-catalog]')){button.hidden=false;button.setAttribute('aria-pressed',String(button.dataset.catalog===this.catalog));}
+  const basicPreview=this.api.battle.lab?.action==='basic'&&this.api.battle.training;
+  const key=zombie?this.zombieKind:this.kind;
+  const basic=usesAutoMelee(key)?basicMeleeProfile(key):null;
+  const basicOnly=zombie&&ZOMBIES[key]?.ability===ZOMBIE_MELEE;
+  $('skill-host').closest('.field').hidden=zombie||basicPreview;
+  $('skill-status').closest('.field').hidden=basicPreview;
+  $('replay-skill').closest('.lab-actions').hidden=false;
+  $('replay-skill').hidden=basicOnly;
+  $('preview-basic').hidden=!basic;
+  $('preview-basic').textContent=basicPreview?'重播近身普攻':'演示近身普攻';
+  $('skill-basic-info').hidden=!basic||basicPreview;
+  if(basic)$('skill-basic-info').textContent=`近身普攻：${basic.name} · 前摇 ${basic.windup} 秒`;
   this.renderStatusDetail();
   $('star-picker').innerHTML=[1,2,3,4,5].map(n=>`<button data-star="${n}" aria-pressed="${n===this.star}">${n}星</button>`).join('');
   let skill,stats;
@@ -213,6 +245,10 @@ export class Library{
 
   }else{const s=statsFor(this.kind,this.star);skill=abilityInfo(this.kind,this.star,this.api.battle.balance);stats=`原生生命 ${Math.round(s.maxHp)} · 面板伤害 ${Math.round(s.damage)}`;$('plant-list').innerHTML=catalogCards('plants').map(k=>`<button data-kind="${k}">${this.api.portrait(k)}<span>${PLANTS[k].name}</span></button>`).join('');}
   this.renderPreviewCards(category);
+  if(this.open&&!this.characterPreview.character&&this.previewCharacters.length){
+   const activeChar=this.previewCharacters.find(item=>item.id===key);
+   if(activeChar)this.characterPreview.select(activeChar,basic);
+  }
   this.renderSelection();
   if(!zombie&&this.kind===REPEATER&&this.star===5)stats='每颗命中 · 当前生命 20% · 每目标最多 20 颗';
   const battle=this.api.battle,lab=battle.lab,host=battle.demoHost;
@@ -224,8 +260,14 @@ export class Library{
   if(!zombie&&this.kind===DOOM_SHROOM&&this.star<5)stats+=` · 技能基础攻击 ${Number((battle.balance??BASELINE_BALANCE).attackValue(DOOM_SKILL_BASE).toFixed(2))}`;
   if(!zombie&&this.kind===GARLIC)stats+=` · 技能基础攻击 ${battle.balance.attackValue(GARLIC_BASE)}`;
   if(!zombie&&this.kind===COB)stats+=` · 技能基础攻击 ${COB_SKILL_POWER}`;
+  if(basicOnly&&!basicPreview)skill={...skill,timing:'近身普攻 · 升星提升面板',note:'此角色没有独立的满蓝技能。'};
+  if(basicPreview&&host&&basic){
+   skill={name:`${basic.name} · 近身普攻`,timing:`前摇 ${basic.windup} 秒 · 普攻间隔 ${autoBasicInterval(host).toFixed(2)} 秒`,
+    steps:[`普攻距离 ${autoAttackRange(key).toFixed(2)}，从单位边缘计算`,'接触帧判定伤害，挥空后收招'],
+    note:'使用自走棋的普攻动作和命中规则。'};
+  }
   $('skill-name').textContent=skill.name;$('skill-stats').textContent=stats;$('skill-timing').textContent=skill.timing;$('skill-timing').hidden=!skill.timing;$('skill-steps').replaceChildren(...skill.steps.map((text,i)=>{const row=document.createElement('li'),number=document.createElement('b'),description=document.createElement('span');number.textContent=`0${i+1}`;description.textContent=text;row.append(number,description);return row;}));$('skill-note').textContent=skill.note;
-  $('preview-upgrade').disabled=this.star===1;$('return-match').hidden=!this.api.battle.training;$('replay-skill').textContent=this.api.battle.training?'重播技能':'进入技能演示';$('skill-phase').textContent=zombie?`${ZOMBIES[this.zombieKind].name} · ${this.star}星技能说明`:'选择技能后可进入独立演示';
+  $('preview-upgrade').disabled=this.star===1||basicPreview;$('return-match').hidden=!this.api.battle.training;$('replay-skill').textContent=this.api.battle.training&&!basicPreview?'重播技能':'进入技能演示';$('skill-phase').textContent=zombie?`${ZOMBIES[this.zombieKind].name} · ${this.star}星技能说明`:'选择技能后可进入独立演示';
  }
  update(){
   if(this.api.team!==this.lastTeam)this.render();
@@ -233,6 +275,11 @@ export class Library{
   $('return-match').hidden=!b.training;
   if(!b.training)return;
   const u=b.demoHost;
+  if(b.lab?.action==='basic'){
+   const swing=u?.basicMelee;
+   $('skill-phase').textContent=swing?(b.time<swing.hitAt?'普攻前摇':'命中后收招'):'等待下一次普攻';
+   return;
+  }
   if(b.lab?.kind===GARLIC&&(!b.lab.status||!u)){
    const cast=b.garlicCasts?.find(c=>c.source===b.lab.hostId);
    $('skill-phase').textContent=cast?garlicPhase(cast,b.garlicTime-cast.start):u?'出场准备':'已消耗 · 可重播技能';

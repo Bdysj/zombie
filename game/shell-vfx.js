@@ -24,9 +24,8 @@ export class ShellAssets{
   constructor(){
     this.geometry=shellGeometry();
     this.rock=new T.DodecahedronGeometry(1,0);
-    this.faceGeometry=new T.PlaneGeometry(.79,.87);
-    this.face=new T.TextureLoader().load('./game/assets/nut.png');
-    this.face.colorSpace=T.SRGBColorSpace;
+    // 3D carved wall-nut face (eyes, pupils, brows, mouth crease) replacing the old nut.png decal.
+    this.faceGeometry=new T.SphereGeometry(1,14,10);
   }
   make(world,parent){
     const heat={value:0},fracture={value:0},alpha={value:1};
@@ -60,14 +59,27 @@ export class ShellAssets{
           totalEmissiveRadiance+=mix(vec3(1.3,.29,.034),vec3(1.88,1.24,.66),fracture)*molten*(.56+seams.z*.8);`);
     };
     const root=new T.Group(),mesh=new T.Mesh(this.geometry,material);
-    const face=new T.Mesh(this.faceGeometry,new T.MeshStandardMaterial({map:this.face,color:0xe3b773,alphaTest:.27,
-      transparent:true,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-2}));
-    face.position.set(0,.014,.335);face.rotateX(-.05);face.scale.set(.93,.97,1);
+    const face=new T.Group();
+    const sclera=new T.MeshStandardMaterial({color:0xfff8e6,roughness:.35,transparent:true});
+    const dark=new T.MeshStandardMaterial({color:0x2a1a0c,roughness:.6,transparent:true});
+    const feature=(mat,x,y,z,sx,sy,sz,rz=0)=>{
+      const node=new T.Mesh(this.faceGeometry,mat);node.position.set(x,y,z);node.scale.set(sx,sy,sz);node.rotation.z=rz;
+      node.userData.borrowedGeometry=true;face.add(node);return node;
+    };
+    for(const s of [-1,1]){
+      feature(sclera,s*.12,.1,.36,.085,.1,.05);
+      feature(dark,s*.11,.09,.405,.04,.05,.02);
+      feature(dark,s*.13,.22,.36,.1,.022,.03,s*.25);
+    }
+    feature(dark,0,-.13,.39,.11,.018,.02);
+    face.position.set(0,.014,0);
+    face.setOpacity=value=>{sclera.opacity=dark.opacity=value;};
+    face.materials=[sclera,dark];
     root.add(mesh,face);parent.add(root);
     world.bloom.mark(mesh);
-    return {root,mesh,face,heat,fracture,alpha,dispose(){root.removeFromParent();mesh.material.dispose();face.material.dispose();}};
+    return {root,mesh,face,heat,fracture,alpha,dispose(){root.removeFromParent();mesh.material.dispose();for(const m of face.materials)m.dispose();}};
   }
-  dispose(){this.geometry.dispose();this.rock.dispose();this.faceGeometry.dispose();this.face.dispose();}
+  dispose(){this.geometry.dispose();this.rock.dispose();this.faceGeometry.dispose();}
 }
 
 class RockOrbits{
@@ -245,7 +257,7 @@ export class ShellChoreography{
     shell.root.position.copy(point);shell.root.visible=active; shell.root.scale.setScalar(size);
     shell.root.rotation.set(.08*Math.sin(clock*4.5),yaw,roll);
     shell.heat.value=heat;shell.fracture.value=fracture;shell.alpha.value=alpha;
-    shell.face.material.opacity=(1-smooth(heat,.32,.83))*alpha*.82;
+    shell.face.setOpacity((1-smooth(heat,.32,.83))*alpha*.82);
     shell.mesh.material.depthWrite=alpha>.92;
     this.shadow.position.set(point.x,.142,point.z);this.shadow.rotation.x=-Math.PI/2;
     setEnergy(this.shadow,{width:(.68+size*.56)*shadow,height:.50+size*.39,

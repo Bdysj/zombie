@@ -13,6 +13,8 @@ const RAPID_HITS={diggerPulse:.65,gatlingVolley:.82,dancerBeat:.96,threepeater:.
   pumpkinSkill:.82,pumpkinReflect:.50,spikeSkill:.82,spikeCounter:.54,cabbageSkill:.41,cabbagePrelude:.54,supportPrelude:.54,yetiSkill:1.17,
   'classic-ducky-tubeSkill':.45,'classic-cone-duckySkill':1.18,'classic-bucket-duckySkill':1.18};
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+// Hard ceiling on simultaneously floating labels; beyond it the oldest label is retired early.
+export const MAX_DAMAGE_LABELS = 96;
 
 function formatAmount(amount) {
   if (amount >= 1) return String(Math.round(amount));
@@ -46,6 +48,15 @@ export class DamageNumbers {
     this.targets = new Map();
     this.projected = new Vector3();
     this.lastSequence = 0;
+    this.count = 0;
+    this.spare = [];
+    // Reading clientWidth after the HUD wrote to the DOM forces a synchronous layout every frame;
+    // track the layer size with a ResizeObserver instead.
+    this.size = null;
+    if (typeof ResizeObserver === 'function') {
+      this.resize = new ResizeObserver(() => { this.size = null; });
+      this.resize.observe(this.layer);
+    }
   }
 
   event(event) {
@@ -82,7 +93,7 @@ export class DamageNumbers {
     }
     if(['cabbageVerdict','planternVerdict','soilVerdict'].includes(event.feedback))for(let i=labels.length-1;i>=0;i--){
       if(!['cabbagePrelude','supportPrelude'].includes(labels[i].group)||labels[i].source!==event.source)continue;
-      labels[i].element.remove();labels.splice(i,1);
+      this.retire(labels[i]);labels.splice(i,1);
     }
 
     // Combine repeated damage from one source within the display window.
@@ -96,19 +107,25 @@ export class DamageNumbers {
       event.at >= label.at && event.at - label.at < mergeWindow && label.age < (rapid&&group!=='repeaterStorm'?.75:.5));
     if (combined) {
       combined.amount += amount;
-      combined.element.textContent = formatAmount(combined.amount);
+      combined.text = formatAmount(combined.amount);
+      combined.element.textContent = combined.text;
       if (critical) {
         combined.element.setAttribute('data-critical', '');
-        if (combined.element.dataset.kind === 'normal') {
+        combined.critical = true;
+        if (combined.kind === 'normal') {
           combined.element.dataset.kind = 'critical';
+          combined.kind = 'critical';
           combined.life = CRITICAL_LIFETIME;
         }
       }
       return;
     }
 
-    const element = document.createElement('span');
+    if (this.count >= MAX_DAMAGE_LABELS) this.retireOldest();
+    const element = this.spare.pop() ?? document.createElement('span');
     element.className = 'damage-number';
+    element.removeAttribute('style');
+    element.removeAttribute('data-status');
     element.dataset.kind = kind;
     element.dataset.team = team;
     if(event.feedback==='yetiVerdict')element.style.color='#dfffff';
@@ -117,9 +134,11 @@ export class DamageNumbers {
       element.dataset.status = event.damageStatus;
       element.style.setProperty('--damage-color', statusColor);
     }
-    element.textContent = event.feedback==='soilHeal'?'+'+formatAmount(amount):formatAmount(amount);
+    const text = event.feedback==='soilHeal'?'+'+formatAmount(amount):formatAmount(amount);
+    element.textContent = text;
     if(event.feedback==='soilHeal')element.style.setProperty('--damage-color','#c4ff9a');
     this.layer.append(element);
+    this.count++;
 
     const actor = this.world.actors.entries.get(event.id);
     const finale=['dancerFinale','gatlingCollapse','threepeaterFinale','kingBlast','splitFinale','puffFinale'].includes(event.feedback);
@@ -127,23 +146,40 @@ export class DamageNumbers {
     let slot = 0;
     while (labels.some(label => label.slot === slot)) slot++;
     labels.push({
-      element, x: event.x, z: laneZ(event.lane), height, slot, age: 0,
+      element, x: event.x, z: laneZ(event.lane), height, slot, age: 0, kind, critical, text, transform: '', opacity: '', hidden: false,
       amount, at: event.at, source: event.source, group, vertical:/^(puff|gloom|spike|pumpkin|yeti|classic-(?:cone|bucket)-ducky)/.test(event.feedback??''),
       life: kind === 'critical' ? CRITICAL_LIFETIME : event.feedback==='threepeater' ? .77 : LIFETIME
     });
   }
 
+  retire(label) {
+    label.element.remove();
+    this.count = Math.max(0, this.count - 1);
+    if (this.spare.length < 64) this.spare.push(label.element);
+  }
+
+  retireOldest() {
+    let oldest = null, owner = null;
+    for (const labels of this.targets.values()) for (const label of labels)
+      if (!oldest || label.age / label.life > oldest.age / oldest.life) { oldest = label; owner = labels; }
+    if (!oldest) return;
+    this.retire(oldest);
+    owner.splice(owner.indexOf(oldest), 1);
+  }
+
   update(dt, reduced, keepClear=[]) {
     if (!this.targets.size) return;
-    this.layer.classList.toggle('damage-numbers--still', reduced);
-    const {clientWidth: width, clientHeight: height} = this.layer;
+    if (this.still !== reduced) { this.still = reduced; this.layer.classList.toggle('damage-numbers--still', reduced); }
+    if (!this.size || !this.resize) this.size = {width: this.layer.clientWidth, height: this.layer.clientHeight};
+    const {width, height} = this.size;
     for (const [id, labels] of this.targets) {
-      const hasCritical = labels.some(label => label.element.hasAttribute('data-critical'));
+      let hasCritical = false;
+      for (const label of labels) if (label.critical) { hasCritical = true; break; }
       for (let i = labels.length - 1; i >= 0; i--) {
         const label = labels[i];
         label.age += dt;
         if (label.age >= label.life) {
-          label.element.remove();
+          this.retire(label);
           labels.splice(i, 1);
           continue;
         }
@@ -151,9 +187,9 @@ export class DamageNumbers {
           .applyMatrix4(this.world.scene.matrixWorld).project(this.world.camera);
         const step = Math.floor((label.slot + 1) / 2);
         const spread = label.slot % 2 ? -1 : 1;
-        const critical = label.element.hasAttribute('data-critical');
-        const font = critical ? 30 : label.element.dataset.kind === 'status' ? 15 : 18;
-        const halfWidth = 7 + label.element.textContent.length * font * .36 + (critical ? font * .8 : 0);
+        const critical = label.critical;
+        const font = critical ? 30 : label.kind === 'status' ? 15 : 18;
+        const halfWidth = 7 + label.text.length * font * .36 + (critical ? font * .8 : 0);
         const labelHeight = font + (critical ? 14 : 6);
         const edge = Math.min(width / 2, Math.max(34, halfWidth));
         const spacing = label.vertical ? 13 : hasCritical ? 60 : 28;
@@ -163,10 +199,12 @@ export class DamageNumbers {
         const y = clamp((1 - point.y) * height / 2 - rise - (label.vertical?label.slot:Math.floor(step / 3)) * 15,
           top, Math.max(top, height - 5));
         const position=keepClear.length?clearPosition(x,y,halfWidth,labelHeight,width,height,keepClear):{x,y};
-        label.element.style.visibility=position?'':'hidden';
+        if (label.hidden !== !position) { label.hidden = !position; label.element.style.visibility = position ? '' : 'hidden'; }
         if(!position)continue;
-        label.element.style.transform = `translate(${position.x}px, ${position.y}px) translate(-50%, -100%)`;
-        label.element.style.opacity = reduced ? 1 : Math.min(1, (1 - label.age / label.life) * 3);
+        const transform = `translate(${position.x}px, ${position.y}px) translate(-50%, -100%)`;
+        if (transform !== label.transform) { label.transform = transform; label.element.style.transform = transform; }
+        const opacity = String(reduced ? 1 : Math.min(1, (1 - label.age / label.life) * 3));
+        if (opacity !== label.opacity) { label.opacity = opacity; label.element.style.opacity = opacity; }
       }
       if (!labels.length) this.targets.delete(id);
     }
@@ -176,10 +214,12 @@ export class DamageNumbers {
     this.targets.clear();
     this.layer.replaceChildren();
     this.lastSequence = 0;
+    this.count = 0;
   }
 
   dispose() {
     this.clear();
+    this.resize?.disconnect();
     this.layer.remove();
   }
 }

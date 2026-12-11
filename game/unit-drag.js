@@ -8,25 +8,25 @@ const easeOut=t=>1-(1-t)**3;
 const mix=(from,to,t)=>from+(to-from)*t;
 
 export class UnitDrag {
-  begin(unit, point, free=false) {
+  begin(unit, point, free=false,arena) {
     const x=unit.x,z=laneZ(unit.lane);
     const radius=footprintRadius(unit);
-    return this.active={id:unit.id,x,z,toX:x,toZ:z,lift:0,age:0,phase:'carry',radius,free,
+    return this.active={id:unit.id,x,z,toX:x,toZ:z,lift:0,age:0,phase:'carry',radius,free,arena,
       offsetX:free?0:x-point.x,offsetZ:free?0:z-point.z,height:.68+radius*.24};
   }
 
   follow(state, point) {
     if(this.active!==state||state.phase!=='carry'||!point)return;
     if(state.free){
-      const {x,z}=clampArenaPoint(point.x,point.z);
+      const {x,z}=clampArenaPoint(point.x,point.z,0,state.arena);
       state.toX=x;state.toZ=z;return;
     }
     state.toX=clampBoardX(point.x+state.offsetX,state.radius);
     state.toZ=clampBoardZ(point.z+state.offsetZ,state.radius);
   }
 
-  deploy(unit,point,free=false) {
-    const state=this.begin(unit,point,free);
+  deploy(unit,point,free=false,arena) {
+    const state=this.begin(unit,point,free,arena);
     const start=free?point:{x:clampBoardX(point.x,state.radius),z:clampBoardZ(point.z,state.radius)};
     this.land(state,{x:start.x,z:start.z,lift:state.height*.8});
   }
@@ -59,7 +59,7 @@ export class UnitDrag {
       state.x=mix(state.start.x,root.position.x,easeOut(t));
       state.z=mix(state.start.z,root.position.z,easeOut(t));
       state.lift=state.start.lift*Math.max(0,1-(t/.66)**2);
-      if(t>.62)squash=1-.12*Math.sin((t-.62)/.38*Math.PI);
+      if(t>.62&&!battle.soloArena)squash=1-.12*Math.sin((t-.62)/.38*Math.PI);
     }else{
       const tracking=reduced?1:1-Math.exp(-34*dt);
       state.x=mix(state.x,state.toX,tracking);

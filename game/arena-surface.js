@@ -1,6 +1,6 @@
 import * as T from './three.js';
 import {RULES} from './config.js';
-import {ARENA_CORNER,ARENA_FLOOR,ARENA_HALF_DEPTH,ARENA_HALF_WIDTH,BOARD_MID_X} from './arena-layout.js';
+import {ARENA_FLOOR,BOARD_MID_X,ROOM_ARENA} from './arena-layout.js';
 
 const vertexShader=`
   varying vec2 field;
@@ -18,19 +18,72 @@ const outline=`
   }
 `;
 
-function layer(y,fragmentShader,uniforms={},transparent=false){
+function surfaceLayer({halfWidth,halfDepth,corner},y,fragmentShader,uniforms={},transparent=false){
   const material=new T.ShaderMaterial({
-    uniforms:{shape:{value:new T.Vector3(ARENA_HALF_WIDTH,ARENA_HALF_DEPTH,ARENA_CORNER)},...uniforms},
+    uniforms:{shape:{value:new T.Vector3(halfWidth,halfDepth,corner)},...uniforms},
     vertexShader,fragmentShader,transparent,depthWrite:!transparent,toneMapped:false,
   });
-  const mesh=new T.Mesh(new T.PlaneGeometry(ARENA_HALF_WIDTH*2,ARENA_HALF_DEPTH*2),material);
+  const mesh=new T.Mesh(new T.PlaneGeometry(halfWidth*2,halfDepth*2),material);
   mesh.rotation.x=-Math.PI/2;
   mesh.position.set(BOARD_MID_X,y,0);
   return mesh;
 }
 
-export function createArenaSurface(){
+function roundedSlab(arena,margin,top,depth,color){
+  const x=arena.halfWidth+margin,z=arena.halfDepth+margin,r=arena.corner+margin;
+  const shape=new T.Shape();
+  shape.moveTo(-x+r,-z);
+  shape.lineTo(x-r,-z);
+  shape.absarc(x-r,-z+r,r,-Math.PI/2,0);
+  shape.lineTo(x,z-r);
+  shape.absarc(x-r,z-r,r,0,Math.PI/2);
+  shape.lineTo(-x+r,z);
+  shape.absarc(-x+r,z-r,r,Math.PI/2,Math.PI);
+  shape.lineTo(-x,-z+r);
+  shape.absarc(-x+r,-z+r,r,Math.PI,Math.PI*1.5);
+  const slab=new T.Mesh(
+    new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:12}),
+    new T.MeshStandardMaterial({color,roughness:.88}),
+  );
+  slab.rotation.x=-Math.PI/2;
+  slab.position.set(BOARD_MID_X,top-depth,0);
+  return slab;
+}
+
+export function createFormationVeil(){
+  const veil=new T.Mesh(new T.PlaneGeometry(4.65,2.05),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false,
+    uniforms:{time:{value:0}},
+    vertexShader:`
+      varying vec2 tex;
+      void main(){
+        tex=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 tex;
+      uniform float time;
+      float puff(vec2 p,vec2 center,vec2 radius){
+        return 1.-smoothstep(.12,1.,length((p-center)/radius));
+      }
+      void main(){
+        vec2 p=tex*2.-1.;
+        float body=puff(p,vec2(-.26,-.28),vec2(.72,.57));
+        body=max(body,puff(p,vec2(.26,-.29),vec2(.69,.53)));
+        body=max(body,puff(p,vec2(0.,-.03),vec2(.56,.75)));
+        float flow=.77+.12*sin(8.*p.x+4.*p.y-time*.86)+.08*sin(14.*p.y-3.*p.x+time*.63);
+        vec3 shade=mix(vec3(.13,.28,.25),vec3(.49,.66,.61),body);
+        gl_FragColor=vec4(shade,body*flow*.33);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  veil.visible=false;
+  return veil;
+}
+
+export function createArenaSurface(arena=ROOM_ARENA,{raised=false}={}){
   const root=new T.Group();
+  const layer=(...args)=>surfaceLayer(arena,...args);
   const floor=layer(ARENA_FLOOR,`${outline}
     float grain(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     void main(){
@@ -40,6 +93,12 @@ export function createArenaSurface(){
       float noise=(grain(floor(field*118.))-.5)*.009;
       vec3 stone=mix(vec3(.024,.062,.053),vec3(.085,.169,.119),light);
       stone+=.004*sin(field.x*2.8+sin(field.y*1.7))*light+noise;
+      ${raised?`
+      float bevelLight=.016*(1.-smoothstep(-.46,-.17,d))*light;
+      vec2 joints=abs(fract((field+vec2(.4,floor(field.x/3.8)*.65))/vec2(3.8,2.45))-.5);
+      float paving=smoothstep(.480,.499,max(joints.x,joints.y));
+      stone+=bevelLight-paving*.005*(1.-smoothstep(-.85,-.43,d));
+      `:''}
       float frame=smoothstep(-.30,-.23,d)*(1.-smoothstep(-.065,-.018,d));
       stone=mix(stone,vec3(.044,.100,.085),frame*.86);
       float rail=(1.-smoothstep(.012,.041,abs(d+.14)))*frame;
@@ -47,14 +106,23 @@ export function createArenaSurface(){
       gl_FragColor=vec4(stone,1.);
       #include <colorspace_fragment>
     }`);
-  const rim=layer(-.04,`${outline}
-    void main(){
-      float d=edge(field);
-      if(d>0.)discard;
-      gl_FragColor=vec4(.018,.040,.033,1.);
-      #include <colorspace_fragment>
-    }`);
-  rim.scale.set(1.045,1.045,1);
+  if(raised){
+    root.add(
+      roundedSlab(arena,.16,ARENA_FLOOR-.016,.14,0x4b7560),
+      roundedSlab(arena,.19,ARENA_FLOOR-.156,.30,0x253c31),
+      roundedSlab(arena,.28,ARENA_FLOOR-.456,.12,0x354f3d),
+    );
+  }else{
+    const rim=layer(-.04,`${outline}
+      void main(){
+        float d=edge(field);
+        if(d>0.)discard;
+        gl_FragColor=vec4(.018,.040,.033,1.);
+        #include <colorspace_fragment>
+      }`);
+    rim.scale.set(1.045,1.045,1);
+    root.add(rim);
+  }
 
   const divide=layer(ARENA_FLOOR+.006,`${outline}
     uniform float enemySide;
@@ -101,6 +169,6 @@ export function createArenaSurface(){
     rangeRadius:{value:5},
   },true);
   guide.visible=false;
-  root.add(rim,floor,divide,guide);
+  root.add(floor,divide,guide);
   return {root,divide,guide};
 }

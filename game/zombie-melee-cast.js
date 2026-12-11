@@ -70,7 +70,7 @@ export function groundDash(b,u,cast,distance){
       if(Math.abs(offset.side)<.70&&offset.ahead>=0)limit=Math.min(limit,Math.max(0,offset.ahead-.70));
     }
     const next=Math.max(aimOffset(cast,u,aim).ahead,limit);
-    const {x,z}=clampArenaPoint(cast.x+aim.x*next,laneZ(cast.lane)+aim.z*next,.3);
+    const {x,z}=clampArenaPoint(cast.x+aim.x*next,laneZ(cast.lane)+aim.z*next,.3,b.arena);
     u.x=x;u.z=z;
     u.lane=z/RULES.laneGap+(RULES.lanes-1)/2;
     u.col=columnAt(u.x);

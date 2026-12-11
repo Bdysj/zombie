@@ -3,10 +3,11 @@ import {RULES,cellX,laneZ} from './config.js';
 import {KING,concertPlatform,kingProgress as p} from './dance-king-skill.js';
 import {makeGlow,ring} from './visuals.js';
 import {TAU,StageBursts,fieldMesh,luminous,releaseStage} from './stage-effects.js';
+import {ghostCharacter3D} from './rig-ghost3d.js';
 
 const GOLD=0xffcb66,VIOLET=0xb56fff,BLUE=0x59a7ff,PINK=0xff7aca;
 const BOARD=(cellX(0)+cellX(RULES.cols-1))*.5;
-const BACKUP_CLIP='classic-backup-dancer-idle';
+const BACKUP_ID='classic-backup-dancer',KING_ID='classic-dancing-zombie';
 const COLOR_BEAMS=[0xb15cff,BLUE,PINK,GOLD,0x8cf8e9];
 const rearOffset=x=>T.MathUtils.clamp(6.05-Math.abs(x),1.05,2.02);
 const PHANTOM_DEPTH=-.51;
@@ -122,8 +123,6 @@ export class DanceKingVFX{
   entries=new Map();
   constructor(world){
     this.world=world;this.bursts=new StageBursts(world);
-    this.glove=new T.TextureLoader().load(new URL('./assets/character-catalog/classic-zombies/dance-king-glove.png',import.meta.url).href);
-    this.glove.colorSpace=T.SRGBColorSpace;
   }
 
   create(cast,u){
@@ -154,27 +153,29 @@ export class DanceKingVFX{
     if(cast.star===4){
       entry.circle=sigil(2.7);root.add(entry.circle);this.world.bloom.mark(entry.circle);
       entry.souls=cast.targets.map(()=>{
-        const geo=new T.PlaneGeometry(1,1);geo.translate(0,.5,0);
-        const node=new T.Mesh(geo,luminous(0xdf95ff,.8,T.NormalBlending));
-        node.material.alphaTest=.045;
+        // 3D spirit copy of the backup dancer (was a 2D atlas frame).
+        const ghost=ghostCharacter3D(BACKUP_ID,{color:0xdf95ff,opacity:.8});
+        const node=ghost.root;node.userData.ghost=ghost;
         const glow=makeGlow(this.world.glow,VIOLET,1.5,.36);glow.position.y=.68;
         const group=new T.Group();group.add(node,glow);root.add(group);this.world.bloom.mark(glow);
         return {node,group,glow};
       });
-      this.world.actors.ensureCatalogPack('classic-backup-dancer');
     }
     if(cast.star===5)this.makeConcert(entry,cast);
     if(cast.star===4){
+      // Shades-flick cue: a glint at the 3D model's face plus a small 3D white glove (no 2D art).
       const glasses=new T.Group();
-      for(const x of [-.053,.051]){
-        const lens=new T.Mesh(new T.CircleGeometry(1,12),luminous(0x182039,1,T.NormalBlending));
-        lens.scale.set(.071,.039,1);lens.position.x=x;glasses.add(lens);
-        const flash=new T.Mesh(new T.PlaneGeometry(.079,.012),luminous(GOLD,.85));
-        flash.position.set(x,.012,.004);flash.rotation.z=-.23;glasses.add(flash);
+      const flash=new T.Mesh(new T.SphereGeometry(.05,10,8),luminous(GOLD,.85));glasses.add(flash);
+      const glove=new T.Group();
+      const gloveMat=new T.MeshStandardMaterial({color:0xf7f3e4,roughness:.45,emissive:0x332a10,emissiveIntensity:.3});
+      const palm=new T.Mesh(new T.SphereGeometry(.05,12,10),gloveMat);palm.scale.set(1,.85,.6);glove.add(palm);
+      for(let i=0;i<3;i++){
+        const finger=new T.Mesh(new T.CapsuleGeometry(.012,.04,3,6),gloveMat);
+        finger.position.set(-.025+i*.025,.05,0);glove.add(finger);
       }
-      const glove=new T.Mesh(new T.PlaneGeometry(.13,.11),new T.MeshBasicMaterial({map:this.glove,
-        transparent:true,alphaTest:.08,depthWrite:false,toneMapped:false,side:T.DoubleSide}));
-      glove.renderOrder=9;glove.rotation.z=.39;glasses.add(glove);
+      const cuff=new T.Mesh(new T.CylinderGeometry(.04,.045,.03,12),gloveMat);cuff.position.y=-.05;glove.add(cuff);
+      glove.rotation.z=.39;glasses.add(glove);
+      this.world.bloom.mark(flash);
       root.add(glasses);entry.glasses=glasses;entry.glove=glove;
     }
     this.world.scene.add(root);this.entries.set(u.id,entry);return entry;
@@ -226,15 +227,9 @@ export class DanceKingVFX{
       spot.position.set(BOARD-cast.x+(i-2)*1.86,2.70,laneZ(cast.rows[i])-laneZ(cast.lane));
       spot.rotation.z=(2-i)*.13;this.world.bloom.mark(spot);return spot;
     });
-    const phantomGeo=new T.PlaneGeometry(1,1);phantomGeo.translate(0,.5,0);
-    const phantom=new T.Mesh(phantomGeo,luminous(0xffce66,.68,T.NormalBlending));
-    phantom.material.alphaTest=.045;phantom.renderOrder=1;
-    phantom.material.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-        #include <map_fragment>
-        float shade = dot(diffuseColor.rgb, vec3(.46,.43,.11));
-        diffuseColor.rgb = mix(vec3(.34,.13,.025),vec3(1.,.83,.42),smoothstep(.025,.67,shade));`);
-    };
+    // Giant golden 3D phantom of the Dance King (was a 2D copy of the atlas sprite).
+    const phantomGhost=ghostCharacter3D(KING_ID,{color:0xffce66,opacity:.68});
+    const phantom=phantomGhost.root;phantom.userData.ghost=phantomGhost;phantom.renderOrder=1;
     const golden=makeGlow(this.world.glow,GOLD,3.95,.44);
     const fallTrail=fieldMesh(new T.CylinderGeometry(.22,.83,1,24,1,true),`void main(){
       float strand=pow(.5+.5*sin(q.x*87.+q.y*16.-t*42.),5.);
@@ -306,19 +301,16 @@ export class DanceKingVFX{
     entry.souls.forEach((soul,i)=>{
       const tile=cast.targets[i],sx=tile.x-cast.x,sz=laneZ(tile.lane)-laneZ(cast.lane);
       soul.group.visible=age>=spec.raise&&age<spec.revive;
-      soul.node.visible=Boolean(actors.meta[BACKUP_CLIP]);
       if(!soul.group.visible)return;
       const angle=i*TAU/Math.max(1,cast.targets.length)-orbit*TAU;
       const x=T.MathUtils.lerp(T.MathUtils.lerp(sx,Math.cos(angle)*1.76,raised),sx,rest);
       const z=T.MathUtils.lerp(T.MathUtils.lerp(sz,Math.sin(angle)*1.23,raised),sz,rest);
       soul.group.position.set(x,.14+(reduced?.37:.69)*raised*(1-.80*rest),z);
-      const meta=actors.meta[BACKUP_CLIP];
-      if(meta){
-        actors.frame(soul.node,BACKUP_CLIP,age*710);
-        soul.node.scale.set(-cast.direction*1.12*meta.width/meta.height,1.12,1);
-      }
-      soul.node.quaternion.copy(this.world.camera.quaternion);soul.node.rotateZ(.16*Math.sin(angle));
-      soul.node.material.opacity=.83*raised*(1-rest*.27);
+      const ghost=soul.node.userData.ghost;
+      ghost.pose({time:age+i*.37,visualTime:age+i*.37,action:'walk',frame:(age*1.4+i*.3)%1,moving:true});
+      soul.node.scale.setScalar(.85);
+      soul.node.rotation.set(0,(cast.direction>=0?-1:1)*Math.PI*.5+angle*.25,.16*Math.sin(angle));
+      ghost.material.opacity=.83*raised*(1-rest*.27);
       soul.glow.material.opacity=.52*raised;
     });
   }
@@ -354,19 +346,18 @@ export class DanceKingVFX{
       bar.material.opacity=open*(.22+power*.70)*dim;
     });
     const source=actor?.sprite;
-    entry.phantom.visible=Boolean(source?.material.map)&&age>.57&&shatter<1;
+    entry.phantom.visible=Boolean(actor)&&age>.57&&shatter<1;
     if(entry.phantom.visible){
-      entry.phantom.material.map=source.material.map;
-      entry.phantom.geometry.attributes.uv.array.set(source.geometry.attributes.uv.array);
-      entry.phantom.geometry.attributes.uv.needsUpdate=true;
-      entry.phantom.scale.copy(source.scale).multiplyScalar(3);
-      entry.phantom.quaternion.copy(source.quaternion);
-      entry.phantom.position.set(-cast.direction*rearOffset(cast.x)+source.position.x*.58,source.position.y*.14-.28,PHANTOM_DEPTH);
-      entry.phantom.material.opacity=.72*p(age,.57,.98)*(1-shatter);
+      const ghost=entry.phantom.userData.ghost,bowing=age>=cue.bow;
+      ghost.pose({time:age,visualTime:age,action:bowing?'cast':'attack',frame:(age*1.3)%1,casting:bowing,attacking:!bowing});
+      entry.phantom.scale.setScalar(2.6);
+      entry.phantom.rotation.set(0,cast.direction>=0?Math.PI*.5:-Math.PI*.5,0);
+      entry.phantom.position.set(-cast.direction*rearOffset(cast.x)+(source?.position.x??0)*.58,(source?.position.y??0)*.14-.28,PHANTOM_DEPTH);
+      ghost.material.opacity=.72*p(age,.57,.98)*(1-shatter);
     }
     entry.golden.position.copy(entry.phantom.position);entry.golden.position.y+=1.67;
     entry.golden.material.opacity=.42*p(age,.57,.98)*(1-shatter);
-    poseSalute(entry,source,p(age,cue.bow,cue.bowReady));
+    entry.salute.root.visible=false; // legacy flat salute overlay retired; the 3D model performs the bow
   }
 
   draw(entry,u,b,reduced){
@@ -387,10 +378,11 @@ export class DanceKingVFX{
     if(entry.souls)this.drawSouls(entry,cast,age,spec,reduced);
     if(entry.floor)this.drawConcert(entry,cast,actor,age,spec,reduced);
     if(entry.glasses){
-      const source=actor?.sprite;
-      entry.glasses.visible=Boolean(source?.visible)&&age<.72;
+      const head=actor?.model3d?.anchors?.head;
+      entry.glasses.visible=Boolean(actor?.root.visible&&head)&&age<.72;
       if(entry.glasses.visible){
-        const anchor=source.localToWorld(new T.Vector3(-.12,.79,.063));
+        actor.root.updateWorldMatrix(true,true);
+        const anchor=head.getWorldPosition(new T.Vector3());anchor.y-=.12;
         entry.glasses.position.copy(entry.root.worldToLocal(anchor));
         entry.glasses.quaternion.copy(this.world.camera.quaternion);
         const t=p(age,0,.35);
@@ -443,5 +435,5 @@ export class DanceKingVFX{
 
   get lit(){return this.entries.size||this.bursts.live.length;}
   clear(){for(const entry of this.entries.values())releaseStage(entry.root);this.entries.clear();this.bursts.clear();}
-  dispose(){this.clear();this.glove.dispose();this.bursts.dispose();}
+  dispose(){this.clear();this.bursts.dispose();}
 }

@@ -57,7 +57,8 @@ const floralSealShader=`
 class EconomyScene extends StageScene{
   // Diagonal volumetric morning sunbeam shaft descending from sky
   sunShaft(key,groundAt,height,width,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.CylinderGeometry(.42,1.15,1,14,1,true),sunRayShader,{color}));
+    const node=this.use(key,()=>fieldMesh(new T.CylinderGeometry(.42,1.15,1,14,1,true),sunRayShader,{color}),'economy:sunShaft');
+    node.material.uniforms.tint.value.set(color);
     node.position.set(groundAt.x-.35,groundAt.y+height*.5,groundAt.z-.18);
     node.rotation.set(.18,0,-.24);
     node.scale.set(width,height,width);
@@ -66,7 +67,8 @@ class EconomyScene extends StageScene{
 
   // Embossed golden floral ground seal (Sunflower / Marigold)
   floralSeal(key,p,r,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.PlaneGeometry(2,2),floralSealShader,{color}));
+    const node=this.use(key,()=>fieldMesh(new T.PlaneGeometry(2,2),floralSealShader,{color}),'economy:floralSeal');
+    node.material.uniforms.tint.value.set(color);
     node.position.set(p.x,.155,p.z);node.rotation.x=-Math.PI/2;
     node.scale.set(r,r*.82,1);node.renderOrder=-3;
     node.material.uniforms.t.value=t;node.material.uniforms.alpha.value=alpha;
@@ -96,7 +98,7 @@ class EconomyScene extends StageScene{
         root.add(die,dieRim);
       }
       return root;
-    });
+    },`economy:disc:${mold}:${palette.color}:${palette.light}`);
     node.position.copy(p);node.scale.setScalar(Math.max(.001,scale));
     node.quaternion.setFromUnitVectors(unitZ,normal);node.rotateZ(angle);
     node.children[1].material.opacity=.28+open*.32;
@@ -130,7 +132,7 @@ class EconomyScene extends StageScene{
         group.add(speck);
       }
       return group;
-    });
+    },`economy:fungus:${palette.color}:${palette.light}`);
     node.position.copy(p);node.scale.set(size*(.64+.36*stage),size*(.59+.41*stage),size);
     node.rotation.set(.03*Math.sin(t*2),t*.35,.09*Math.sin(t*.85));
     node.children[1].scale.set(1+.065*Math.sin(t*3.2),1-.04*Math.sin(t*3.2),1+.065*Math.sin(t*3.2));
@@ -144,7 +146,7 @@ class EconomyScene extends StageScene{
       const m=luminous(palette,.34,T.NormalBlending);
       m.alphaTest=.055;m.map=sprite.material.map;
       return new T.Mesh(sprite.geometry.clone(),m);
-    });
+    },`economy:shadow:${palette}:${sprite.uuid}`);
     node.material.map=sprite.material.map;node.material.opacity=opacity;
     node.geometry.attributes.uv.copy(sprite.geometry.attributes.uv);
     node.geometry.attributes.uv.needsUpdate=true;
@@ -167,7 +169,7 @@ class EconomyScene extends StageScene{
         tip.position.set(Math.cos(a)*.48,Math.sin(a)*.48,.022);tip.rotation.z=a;group.add(tip);
       }
       return group;
-    });
+    },`economy:magnet:${palette.light}:${palette.accent}:${palette.color}`);
     node.position.copy(p);node.rotation.set(.45+flip*.54,angle,angle*.36);node.scale.setScalar(size);
   }
 }

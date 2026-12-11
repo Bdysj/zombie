@@ -3,14 +3,102 @@ import * as T from './three.js';
 import {canMove, statusOf} from './statuses.js';
 import {spriteSilhouetteBounds,syncIceSurface} from './freeze-vfx.js';
 import {waterGlobe} from './water-vfx.js';
+import {AdditiveParticles} from './additive-particles.js';
 
 const TAU = 2 * Math.PI;
 
+// Flat badge shapes are shared per outline and drawn through one instanced batch per outline
+// (see BadgeBatch); the per-node mesh only carries transform/colour/opacity state.
+const shapeGeometries = new Map();
 function shapeMesh(points, color) {
-  const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
-  return new T.Mesh(new T.ShapeGeometry(shape), new T.MeshBasicMaterial({
+  const key = points.join(';');
+  let geometry = shapeGeometries.get(key);
+  if (!geometry) {
+    geometry = new T.ShapeGeometry(new T.Shape(points.map(([x, y]) => new T.Vector2(x, y))));
+    geometry.userData.sharedVfx = true;
+    shapeGeometries.set(key, geometry);
+  }
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({
     color, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false
   }));
+  mesh.userData.borrowedGeometry = true;
+  mesh.userData.statusBadge = true;
+  mesh.layers.disableAll();
+  return mesh;
+}
+
+/**
+ * Draws every status badge shape (stun stars, slow/wet/shock shards, flames …) of every unit with one
+ * InstancedMesh per outline instead of one draw call per shard. Runs from scene.onBeforeRender, i.e. after
+ * three has updated world matrices and before it projects/sorts the scene, so badges stay frame-exact.
+ */
+export class BadgeBatch {
+  constructor(scene) {
+    this.scene = scene;
+    this.nodes = new Set();
+    this.batches = new Map();
+    this.detached = new Map();
+    const previous = scene.onBeforeRender;
+    this.previous = previous;
+    this.hook = function(...args) { previous.apply(this, args); batch.flush(); };
+    const batch = this;
+    scene.onBeforeRender = this.hook;
+  }
+  register(root) { root.traverse(node => { if (node.userData.statusBadge) { this.nodes.add(node); this.detached.delete(node); } }); }
+  unregister(root) { root.traverse(node => { this.nodes.delete(node); this.detached.delete(node); }); }
+  batchFor(geometry) {
+    let batch = this.batches.get(geometry);
+    if (!batch) {
+      batch = new AdditiveParticles(this.scene, geometry, {side: T.DoubleSide, toneMapped: false, particleOpacity: true,
+        blending: T.NormalBlending});
+      batch.items = [];
+      this.batches.set(geometry, batch);
+    }
+    return batch;
+  }
+  shown(node) {
+    let object = node;
+    while (object) {
+      if (!object.visible) return false;
+      if (object === this.scene) return true;
+      object = object.parent;
+    }
+    return null;
+  }
+  flush() {
+    for (const batch of this.batches.values()) batch.items.length = 0;
+    for (const node of this.nodes) {
+      const shown = this.shown(node);
+      if (shown === null) {
+        // Not in the scene (pooled spare or unit removed). Forget it after a while; reuse re-registers.
+        const misses = (this.detached.get(node) ?? 0) + 1;
+        if (misses > 600) { this.nodes.delete(node); this.detached.delete(node); }
+        else this.detached.set(node, misses);
+        continue;
+      }
+      this.detached.delete(node);
+      if (!shown || !node.material.visible || node.material.opacity <= 0) continue;
+      this.batchFor(node.geometry).items.push(node);
+    }
+    for (const batch of this.batches.values()) {
+      const items = batch.items;
+      if (!items.length) { batch.clear(); continue; }
+      batch.begin(items.length);
+      let order = -Infinity;
+      for (const node of items) {
+        batch.add(node.matrixWorld, node.material.color, node.material.opacity);
+        if (node.renderOrder > order) order = node.renderOrder;
+      }
+      batch.cloud.renderOrder = order;
+      batch.commit();
+    }
+  }
+  dispose() {
+    if (this.scene.onBeforeRender === this.hook) this.scene.onBeforeRender = this.previous;
+    for (const batch of this.batches.values()) batch.dispose();
+    this.batches.clear();
+    this.nodes.clear();
+  }
 }
 
 function star() {
@@ -66,10 +154,17 @@ function flames() {
 
 const flowingShard = color => shapeMesh([[-.15, 0], [.025, .037], [.15, 0], [-.025, -.032]], color);
 
+// Kinds whose make() does not depend on the entry and whose animate() rewrites all per-frame state.
+const POOLED_STATUS = new Set(['attackSlow','fear','yetiLock','balloonLock','warMark','moveHaste','daze','wet','slow',
+  'corrosion','weakness','shock','timeStop','stun','blind','poison','burn','bleed','frenzy','lastStand','afterimage']);
+
 export class StatusVFX {
   constructor(world) {
     this.world = world;
     this.smoke = smokeTexture();
+    // Status badges toggle constantly in big fights; recycle entry-independent groups instead of rebuilding them.
+    this.spare = new Map();
+    this.badges = new BadgeBatch(world.scene);
   }
 
   prepare(entry) {
@@ -284,9 +379,16 @@ export class StatusVFX {
         break;
       case 'afterimage':
         for (let i = 0; i < 2; i++) {
-          const clone = new T.Mesh(entry.sprite.geometry.clone(), entry.sprite.material.clone());
-          clone.material.color.setHex(0xbcc7ff);
-          clone.material.toneMapped = false;
+          const clone = new T.Mesh(
+            new T.CapsuleGeometry(.22, .52, 5, 10),
+            new T.MeshBasicMaterial({
+              color: 0x9fb8ff,
+              transparent: true,
+              opacity: .34,
+              depthWrite: false,
+              toneMapped: false,
+            }),
+          );
           group.add(clone);
         }
         break;
@@ -316,7 +418,10 @@ export class StatusVFX {
       if (kind === 'weightless') continue;
       let group = entry.statusEffects.get(kind);
       if (!group) {
-        group = this.make(kind, entry);
+        group = this.spare.get(kind)?.pop();
+        if (group) entry.root.add(group);
+        else group = this.make(kind, entry);
+        this.badges.register(group);
         entry.statusEffects.set(kind, group);
       }
       group.visible=!unit.pixelCollapse;
@@ -474,17 +579,16 @@ export class StatusVFX {
         const side = i === 0 ? -1 : 1;
         const age = battleTime - (entry.echoAt ?? -Infinity);
         const strike = age < .24 ? Math.sin(age / .24 * Math.PI) : 0;
-        node.material.map = entry.sprite.material.map;
-        node.material.opacity = .44 + strike * .26;
-        node.quaternion.copy(entry.sprite.quaternion);
-        node.scale.copy(entry.sprite.scale).multiplyScalar(.88);
-        node.position.copy(entry.sprite.position);
-        if(entry.mount!==entry.root)node.position.add(entry.mount.position);
-        node.position.x += side * .63 + strike * (unit.direction ?? 1) * .19;
-        node.position.y += .045 + Math.sin(time * 4 + i) * .055;
-        node.position.z += side * .77;
-        node.geometry.attributes.uv.array.set(entry.sprite.geometry.attributes.uv.array);
-        node.geometry.attributes.uv.needsUpdate = true;
+        const h = Math.max(.55, entry.height || 1);
+        node.material.opacity = .28 + strike * .24;
+        node.rotation.set(0, 0, -side * .12);
+        node.scale.set(h * .72, h * .86, h * .72);
+        node.position.set(
+          side * .58 + strike * (unit.direction ?? 1) * .19,
+          h * .46 + Math.sin(time * 4 + i) * .055,
+          side * .64,
+        );
+        if (entry.mount !== entry.root) node.position.add(entry.mount.position);
         node.renderOrder = 2;
       }
     }
@@ -492,6 +596,13 @@ export class StatusVFX {
 
   remove(entry, kind, group) {
     entry.root.remove(group);
+    entry.statusEffects.delete(kind);
+    if (POOLED_STATUS.has(kind)) {
+      let spare = this.spare.get(kind);
+      if (!spare) this.spare.set(kind, spare = []);
+      if (spare.length < 16) { spare.push(group); return; }
+    }
+    this.badges.unregister(group);
     group.traverse(node => {
       if(!node.userData.borrowedGeometry)node.geometry?.dispose();
       node.material?.dispose();
@@ -499,7 +610,15 @@ export class StatusVFX {
     entry.statusEffects.delete(kind);
   }
 
-  dispose() { this.smoke.dispose(); }
+  dispose() {
+    for (const groups of this.spare.values()) for (const group of groups) group.traverse(node => {
+      if(!node.userData.borrowedGeometry)node.geometry?.dispose();
+      node.material?.dispose();
+    });
+    this.spare.clear();
+    this.badges.dispose();
+    this.smoke.dispose();
+  }
 }
 
 export const showsMeteorJump = (unit, time) => canMove(unit, time) && !statusOf(unit, 'blind', time);

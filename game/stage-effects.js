@@ -2,6 +2,7 @@ import * as T from './three.js';
 import {laneZ,seededRandom} from './config.js';
 import {makeGlow,ring} from './visuals.js';
 import {AdditiveParticles} from './additive-particles.js';
+import {sharedGeometry} from './vfx-pool.js';
 
 export const TAU=Math.PI*2;
 
@@ -35,21 +36,24 @@ export function fieldMesh(geometry,fragment,{color=0xffffff,alpha=0,blending=T.A
 }
 
 export function column(color,radius,height){
-  const beam=fieldMesh(new T.CylinderGeometry(radius*.49,radius,height,24,1,true),`
+  const beam=fieldMesh(sharedGeometry(`column:${radius}:${height}`,()=>new T.CylinderGeometry(radius*.49,radius,height,24,1,true)),`
     void main(){float streak=.22+.64*pow(.5+.5*sin(q.x*120.+q.y*19.-t*14.),3.);
     float fading=pow(max(0.,1.-q.y),.68);gl_FragColor=vec4(tint,alpha*fading*streak);}`,{color});
-  beam.position.y=height*.5;
+  beam.position.y=height*.5;beam.userData.borrowedGeometry=true;
   return beam;
 }
 
 export function releaseStage(root){
   root.removeFromParent();
   const materials=new Set(),geometry=new Set();
-  root.traverse(node=>{
-    if(node.geometry&&!node.userData.borrowedGeometry)geometry.add(node.geometry);
+  (function walk(node){
+    // rig-afterimage ghosts clone a live character (shared geometry/materials/skins): never dispose those.
+    if(node.userData.atlasGhost)return;
+    if(node.geometry&&!node.userData.borrowedGeometry&&!node.geometry.userData.sharedVfx)geometry.add(node.geometry);
     if(node.material)materials.add(node.material);
     if(node.isInstancedMesh)node.dispose();
-  });
+    for(const child of node.children)walk(child);
+  })(root);
   for(const item of geometry)item.dispose();
   for(const item of materials)item.dispose();
 }
@@ -120,25 +124,37 @@ const lightShader=`
     float breakUp=.55+.45*pow(.5+.5*sin(q.y*41.-t*13.+q.x*19.),2.);
     gl_FragColor=vec4(tint,alpha*rim*profile*breakUp);
   }`;
+// Stage scenes are created per cast/event and thrown away ~0.5-1s later. Nodes built by the generic helpers
+// below are colour-agnostic (tint is re-applied every frame), so a disposed scene parks them here and the next
+// scene reuses them instead of rebuilding geometry + materials (which also forced shader-program relinks).
+const stagePool=new Map(),STAGE_POOL_CAP=128,STAGE_POOL_TOTAL=768;let stagePooled=0;
+export function stagePoolSize(){return stagePooled;}
 export class StageScene{
   nodes=new Map();
   constructor(world){this.world=world;this.root=new T.Group();world.scene.add(this.root);}
-  use(key,create){
-    if(!this.nodes.has(key)){const node=create();this.nodes.set(key,node);this.root.add(node);}
-    const node=this.nodes.get(key);node.visible=true;return node;
+  use(key,create,kind){
+    let node=this.nodes.get(key);
+    if(!node){
+      node=kind?stagePool.get(kind)?.pop():undefined;
+      if(node)stagePooled--;
+      if(!node){node=create();if(kind)node.userData.stagePoolKind=kind;}
+      this.nodes.set(key,node);this.root.add(node);
+    }
+    node.visible=true;return node;
   }
   reset(){for(const node of this.nodes.values())node.visible=false;}
   halo(key,p,scale,color,alpha){
-    const node=this.use(key,()=>makeGlow(this.world.glow,color,scale,alpha));
-    node.position.copy(p);node.scale.set(scale,scale,1);node.material.opacity=alpha;return node;
+    const node=this.use(key,()=>makeGlow(this.world.glow,color,scale,alpha),'halo');
+    node.position.copy(p);node.scale.set(scale,scale,1);node.material.color.set(color);node.material.opacity=alpha;return node;
   }
   field(key,p,w,d,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.PlaneGeometry(2,2),floorShader,{color}));
-    node.position.copy(p).setY(.15);node.rotation.x=-Math.PI/2;node.scale.set(w,d,1);
+    const node=this.use(key,()=>fieldMesh(new T.PlaneGeometry(2,2),floorShader,{color}),'field');
+    node.material.uniforms.tint.value.set(color);node.position.copy(p).setY(.15);node.rotation.x=-Math.PI/2;node.scale.set(w,d,1);
     node.material.uniforms.t.value=t;node.material.uniforms.alpha.value=alpha;node.renderOrder=-4;
   }
   beam(key,a,b,width,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.CylinderGeometry(.64,1,1,7,1,true),lightShader,{color}));
+    const node=this.use(key,()=>fieldMesh(new T.CylinderGeometry(.64,1,1,7,1,true),lightShader,{color}),'beam');
+    node.material.uniforms.tint.value.set(color);
     const dir=b.clone().sub(a);node.position.copy(a).lerp(b,.5);
     node.scale.set(width,Math.max(.015,dir.length()),width);node.quaternion.setFromUnitVectors(up,dir.normalize());
     const u=node.material.uniforms;u.t.value=t;u.alpha.value=alpha;return node;
@@ -148,7 +164,8 @@ export class StageScene{
       const geom=new T.BufferGeometry();
       geom.setAttribute('position',new T.BufferAttribute(new Float32Array(1800),3).setUsage(T.DynamicDrawUsage));
       const mesh=new T.Mesh(geom,luminous(color,alpha));mesh.frustumCulled=false;return mesh;
-    });
+    },'ribbon');
+    node.material.color.set(color);
     const attr=node.geometry.getAttribute('position');
     let count=0;
     for(let i=1;i<points.length&&count+6<=attr.count;i++){
@@ -168,8 +185,8 @@ export class StageScene{
     return tip;
   }
   orb(key,p,size,t,color,opacity=1){
-    const node=this.use(key,()=>new T.Mesh(new T.IcosahedronGeometry(1,1),luminous(color,opacity,T.NormalBlending)));
-    node.position.copy(p);node.rotation.set(t*.76,t*1.51,t*.6);
+    const node=this.use(key,()=>new T.Mesh(new T.IcosahedronGeometry(1,1),luminous(color,opacity,T.NormalBlending)),'orb');
+    node.material.color.set(color);node.position.copy(p);node.rotation.set(t*.76,t*1.51,t*.6);
     node.scale.set(size*.82,size,size*.85);node.material.opacity=opacity;return node;
   }
   orbit(key,p,r,height,t,color,alpha,tilt=0){
@@ -178,7 +195,16 @@ export class StageScene{
     });
     this.ribbon(key,points,t,color,alpha,.029);
   }
-  dispose(){releaseStage(this.root);}
+  dispose(){
+    for(const node of this.nodes.values()){
+      const kind=node.userData.stagePoolKind;if(!kind)continue;
+      let list=stagePool.get(kind);if(!list)stagePool.set(kind,list=[]);
+      if(list.length>=STAGE_POOL_CAP||stagePooled>=STAGE_POOL_TOTAL)continue;
+      node.removeFromParent();node.visible=false;node.renderOrder=0;list.push(node);stagePooled++;
+    }
+    this.nodes.clear();
+    releaseStage(this.root);
+  }
 }
 
 export class StageBursts{

@@ -122,6 +122,14 @@ function soilBuff(b,c,s){
   }
 }
 
+// Whether a 1-4 star support skill would find anyone to work on from where the plant stands.
+export function supportHasWork(b,u){
+  const s=SUPPORT_SPECS[u.abilityId]?.[u.star-1];
+  if(!s||u.star===5)return true;
+  const ctx={kind:u.abilityId,source:u.id,star:u.star,team:u.team,...home(u)};
+  return allies(b,ctx,s).length>0||enemies(b,ctx,s).some(t=>!t.invulnerable);
+}
+
 export function startSupportPlant(b,u){
   if(u.skill?.kind===u.abilityId)return;
   if(u.supportLostAt!==undefined||!b.canAttack(u)||(u.supportReadyAt??0)>b.time+EPS)return;

@@ -35,6 +35,7 @@ const colLimit=RULES.cols-1,laneLimit=RULES.lanes-1;
 const point=unit=>({x:unit.x,lane:unit.lane});
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.lane-b.lane)*RULES.laneGap);
 const rangeOf=(caster,target)=>xGap(caster,target)<=caster.range&&laneGap(caster,target)===0;
+const closeAim=(caster,target)=>Math.hypot(xGap(caster,target),laneGap(caster,target)*RULES.laneGap)<=caster.range+.65;
 const isForward=(caster,target,direction)=>(target.x-caster.x)*direction>=-.12-footprintRadius(target)*RULES.cell;
 
 function choose(items,count,rng){
@@ -44,7 +45,8 @@ function choose(items,count,rng){
 
 function biteTargets(b,u,skill){
   const targets=b.targets(skill.attack);
-  if(skill.star<3)return targets.filter(t=>t.id===skill.targetId&&rangeOf(u,t)&&isForward(u,t,skill.direction));
+  if(skill.star<3)return targets.filter(t=>t.id===skill.targetId&&
+    (skill.diagonal?closeAim(u,t):rangeOf(u,t)&&isForward(u,t,skill.direction)));
   const col=columnAt(u.x),cells=[];
   for(let lane=Math.max(0,u.lane-1);lane<=Math.min(laneLimit,u.lane+1);lane++){
     for(let step=1;step<=3;step++){
@@ -124,9 +126,12 @@ export function tickVine(b,u){
   const direction=attack.blindOrigin?(Math.sign(closest.x-u.x)||u.direction):u.direction;
   const state={kind:SNAPPING_VINE,star,direction,attack,start:b.time};
   if(star<3){
-    const target=targets.find(t=>rangeOf(u,t)&&isForward(u,t,direction));
+    const aimed=u.autoSkillTarget;
+    const target=aimed?targets.find(t=>t.id===aimed.id&&closeAim(u,t)):
+      targets.find(t=>rangeOf(u,t)&&isForward(u,t,direction));
     if(!target)return;
     state.targetId=target.id;
+    state.diagonal=Boolean(aimed);
   }else if(star===3){if(!biteTargets(b,u,state).length)return;}
   else if(star===4){
     state.rows=chooseRows(u,targets,direction);

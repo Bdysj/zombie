@@ -1,9 +1,13 @@
 import {RULES,PLANTS,DOOM_SHROOM,POTATO_MINE,WOODLAND_MUSHROOM,UMBER_MUSHROOM,SNAPPING_VINE,
   IMP_ZOMBIE,ZOMBONI_ZOMBIE,POLE_ZOMBIE,PIXEL_ZOMBIE,laneZ,priceFor} from './config.js';
-import {columnAt,footprintRadius} from './board-occupancy.js';
+import {columnAt,footprintRadius,withAutoContact} from './board-occupancy.js';
+import {specialRank} from './plant-special-specs.js';
+import {OFFENSE_PLANTS,triggerRange as offenseTrigger} from './plant-offense.js';
+import {AUTO_BLAST_RADIUS} from './potato-skill.js';
+import {SUPPORT_PLANTS,supportHasWork} from './support-plants.js';
 import {autochessNextLevelCost,autochessPopCap,autochessShopOdds,rollAutochessStar} from './shop-rules.js';
 import {plantSlot} from './plant-layers.js';
-import {attackRate,isAirborne,statusOf} from './statuses.js';
+import {attackRate,EFFECTS,isAirborne,statusOf} from './statuses.js';
 import {COB,castCob} from './cob-skill.js';
 import {GARLIC,startGarlic} from './garlic-skill.js';
 import {REPEATER} from './repeater-skill.js';
@@ -17,8 +21,14 @@ import {CACTUS} from './cactus-skill.js';
 import {NORMAL_STARS} from './normal-zombie-skill.js';
 import {SHIELD_STARS} from './shield-zombie-skill.js';
 import {SHELL_STARS} from './shell-zombie-skill.js';
-import {BOARD_MIN_X,BOARD_MAX_X,BOARD_MID_X,BOARD_MIN_Z,BOARD_MAX_Z,clampArenaPoint,inArena} from './arena-layout.js';
+import {CONE,CONE_STARS} from './cone-skill.js';
+import {BUCKET,BUCKET_STARS} from './bucket-skill.js';
+import {DUCKY,DUCKY_STARS} from './ducky-skill.js';
+import {ARMORED_DUCK,CONE_DUCK,STEEL_DUCK} from './armored-ducky-skill.js';
+import {BOARD_MIN_X,BOARD_MAX_X,BOARD_MID_X,BOARD_MIN_Z,BOARD_MAX_Z,ROOM_ARENA,clampArenaPoint,inArena,soloFormationCenter} from './arena-layout.js';
 import {AUTO_BASIC_BALANCE,autoBasicInterval,autoBasicPower} from './balance.js';
+import {basicMeleeProfile} from './melee-basic.js';
+import {ZOMBIE_MELEE} from './melee-cards.js';
 export {BOARD_MIN_X,BOARD_MAX_X,BOARD_MID_X,BOARD_MIN_Z,BOARD_MAX_Z} from './arena-layout.js';
 
 export const AUTOCHESS=Object.freeze({
@@ -36,6 +46,8 @@ export const AUTOCHESS=Object.freeze({
   fastMaxMp:20,
   mpPerBasicAttack:10,
   skillWindup:.22,
+  manaRetryBase:.5,
+  manaRetryMax:3,
 });
 
 export const zToLane=z=>z/RULES.laneGap+(RULES.lanes-1)/2;
@@ -53,15 +65,19 @@ const HEAVY_UNITS=new Set([
 ]);
 const SMALL_UNITS=new Set([
   IMP_ZOMBIE,PUFF_SHROOM,SEA_SHROOM,POTATO_MINE,'classic-coffee-bean','classic-sun-shroom',
-  'classic-spikeweed',PIXEL_ZOMBIE,'classic-lily-pad','classic-flower-pot',
+  'classic-spikeweed','classic-spikerock',PIXEL_ZOMBIE,'classic-lily-pad','classic-flower-pot',
 ]);
 
+const BODY_RADIUS=new Map([
+  ...[...SMALL_UNITS].map(key=>[key,.42]),
+  ...[...HEAVY_UNITS].map(key=>[key,.62]),
+  ...[...COLOSSAL_UNITS].map(key=>[key,.80]),
+]);
+const MAX_BODY_RADIUS=.80;
 export function unitBodyRadius(unit){
   const key=unit?.kind??unit?.type??unit?.unit??unit;
-  if(COLOSSAL_UNITS.has(key)||(key==='charger'&&unit?.star===5))return .80;
-  if(HEAVY_UNITS.has(key))return .62;
-  if(SMALL_UNITS.has(key))return .42;
-  return .52;
+  if(key==='charger'&&unit?.star===5)return .80;
+  return BODY_RADIUS.get(key)??.52;
 }
 
 export function unitLayer(unit){
@@ -82,7 +98,16 @@ const FAST_MP_UNITS=new Set([
   'classic-jalapeno','classic-ice-shroom',POTATO_MINE,'classic-squash',
 ]);
 
+// Stars whose native kit is purely passive (no castable skill): these units never fill MP or wind up.
+const PASSIVE_STARS={'classic-newspaper':[1],'mire-zombie':[1],'classic-zomboni':[1,2,3]};
+export function hasManaSkill(unit){
+  const key=unit?.kind??unit?.type??unit?.unit;
+  const enchanted=unit?.abilityId&&unit.nativeAbility&&unit.abilityId!==unit.nativeAbility;
+  return Boolean(enchanted)||!PASSIVE_STARS[key]?.includes(unit?.star);
+}
+
 export function unitMaxMp(unit){
+  if(typeof unit==='object'&&unit?.star&&!hasManaSkill(unit))return 0;
   const key=unit?.kind??unit?.type??unit?.unit??unit;
   return FAST_MP_UNITS.has(key)?AUTOCHESS.fastMaxMp:AUTOCHESS.standardMaxMp;
 }
@@ -134,19 +159,25 @@ export function autoAttackRange(unit){
   if(LONG_RANGE_UNITS.has(key))return 8.8;
   if(MID_RANGE_UNITS.has(key))return 6.2;
   if(SHORT_RANGE_UNITS.has(key))return 3.85;
+  if(key==='classic-spikeweed'||key==='classic-spikerock')return .12;
   if(key==='classic-gargantuar')return 1.95;
   if(key===GLOOM_SHROOM)return 2.25;
   if(PLANTS[key])return 1.75;
   return 1.38;
 }
 
-export function clampHalfPoint(team,x,z,radius=.52){
-  const gap=radius+.06;
-  return clampArenaPoint(team==='plants'?Math.min(x,BOARD_MID_X-gap):Math.max(x,BOARD_MID_X+gap),z,radius);
+export function usesAutoMelee(unit){
+  const key=unit?.kind??unit?.type??unit?.unit??unit;
+  return key!=='classic-balloon-zombie'&&autoAttackRange(unit)<=2.35;
 }
 
-export function isInPrepHalf(team,x,z,radius=.52){
-  if(!inArena(x,z,radius))return false;
+export function clampHalfPoint(team,x,z,radius=.52,arena){
+  const gap=radius+.06;
+  return clampArenaPoint(team==='plants'?Math.min(x,BOARD_MID_X-gap):Math.max(x,BOARD_MID_X+gap),z,radius,arena);
+}
+
+export function isInPrepHalf(team,x,z,radius=.52,arena){
+  if(!inArena(x,z,radius,arena))return false;
   return (team==='plants'?BOARD_MID_X-x:x-BOARD_MID_X)>=radius-1e-8;
 }
 
@@ -170,8 +201,8 @@ export function euclideanEdgeDistance(a,b){
   return Math.max(0,Math.hypot(a.x-b.x,az-bz)-unitBodyRadius(a)-unitBodyRadius(b));
 }
 
-export function setUnitWorldPos(unit,x,z){
-  const {x:cx,z:cz}=clampArenaPoint(x,z,unitBodyRadius(unit)*.6);
+export function setUnitWorldPos(unit,x,z,arena){
+  const {x:cx,z:cz}=clampArenaPoint(x,z,unitBodyRadius(unit)*.6,arena);
   unit.x=cx;
   unit.z=cz;
   unit.lane=zToLane(cz);
@@ -258,6 +289,22 @@ export function rollAutoCard(battle,team){
   return {unit:keys[Math.floor(battle.rng()*keys.length)],star};
 }
 
+export function seedSoloFormation(battle){
+  const starters={plants:['nut','pea'],zombies:['shield','normal']};
+  for(const [team,units] of Object.entries(starters)){
+    const home=soloFormationCenter(team,battle.playerTeam);
+    const towardCenter=team==='plants'?1:-1;
+    const towardMidfield=team===battle.playerTeam?-1:1;
+    for(const [index,key] of units.entries()){
+      const row=index===0?1:-1;
+      const x=home.x+row*towardCenter*1.05;
+      const z=home.z+row*towardMidfield*.80;
+      const unit=battle.addUnit(team,key,1,zToLane(z),columnAt(x));
+      setUnitWorldPos(unit,x,z,battle.arena);
+    }
+  }
+}
+
 export function teamPopCount(battle,team){
   return battle.units.filter(u=>u.team===team&&u.hp>0&&!u.isPhantom&&!u.clone).length;
 }
@@ -326,8 +373,12 @@ export function beginAutoCombat(battle){
     u.mp=0;
     u.maxMp=unitMaxMp(u);
     u.basicCooldown=0;
+    delete u.basicMelee;
     u.manaReadyToCast=false;
     u.manaCastActive=false;
+    u.manaFailures=0;
+    u.manaRetryAt=0;
+    clearAutoContact(u);
     u.statuses=[];
     u.slowUntil=0;
     u.frozenUntil=0;
@@ -343,13 +394,21 @@ export function beginAutoCombat(battle){
   return true;
 }
 
+export function rosterHpRatio(battle,team){
+  const startMax=battle.roundStartMaxHp?.[team]??0;
+  if(startMax<=0)return 0;
+  const ids=new Set((battle.roundRoster?.[team]??[]).map(item=>item.id));
+  const hp=battle.units.reduce((sum,u)=>sum+(u.team===team&&u.hp>0&&!u.jackRetreat&&ids.has(u.id)?u.hp:0),0);
+  return Math.min(1,hp/startMax);
+}
+
 export function settleAutoRound(battle,reason){
   if(!battle.autoChess||battle.phase!=='combat')return;
   const pHp=battle.totalHp('plants'),zHp=battle.totalHp('zombies');
-  const pMax=Math.max(1,battle.roundStartMaxHp.plants||pHp||1);
-  const zMax=Math.max(1,battle.roundStartMaxHp.zombies||zHp||1);
-  const pRatio=battle.roundStartMaxHp.plants>0?pHp/pMax:0;
-  const zRatio=battle.roundStartMaxHp.zombies>0?zHp/zMax:0;
+  // Units summoned mid-round are not in the starting max HP, so only the starting roster
+  // counts toward the remaining-HP ratio; otherwise summoners could exceed 100%.
+  const pRatio=rosterHpRatio(battle,'plants');
+  const zRatio=rosterHpRatio(battle,'zombies');
   let roundWinner='draw';
   if(pHp<=0&&zHp>0)roundWinner='zombies';
   else if(zHp<=0&&pHp>0)roundWinner='plants';
@@ -393,7 +452,7 @@ export function advanceToNextPrep(battle){
       if(isConsumableUnit(item.unit)&&battle.consumedIds.has(item.id))continue;
       const u=battle.addUnit(team,item.unit,item.star,item.lane,item.col);
       u.id=item.id;
-      setUnitWorldPos(u,item.x,item.z);
+      setUnitWorldPos(u,item.x,item.z,battle.arena);
       if(item.abilityId&&item.abilityId!==u.nativeAbility){
         u.abilityId=item.abilityId;
         if(PLANTS[item.abilityId])u.range=PLANTS[item.abilityId].range;
@@ -416,17 +475,61 @@ export function advanceToNextPrep(battle){
 }
 
 // Find nearest valid enemy using Euclidean straight-line distance on the 2D board
+// Single pass over battle.units: the cheap distance test runs first and the (pure) target
+// predicate only for candidates that would beat the current best, so results match a scan
+// over battle.targets(attack) exactly while skipping most of its per-unit checks and allocation.
 export function findNearestAutoEnemy(battle,u,range=Infinity,melee=false){
   const attack=battle.attackContext(u,melee);
   let best=null,bestDist=Infinity;
-  for(const target of battle.targets(attack)){
-    if(target.grabbedBy)continue;
-    const d=euclideanEdgeDistance(u,target);
+  const direct=typeof battle.isTarget==='function';
+  const pool=direct?battle.units:battle.targets(attack);
+  const ux=u.x,uz=laneToZ(u.lane),ur=unitBodyRadius(u),team=attack.targetTeam;
+  for(const target of pool){
+    if(target.grabbedBy||direct&&target.team!==team)continue;
+    const dx=ux-target.x,dz=uz-laneToZ(target.lane);
+    // max(|dx|,|dz|) never exceeds the hypot, so this lower bound safely skips far targets.
+    if(Math.max(Math.abs(dx),Math.abs(dz))-ur-MAX_BODY_RADIUS>Math.min(range,bestDist)+1e-6)continue;
+    const d=Math.max(0,Math.hypot(dx,dz)-ur-unitBodyRadius(target));
     if(d<=range+1e-6&&(d<bestDist-1e-6||(Math.abs(d-bestDist)<=1e-6&&target.id<(best?.id??Infinity)))){
+      if(direct&&!battle.isTarget(target,attack))continue;
       best=target;bestDist=d;
     }
   }
   return best?{target:best,distance:bestDist}:null;
+}
+
+// Both searches of an auto-battle step in one pass: the nearest enemy inside `range` for the
+// basic attack (melee context when `melee`) and the nearest enemy anywhere (ranged context).
+// Each tracker applies exactly the selection rule of findNearestAutoEnemy.
+export function findNearestAutoEnemyPair(battle,u,range,melee){
+  if(typeof battle.isTarget!=='function')
+    return [findNearestAutoEnemy(battle,u,range,melee),findNearestAutoEnemy(battle,u,Infinity,false)];
+  const near=battle.attackContext(u,melee),far=melee?battle.attackContext(u,false):near;
+  const ux=u.x,uz=laneToZ(u.lane),ur=unitBodyRadius(u);
+  let inRange=null,inDist=Infinity,any=null,anyDist=Infinity;
+  for(const target of battle.units){
+    if(target.grabbedBy||target.team!==near.targetTeam&&target.team!==far.targetTeam)continue;
+    const dx=ux-target.x,dz=uz-laneToZ(target.lane);
+    if(Math.max(Math.abs(dx),Math.abs(dz))-ur-MAX_BODY_RADIUS>Math.max(Math.min(range,inDist),anyDist)+1e-6)continue;
+    const d=Math.max(0,Math.hypot(dx,dz)-ur-unitBodyRadius(target));
+    if(d<=range+1e-6&&(d<inDist-1e-6||(Math.abs(d-inDist)<=1e-6&&target.id<(inRange?.id??Infinity)))&&
+       target.team===near.targetTeam&&battle.isTarget(target,near)){
+      inRange=target;inDist=d;
+    }
+    if((d<anyDist-1e-6||(Math.abs(d-anyDist)<=1e-6&&target.id<(any?.id??Infinity)))&&
+       target.team===far.targetTeam&&battle.isTarget(target,far)){
+      any=target;anyDist=d;
+    }
+  }
+  return [inRange&&{target:inRange,distance:inDist},any&&{target:any,distance:anyDist}];
+}
+
+function faceAutoTarget(battle,u,target){
+  if(battle.soloArena&&u.kind){
+    u.autoAimTargetId=target?.id;
+    if(!target){u.direction=1;return;}
+  }
+  if(target)u.direction=Math.sign(target.x-u.x)||u.direction;
 }
 
 // Smooth 2D steering & flanking with same-layer separation so units move around tanks cleanly
@@ -444,12 +547,11 @@ export function steerAutoUnit2D(battle,u,target,dt,range=autoAttackRange(u)){
   const myR=unitBodyRadius(u),myLayer=unitLayer(u);
   let sepX=0,sepZ=0;
   for(const other of battle.units){
-    if(other===u||other.hp<=0||other.jackRetreat||unitLayer(other)!==myLayer)continue;
-    if(other===target)continue;
+    if(other===u||other===target||other.hp<=0||other.jackRetreat)continue;
     const ox=u.x-other.x,oz=uz-laneToZ(other.lane);
     const od=Math.hypot(ox,oz);
     const minSep=myR+unitBodyRadius(other)+.14;
-    if(od<minSep&&od>1e-4){
+    if(od<minSep&&od>1e-4&&unitLayer(other)===myLayer){
       const push=(minSep-od)/minSep;
       sepX+=(ox/od)*push*1.55;
       sepZ+=(oz/od)*push*1.55;
@@ -462,14 +564,26 @@ export function steerAutoUnit2D(battle,u,target,dt,range=autoAttackRange(u)){
       }
     }
   }
+  // A crowd in front can push straight back against the approach and freeze the unit in place.
+  // Turn that backward push into a sideways slide so blocked units walk around the crowd.
+  const backward=sepX*vx+sepZ*vz;
+  if(backward<0){
+    sepX-=backward*vx;
+    sepZ-=backward*vz;
+    const lateral=sepX*-vz+sepZ*vx;
+    if(Math.abs(lateral)>.05)u.autoSlideSide=Math.sign(lateral);
+    const side=u.autoSlideSide??=u.id%2?1:-1;
+    sepX+=-vz*side*-backward;
+    sepZ+=vx*side*-backward;
+  }
   let mvX=vx+sepX,mvZ=vz+sepZ;
   const mvLen=Math.hypot(mvX,mvZ);
   if(mvLen>1e-5){mvX/=mvLen;mvZ/=mvLen;}
   const step=Math.min(Math.max(0,edgeDist-desiredGap*.6),speed*dt);
   if(step<=1e-5)return;
   const nx=u.x+mvX*step,nz=uz+mvZ*step;
-  setUnitWorldPos(u,nx,nz);
-  if(Math.abs(dx)>.05)u.direction=Math.sign(dx);
+  setUnitWorldPos(u,nx,nz,battle.arena);
+  if(Math.abs(dx)>.05&&!(battle.soloArena&&u.kind))u.direction=Math.sign(dx);
   u.mode='walk';
 }
 
@@ -517,18 +631,21 @@ export function stepAutoBolt(battle,s,dt){
   const ox=s.x,oz=s.z;
   s.x+=s.vx*dt;s.z+=s.vz*dt;
   s.lane=zToLane(s.z);
-  const enemies=s.missed?[]:battle.targets(s.attack);
+  const direct=typeof battle.isTarget==='function';
+  const enemies=s.missed?[]:direct?battle.units:battle.targets(s.attack);
+  const team=s.attack?.targetTeam;
   let hit=null,bestDist=Infinity;
+  const dx=s.x-ox,dz=s.z-oz;
+  const lsq=dx*dx+dz*dz;
   for(const z of enemies){
+    if(direct&&z.team!==team)continue;
     const r=unitBodyRadius(z)+.22;
     const tx=z.x-ox,tz=laneToZ(z.lane)-oz;
-    const dx=s.x-ox,dz=s.z-oz;
-    const lsq=dx*dx+dz*dz;
     const t=lsq>1e-8?Math.max(0,Math.min(1,(tx*dx+tz*dz)/lsq)):0;
     const dist=Math.hypot(tx-t*dx,tz-t*dz);
     if(dist<=r){
       const along=Math.hypot(tx,tz);
-      if(along<bestDist){bestDist=along;hit=z;}
+      if(along<bestDist&&(!direct||battle.isTarget(z,s.attack))){bestDist=along;hit=z;}
     }
   }
   if(hit){
@@ -536,18 +653,19 @@ export function stepAutoBolt(battle,s,dt){
     s.done=true;
     return;
   }
+  const {halfWidth,halfDepth}=battle.arena??ROOM_ARENA;
   if(Math.hypot(s.x-s.startX,s.z-s.startZ)>=(s.maxDistance??14)||
-     s.x<BOARD_MIN_X-1.2||s.x>BOARD_MAX_X+1.2||s.z<BOARD_MIN_Z-1.2||s.z>BOARD_MAX_Z+1.2){
+     Math.abs(s.x-BOARD_MID_X)>halfWidth+1.2||Math.abs(s.z)>halfDepth+1.2){
     s.done=true;
   }
 }
 
 export function gainAutoMana(battle,u,amount=AUTOCHESS.mpPerBasicAttack){
-  if(!battle.autoChess||!u||u.hp<=0||u.isPhantom||u.clone)return false;
+  if(!battle.autoChess||!u||u.hp<=0||u.isPhantom||u.clone||u.abilityId===ZOMBIE_MELEE)return false;
   if(isCastingSkill(u))return false;
   const maxMp=u.maxMp??unitMaxMp(u);
   const prev=u.mp??0;
-  if(prev>=maxMp)return false;
+  if(maxMp<=0||prev>=maxMp)return false;
   u.mp=Math.min(maxMp,prev+amount);
   if(u.mp>=maxMp){
     u.manaReadyToCast=true;
@@ -558,41 +676,98 @@ export function gainAutoMana(battle,u,amount=AUTOCHESS.mpPerBasicAttack){
 
 const focusedShots={[REPEATER]:2,[GATLING]:4};
 
-export function performAutoBasicAttack(battle,u,target){
-  if(!battle.canBasicAttack(u)||!target||target.hp<=0)return false;
-  const key=u.kind??u.type;
-  const range=autoAttackRange(u);
-  const isMelee=range<=2.35;
-  const attack=battle.attackContext(u,isMelee);
-  const hitOk=battle.rollBasicHit(u);
-  u.direction=Math.sign(target.x-u.x)||u.direction;
-  u.basicCooldown=autoBasicInterval(u);
-  u.reserveActionAt=battle.time;
-  u.classicActionAt=battle.time;
-
-  if(!hitOk){
-    // Whiff / Blind miss: still animates & spends swing cooldown, grants ZERO MP!
-    if(!isMelee)fireDiagonalProjectile(battle,u,target,attack,{missed:true});
-    else{
-      u.mode='bite';
-      battle.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind:key,star:u.star,missed:true});
-    }
-    return false;
-  }
-
-  const count=focusedShots[key]??1;
+function autoVolley(battle,u,count){
   const damage=autoBasicPower(u,battle.damage(u),count);
   const {regularCriticalRate,criticalRate,criticalMultiplier}=battle.balance.config;
   const rate=Math.min(AUTO_BASIC_BALANCE.maxCriticalRate,Math.max(regularCriticalRate,criticalRate));
   const critical=rate>0&&battle.regularCriticalRandom()*100<rate;
-  const volley={id:battle.nextId++,damage,critical,
+  return {id:battle.nextId++,damage,critical,
     multiplier:critical?Math.min(criticalMultiplier,AUTO_BASIC_BALANCE.maxCriticalMultiplier):1,spent:{}};
-  const fire=(opts={})=>fireDiagonalProjectile(battle,u,target,attack,{volley,damage:damage/count,...opts});
-  if(isMelee){
-    u.mode='bite';
-    battle.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind:key,star:u.star});
-    battle.strike(u,target,damage,{volley});
-  }else if(key===REPEATER){
+}
+
+function queueBasicMelee(battle,u,target){
+  const kind=u.kind??u.type,profile=basicMeleeProfile(kind);
+  const dx=target.x-u.x,dz=laneToZ(target.lane)-laneToZ(u.lane);
+  const distance=Math.hypot(dx,dz),pace=Math.max(.4,Math.min(3,attackRate(u,battle.time,true)));
+  u.basicMelee={...profile,kind,team:u.team,targetId:target.id,direction:u.direction,
+    aimX:distance>1e-6?dx/distance:u.direction,aimZ:distance>1e-6?dz/distance:0,
+    start:battle.time,hitAt:battle.time+profile.windup/pace,end:battle.time+profile.duration/pace};
+  u.mode='bite';
+  battle.emit('attack',{id:u.id,x:u.x,lane:u.lane,kind,star:u.star,basicMelee:true});
+}
+
+export function stepBasicMelee(battle,u){
+  const swing=u.basicMelee;
+  if(!swing)return false;
+  if(!battle.canBasicAttack(u)||u.team!==swing.team||u.hp<=0||u.grabbedBy||u.jackRetreat||u.vineSwallow){
+    delete u.basicMelee;
+    u.mode='idle';
+    return false;
+  }
+  if(!swing.resolved&&battle.time+1e-8>=swing.hitAt){
+    swing.resolved=true;
+    const range=autoAttackRange(u);
+    const enemies=battle.targets(battle.attackContext(u,true)).filter(t=>!t.grabbedBy);
+    const inReach=t=>euclideanEdgeDistance(u,t)<=range+1e-6;
+    const target=enemies.find(t=>t.id===swing.targetId&&inReach(t));
+    let recipients=swing.area==='self'?enemies.filter(inReach):target?[target]:[];
+    if(target&&swing.area==='impact')recipients=enemies.filter(t=>
+      Math.hypot(t.x-target.x,laneToZ(t.lane)-laneToZ(target.lane))<=RULES.cell);
+    const hits=recipients.filter(()=>battle.rollBasicHit(u));
+    if(hits.length){
+      const volley=autoVolley(battle,u,1);
+      for(const victim of hits){
+        const counter=swing.kind==='classic-spikerock'&&victim.type===ZOMBONI_ZOMBIE;
+        const hitVolley=counter?{...volley,damage:volley.damage*2}:volley;
+        battle.strike(u,victim,hitVolley.damage,{volley:hitVolley,
+          ...(swing.area==='impact'&&{status:EFFECTS.stun(.72)})});
+      }
+      gainAutoMana(battle,u);
+      const impact=swing.area==='self'?u:hits[0];
+      battle.emit('basicMeleeImpact',{id:u.id,targetId:hits[0].id,kind:swing.kind,x:impact.x,lane:impact.lane,
+        direction:swing.direction,team:u.team,area:swing.area});
+    }
+  }
+  if(battle.time+1e-8<swing.end)return true;
+  delete u.basicMelee;
+  u.mode='idle';
+  return false;
+}
+
+function tickBasicCooldown(battle,u,dt){
+  u.basicCooldown=Math.max(0,(u.basicCooldown??0)-dt*attackRate(u,battle.time,true));
+}
+
+export function stepMeleeTrial(battle,u,dt){
+  tickBasicCooldown(battle,u,dt);
+  if(stepBasicMelee(battle,u)||u.basicCooldown>1e-8)return;
+  const contact=findNearestAutoEnemy(battle,u,autoAttackRange(u),true);
+  if(contact)performAutoBasicAttack(battle,u,contact.target);
+}
+
+export function performAutoBasicAttack(battle,u,target){
+  if(!battle.canBasicAttack(u)||u.basicMelee||!target||target.hp<=0)return false;
+  const key=u.kind??u.type;
+  faceAutoTarget(battle,u,target);
+  u.basicCooldown=autoBasicInterval(u);
+  if(usesAutoMelee(u)){
+    queueBasicMelee(battle,u,target);
+    return true;
+  }
+  const attack=battle.attackContext(u);
+  u.reserveActionAt=battle.time;
+  u.classicActionAt=battle.time;
+
+  if(!battle.rollBasicHit(u)){
+    // Whiff / Blind miss: still animates & spends swing cooldown, grants ZERO MP!
+    fireDiagonalProjectile(battle,u,target,attack,{missed:true});
+    return false;
+  }
+
+  const count=focusedShots[key]??1;
+  const volley=autoVolley(battle,u,count);
+  const fire=(opts={})=>fireDiagonalProjectile(battle,u,target,attack,{volley,damage:volley.damage/count,...opts});
+  if(key===REPEATER){
     // Repeater fires 2 bullets in one basic action, grants +10 MP ONCE!
     fire();
     fire({angleOffset:.04,speed:8.6,announce:false});
@@ -612,19 +787,57 @@ export function performAutoBasicAttack(battle,u,target){
   }
 
   // One valid basic attack action -> +10 MP ONCE!
-  if(isMelee||mouthTiming(key,battle.time).mouthUntil===undefined)gainAutoMana(battle,u);
+  if(mouthTiming(key,battle.time).mouthUntil===undefined)gainAutoMana(battle,u);
   return true;
 }
 
-const meleeSkills={normal:NORMAL_STARS,shield:SHIELD_STARS,shell:SHELL_STARS};
+// Zombie melee skills that aim with zombie-melee-cast forward(): they reach reach×cell + slack.
+const meleeSkills={normal:NORMAL_STARS,shield:SHIELD_STARS,shell:SHELL_STARS,[CONE]:CONE_STARS,[BUCKET]:BUCKET_STARS,
+  [DUCKY]:DUCKY_STARS,[CONE_DUCK]:ARMORED_DUCK[CONE_DUCK],[STEEL_DUCK]:ARMORED_DUCK[STEEL_DUCK]};
 const independentStarts=new Set(['classicPlantAction','skillStart','newsRain','newsBlackout']);
 
-function skillRange(u){
+// Native zombie melee casts accept an aimed target whose centre lies within reach cells + .70
+// (see forward() in zombie-melee-cast.js). Convert that to the edge distance the auto layer
+// measures, so big bodies such as Wall-nut do not trigger windups the cast will reject.
+const MELEE_AIM_SLACK=.70,MELEE_AIM_MARGIN=.08;
+
+// Area skills (Cherry Bomb, Squash, Potato Mine, Scaredy-shroom's counter...) only cover a cell
+// or two around the caster. Winding up from basic-attack range would just fail and retry, so these
+// units wait (or walk closer) until the target is really inside the area their skill covers.
+const AREA_GATED=new Set(['classic-cherry-bomb','classic-jalapeno','classic-tangle-kelp','classic-squash',
+  'classic-hypno-shroom','classic-ice-shroom']);
+function skillArea(kind,star){
+  if(star>=5)return null;
+  if(kind===POTATO_MINE)return {reach:star>=3?3:AUTO_BLAST_RADIUS*.8};
+  if(OFFENSE_PLANTS.includes(kind)){
+    // Released offense skills aim straight at the target, so only the distance along the aim counts.
+    const trigger=offenseTrigger(kind,star);
+    return trigger.radius!==undefined?{radius:trigger.radius}:{reach:trigger.range*RULES.cell};
+  }
+  return AREA_GATED.has(kind)?specialRank(kind,star)?.range??null:null;
+}
+export function skillAreaReady(battle,u,target){
+  if(SUPPORT_PLANTS.includes(u.abilityId))return supportHasWork(battle,u);
+  const area=skillArea(u.abilityId,u.star);
+  if(!area||!target)return true;
+  const margin=footprintRadius(target);
+  const cols=Math.max(0,Math.abs(target.x-u.x)/RULES.cell-margin),rows=Math.max(0,Math.abs(target.lane-u.lane)-margin);
+  if(area.reach!==undefined)return Math.hypot(target.x-u.x,(target.lane-u.lane)*RULES.laneGap)<=area.reach+margin*RULES.cell;
+  if(area.radius!==undefined)return Math.hypot(cols,rows)<=area.radius+EPS_AREA;
+  // Native row checks treat the chosen target as on the caster's row; a half-row tolerance keeps
+  // the auto layer from detonating on foes several rows away.
+  return cols<=area.cols+EPS_AREA&&(!(area.rows>0)||rows<=area.rows+.5);
+}
+const EPS_AREA=1e-6;
+
+function skillRange(u,target){
   const kind=u.abilityId;
   if(u.star===5&&['pea','frost','bloom',DOOM_SHROOM,WOODLAND_MUSHROOM].includes(kind))return Infinity;
+  if(kind==='classic-spikeweed'||kind==='classic-spikerock')return 1.75;
   if(kind==='bite'&&Object.hasOwn(meleeSkills,u.type)){
-    const spec=meleeSkills[u.type][u.star-1];
-    return (spec.reach??Infinity)*RULES.cell;
+    const reach=meleeSkills[u.type][u.star-1].reach??Infinity;
+    if(!Number.isFinite(reach)||!target)return reach*RULES.cell;
+    return Math.max(.05,reach*RULES.cell+MELEE_AIM_SLACK-MELEE_AIM_MARGIN-unitBodyRadius(u)-unitBodyRadius(target));
   }
   return autoAttackRange(u);
 }
@@ -632,43 +845,162 @@ function skillRange(u){
 const castEvent=(u)=>({id:u.id,team:u.team,kind:PLANTS[u.abilityId]?u.abilityId:u.kind??u.type,
   star:u.star,x:u.x,lane:u.lane});
 
-function releaseAutoSkill(battle,u,target,runNative){
+function autoContactTarget(battle,u){
+  if(u.autoContactId===undefined)return null;
+  return battle.units.find(t=>t.id===u.autoContactId&&t.hp>0)??null;
+}
+
+function clearAutoContact(u){
+  delete u.autoContactId;
+  delete u.autoContactLane;
+  delete u.autoContactX;
+}
+
+function attemptNativeRelease(battle,u,target,runNative,contact){
   const previousEvent=battle.events.at(-1);
   const firstId=battle.nextId;
   unlockSkillTimers(u,battle.time);
   u.cooldown=0;
   u.autoSkillTarget=target;
-  try{
+  const cast=()=>{
     if(u.abilityId===COB)castCob(battle,u.team,{id:u.id,x:target.x,lane:Math.round(target.lane),col:columnAt(target.x)});
     else if(u.abilityId===GARLIC)startGarlic(battle,u);
     else runNative(battle,u,0);
+  };
+  // Some native skills resolve instantly (a smash, a lunge) without a cast state or start event;
+  // beginAbility marks that they really ran, so they count as released instead of repeating.
+  let began=false;
+  const priorSwing=u.skill,beginAbility=battle.beginAbility;
+  battle.beginAbility=function(unit,...rest){
+    if(unit===u)began=true;
+    return beginAbility.call(this,unit,...rest);
+  };
+  try{
+    if(contact){
+      withAutoContact(u,target,cast);
+      tagAutoShots(battle,u,target,firstId);
+    }else cast();
   }finally{
     delete u.autoSkillTarget;
+    battle.beginAbility=beginAbility;
   }
-  const explicitAction=battle.events.slice(battle.events.lastIndexOf(previousEvent)+1)
-    .some(e=>e.id===u.id&&independentStarts.has(e.type));
+  const eventStart=battle.events.lastIndexOf(previousEvent)+1;
+  const explicitAction=battle.events.slice(eventStart).some(e=>e.id===u.id&&independentStarts.has(e.type));
   const launched=battle.projectiles.some(shot=>shot.source===u.id&&shot.id>=firstId&&!shot.normalAttack);
-  const started=isCastingSkill(u)||explicitAction||launched;
-  if(!started)lockSkillTimers(u);
+  // A plain basic melee swing also passes through beginAbility; that is not the skill.
+  const basicSwing=u.skill!==priorSwing&&u.skill?.kind==='melee';
+  const started=began&&!basicSwing||isCastingSkill(u)||explicitAction||launched;
+  if(!started){
+    // A rejected attempt may still have fired a plain lane shot; drop it with its events.
+    battle.projectiles=battle.projectiles.filter(shot=>shot.source!==u.id||shot.id<firstId);
+    const own=e=>e.id===u.id||e.source===u.id;
+    battle.events=[...battle.events.slice(0,eventStart),...battle.events.slice(eventStart).filter(e=>!own(e))];
+  }
   return started;
+}
+
+// Lane-based shots from a contact cast bend toward the chosen target's lane over their flight,
+// reaching it just before the target's x so the legacy lane hit test can connect.
+function tagAutoShots(battle,u,target,firstId){
+  if(!target)return;
+  for(const shot of battle.projectiles){
+    if(shot.source!==u.id||shot.id<firstId||shot.autoDrift||shot.mode==='autoBolt'||shot.mode==='radial')continue;
+    // Only row-bound shots drift. Free 2D shots (no lane) and shots already flying at an angle
+    // were aimed on purpose (homing, sprays, volleys); leave them be.
+    if(!Number.isFinite(shot.lane)||Math.abs(shot.vz??0)>1e-6)continue;
+    shot.autoDrift={targetId:target.id,x0:shot.x,offset:shot.lane-(u.autoContactLane??u.lane),
+      lane0:shot.lane,targetX:target.x,targetLane:target.lane};
+  }
+}
+
+// Many skills fire a beat after release (mouth timing, delayed volleys). For a short window
+// after release, new skill shots from the caster keep following the released target.
+const AUTO_SHOT_FOLLOW=1.5;
+function followReleasedShots(battle,u){
+  const aim=u.autoShotAim;
+  if(!aim)return;
+  const target=battle.units.find(t=>t.id===aim.targetId&&t.hp>0);
+  if(target)tagAutoShots(battle,u,target,aim.firstId);
+  aim.firstId=battle.nextId;
+  if(!target||battle.time>aim.until)delete u.autoShotAim;
+}
+
+export function driftAutoShot(battle,shot){
+  const drift=shot.autoDrift;
+  const target=battle.units.find(t=>t.id===drift.targetId&&t.hp>0);
+  if(target){drift.targetX=target.x;drift.targetLane=target.lane;}
+  const span=drift.targetX-drift.x0;
+  const lead=Math.sign(span)*Math.min(.6,Math.abs(span)*.3);
+  const progress=Math.abs(span)<.3?1:Math.max(0,Math.min(1,(shot.x-drift.x0)/(span-lead)));
+  shot.lane=progress>=1?drift.targetLane+drift.offset:drift.lane0+progress*(drift.targetLane+drift.offset-drift.lane0);
+  // Vector shots collide by their z coordinate; keep it on the drifted row.
+  if(shot.z!==undefined)shot.z=laneToZ(shot.lane);
+}
+
+function releaseAutoSkill(battle,u,target,runNative){
+  clearAutoContact(u);
+  if(attemptNativeRelease(battle,u,target,runNative,false))return true;
+  // The native skill still uses lane/column reach. Retry with the chosen target treated as
+  // touching, and keep that contact for the rest of this cast so its hits can land.
+  u.autoContactId=target.id;
+  u.autoContactLane=u.lane;
+  u.autoContactX=u.x;
+  if(attemptNativeRelease(battle,u,target,runNative,true))return true;
+  lockSkillTimers(u);
+  clearAutoContact(u);
+  return false;
+}
+
+// Mobile units whose skill travels along a single board row (charges, vaults, dives, rolls).
+// The auto layer walks them into the target's row before winding up, so the row path hits it.
+const ROW_SKILLS={
+  charger:[1,2,3,4,5],'classic-pole-vaulting':[2,3],'classic-snorkel':[2],'classic-dolphin-rider':[2],
+  'classic-bobsled-team':[1],'classic-balloon-zombie':[1],'classic-zombie-yeti':[1],
+};
+const ROW_ALIGN={tolerance:.15,snap:.6,maxTime:1.5};
+const usesRowSkill=u=>(!u.nativeAbility||u.abilityId===u.nativeAbility)&&
+  Boolean(ROW_SKILLS[u.kind??u.type]?.includes(u.star));
+function snapToRow(battle,u,target){
+  if(Math.abs(target.lane-u.lane)>1e-6)setUnitWorldPos(u,u.x,laneToZ(target.lane),battle.arena);
+}
+// Returns true while the unit is still walking sideways into the target's row.
+function alignToSkillRow(battle,u,target,dt){
+  if(!usesRowSkill(u))return false;
+  const gap=target.lane-u.lane;
+  if(Math.abs(gap)<=ROW_ALIGN.tolerance){
+    snapToRow(battle,u,target);
+    delete u.autoAlignStart;
+    return false;
+  }
+  const speed=autoMoveSpeed(u)*battle.statuses.movementFactor(u);
+  u.autoAlignStart??=battle.time;
+  if(speed<=0||!battle.canMove(u)||battle.time-u.autoAlignStart>ROW_ALIGN.maxTime)return false;
+  const z=laneToZ(u.lane),dz=laneToZ(target.lane)-z;
+  setUnitWorldPos(u,u.x,z+Math.sign(dz)*Math.min(Math.abs(dz),speed*dt),battle.arena);
+  u.mode='walk';
+  return true;
 }
 
 function tryTriggerManaSkill(battle,u,dt,runNative){
   const near=findNearestAutoEnemy(battle,u,Infinity,false);
   const pending=u.manaWindup;
-  const range=skillRange(u);
-  if(!near||near.distance>range+1e-6){
+  const range=skillRange(u,near?.target);
+  const outOfRange=!near||near.distance>range+1e-6;
+  if(outOfRange||!skillAreaReady(battle,u,near.target)){
     if(pending)battle.cancelSkill(u);
     if(near&&autoMoveSpeed(u)>0){
-      steerAutoUnit2D(battle,u,near.target,dt,range);
+      faceAutoTarget(battle,u,null);
+      steerAutoUnit2D(battle,u,near.target,dt,outOfRange?range:.05);
       return true;
     }
     return false;
   }
   if(!pending&&(u.manaRetryAt??0)>battle.time)return false;
   const {target}=near;
-  u.direction=Math.sign(target.x-u.x)||u.direction;
+  faceAutoTarget(battle,u,target);
   if(!pending){
+    if(alignToSkillRow(battle,u,target,dt))return true;
+    delete u.autoAlignStart;
     u.manaWindup={start:battle.time,end:battle.time+AUTOCHESS.skillWindup};
     u.mode='skill';
     battle.emit('skillWindup',castEvent(u));
@@ -676,54 +1008,75 @@ function tryTriggerManaSkill(battle,u,dt,runNative){
   }
   if(battle.time+1e-8<pending.end)return true;
   delete u.manaWindup;
+  // The target may have drifted during the windup; a small step keeps the row path on it.
+  if(usesRowSkill(u)&&Math.abs(target.lane-u.lane)<=ROW_ALIGN.snap&&battle.canMove(u))snapToRow(battle,u,target);
   if(releaseAutoSkill(battle,u,target,runNative)){
     u.mp=0;
     u.manaReadyToCast=false;
     u.manaCastActive=isCastingSkill(u);
+    u.manaFailures=0;
+    u.autoShotAim={targetId:target.id,firstId:battle.nextId,until:battle.time+AUTO_SHOT_FOLLOW};
     battle.emit('skillRelease',castEvent(u));
     return true;
   }
+  // The native skill found no valid target from here. Back off so repeated windups
+  // do not keep interrupting basic attacks while the unit waits for a usable angle.
   u.mode='idle';
-  u.manaRetryAt=battle.time+.5;
+  u.manaFailures=(u.manaFailures??0)+1;
+  u.manaRetryAt=battle.time+Math.min(AUTOCHESS.manaRetryMax,AUTOCHESS.manaRetryBase*2**(u.manaFailures-1));
   return false;
 }
 
 // Step a single unit inside Auto-Chess combat (replaces timer-cooldown loop!)
 export function stepAutoChessUnit(battle,u,dt,runNative){
+  if(u.autoShotAim)followReleasedShots(battle,u);
   if(u.manaWindup&&(u.knockFlight||u.chargeHeldBy||u.grabbedBy||u.vineSwallow||u.finaleLock&&!u.finaleLock.allowsAttack)){
     battle.cancelSkill(u);
   }
+  if(statusOf(u,'timeStop',battle.time))return;
   if(u.hp<=0||u.jackRetreat||u.rebirthLeft>0||u.vineSwallow||u.grabbedBy||u.chargeHeldBy||
-     u.knockFlight||statusOf(u,'timeStop',battle.time)||(u.finaleLock&&!u.finaleLock.allowsAttack))return;
+     u.knockFlight||(u.finaleLock&&!u.finaleLock.allowsAttack)){
+    delete u.basicMelee;
+    return;
+  }
 
+  const swinging=Boolean(u.basicMelee);
+  if(swinging){
+    tickBasicCooldown(battle,u,dt);
+    if(stepBasicMelee(battle,u))return;
+  }
   // 1. If currently running an active 1–5★ skill, let its authentic choreography finish!
   if(isCastingSkill(u)){
-    runNative(battle,u,dt);
+    const contactTarget=autoContactTarget(battle,u),firstId=battle.nextId;
+    withAutoContact(u,contactTarget,()=>runNative(battle,u,dt));
+    tagAutoShots(battle,u,contactTarget,firstId);
     if(!isCastingSkill(u)){
       u.manaCastActive=false;
       lockSkillTimers(u);
+      clearAutoContact(u);
     }
     return;
   }
   if(u.manaCastActive){
     u.manaCastActive=false;
     lockSkillTimers(u);
+    clearAutoContact(u);
   }
   if(u.manaWindup&&!battle.canAttack(u))battle.cancelSkill(u);
 
   // 2. If MP is full and living enemies remain -> trigger authentic 1–5★ skill!
   const maxMp=u.maxMp??unitMaxMp(u);
-  if((u.mp??0)>=maxMp&&battle.canAttack(u)){
+  if(u.abilityId!==ZOMBIE_MELEE&&maxMp>0&&(u.mp??0)>=maxMp&&battle.canAttack(u)){
     if(tryTriggerManaSkill(battle,u,dt,runNative))return;
   }
 
   // 3. Basic-attack & 2D movement loop (Euclidean straight-line targeting!)
-  u.basicCooldown=Math.max(0,(u.basicCooldown??0)-dt*attackRate(u,battle.time,true));
+  if(!swinging)tickBasicCooldown(battle,u,dt);
   const range=autoAttackRange(u);
-  const melee=range<=2.35;
-  const inRange=findNearestAutoEnemy(battle,u,range,melee);
+  const melee=usesAutoMelee(u);
+  const [inRange,anyEnemy]=findNearestAutoEnemyPair(battle,u,range,melee);
   if(inRange){
-    u.direction=Math.sign(inRange.target.x-u.x)||u.direction;
+    faceAutoTarget(battle,u,inRange.target);
     if(u.basicCooldown<=1e-8&&battle.canBasicAttack(u)){
       performAutoBasicAttack(battle,u,inRange.target);
     }else if(u.type){
@@ -733,9 +1086,10 @@ export function stepAutoChessUnit(battle,u,dt,runNative){
   }
 
   // No target in range yet: mobile units steer in 2D toward nearest enemy; rooted plants wait (0 MP)!
-  const anyEnemy=findNearestAutoEnemy(battle,u,Infinity,false);
+  const soloPlant=battle.soloArena&&u.kind;
+  if(soloPlant)faceAutoTarget(battle,u,null);
   if(anyEnemy){
-    u.direction=Math.sign(anyEnemy.target.x-u.x)||u.direction;
+    if(!soloPlant)faceAutoTarget(battle,u,anyEnemy.target);
     if(autoMoveSpeed(u)>0)steerAutoUnit2D(battle,u,anyEnemy.target,dt);
     else if(u.type)u.mode='idle';
   }
@@ -785,6 +1139,8 @@ export function stepAutoChessAI(battle){
   }
 
   // 4. Fill board up to pop cap with tactical front/back positioning
+  const home=battle.soloArena?soloFormationCenter(team,battle.playerTeam):null;
+  const depthSlots=home?[-.95,.8,-1.8,1.75,0,-.45,.45,-1.3,1.3]:[-3.1,-1.55,0,1.55,3.1,-2.3,2.3,-.75,.75];
   let guard=0;
   while(teamPopCount(battle,team)<teamPopCap(battle,team)&&guard++<8){
     const affordable=battle.shops[team]
@@ -794,16 +1150,17 @@ export function stepAutoChessAI(battle){
     if(!affordable.length)break;
     const pick=affordable[0];
     const isTank=tanks.has(pick.card.unit);
-    const frontX=team==='plants'?BOARD_MID_X-1.15:BOARD_MID_X+1.15;
-    const backX=team==='plants'?BOARD_MIN_X+1.25:BOARD_MAX_X-1.25;
+    const towardCenter=team==='plants'?1:-1;
+    const frontX=home?home.x+towardCenter*1.15:BOARD_MID_X-towardCenter*1.15;
+    const {halfWidth}=battle.arena??ROOM_ARENA;
+    const backX=home?home.x-towardCenter*1.15:BOARD_MID_X-(halfWidth-1.25)*towardCenter;
     const baseX=isTank?frontX:backX;
     let placed=false;
-    const zSlots=[-3.1,-1.55,0,1.55,3.1,-2.3,2.3,-.75,.75];
     // Shift flanks slightly across rounds so AI counter-positions!
-    const rot=(battle.round*2)%zSlots.length;
-    for(let k=0;k<zSlots.length;k++){
-      const z=zSlots[(k+rot)%zSlots.length];
-      const pt=clampHalfPoint(team,baseX+(k%2?-.45:.45)*(team==='plants'?1:-1),z,unitBodyRadius(pick.card.unit));
+    const rot=(battle.round*2)%depthSlots.length;
+    for(let k=0;k<depthSlots.length;k++){
+      const z=(home?.z??0)+depthSlots[(k+rot)%depthSlots.length];
+      const pt=clampHalfPoint(team,baseX+(k%2?-.45:.45)*towardCenter,z,unitBodyRadius(pick.card.unit),battle.arena);
       if(battle.placeAt(team,pick.index,pt.x,pt.z).ok){placed=true;break;}
     }
     if(!placed)break;

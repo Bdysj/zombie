@@ -1,5 +1,5 @@
 import {RULES,WOODLAND_MUSHROOM,cellX} from './config.js';
-import {columnAt,footprintRadius,laneDistance,laneGap,xGap} from './board-occupancy.js';
+import {aimOffset,aimVector,columnAt,footprintRadius,laneDistance,laneGap,xGap} from './board-occupancy.js';
 import {anchorFinale,judgmentTargets,lockFinale,releaseFinale} from './finale-lock.js';
 import {skillStrike} from './plant-skill-projectiles.js';
 import {EFFECTS,attackRate,statusOf} from './statuses.js';
@@ -155,11 +155,16 @@ const inBand=(target,band)=>laneDistance(target,band+1)<=1.5+EPSILON;
 const inReach=(caster,target,reach,rows)=>laneDistance(target,caster.lane)<=rows+EPSILON&&
   (target.x-caster.x)*caster.direction>=-footprintRadius(target)*RULES.cell-EPSILON&&
   xGap(caster,target)<=reach*RULES.cell+EPSILON;
+function inBladeReach(caster,target,s,aim){
+  if(!aim)return inReach(caster,target,s.reach,s.rows);
+  const offset=aimOffset(caster,target,aim);
+  return Math.abs(offset.side)<=s.rows*RULES.laneGap+.55&&offset.ahead>=-.16&&offset.ahead<=s.reach*RULES.cell+.45;
+}
 function castTargets(b,u,cast,s){
   const targets=b.targets(cast.attack);
   if(cast.star===2)return targets.filter(t=>t.id===cast.targetId);
   if(cast.star===4)return targets.filter(t=>inBand(t,cast.band));
-  return targets.filter(t=>inReach(u,t,s.reach,s.rows));
+  return targets.filter(t=>inBladeReach(u,t,s,cast.aim));
 }
 
 function applyBoost(b,u,s){
@@ -176,9 +181,9 @@ function releaseWoodland(b,cast,verdict){
   releaseFinale(b,cast.rite,verdict);
 }
 
-function beginCast(b,u,attack,targets,s){
+function beginCast(b,u,attack,targets,s,aim){
   const cast={kind:WOODLAND_MUSHROOM,id:b.nextId++,source:u.id,team:u.team,star:u.star,attack,start:b.time,
-    direction:u.direction,origin:point(u),targetId:targets[0].id,focus:point(targets[0]),cursor:0,power:Math.min(u.damage,b.damage(u))};
+    direction:u.direction,origin:point(u),targetId:targets[0].id,focus:point(targets[0]),cursor:0,power:Math.min(u.damage,b.damage(u)),aim};
   b.beginAbility(u);
   u.skill=cast;
   if(cast.star===3){
@@ -306,10 +311,11 @@ export function tickWoodlandMushroom(b,u){
   if(!u.woodlandBasic&&due(b.time,u.woodlandReadyAt??0)&&
      (s.duration===undefined||b.time+s.duration<=b.timeLimit+EPSILON)){
     const teamTargets=b.targets(attack),band=laneBand(u.lane);
+    const aim=u.star<=2&&u.autoSkillTarget?aimVector(u,u.autoSkillTarget):null;
     const targets=u.star===5?(attack.blindOrigin?[]:judgmentTargets(b,u)):
       u.star===3?teamTargets:u.star===4?teamTargets.filter(t=>inBand(t,band)):
-      teamTargets.filter(t=>inReach(u,t,s.reach,s.rows));
-    if(targets.length){beginCast(b,u,attack,targetOrder(u,targets),s);return;}
+      teamTargets.filter(t=>inBladeReach(u,t,s,aim));
+    if(targets.length){beginCast(b,u,attack,targetOrder(u,targets),s,aim);return;}
   }
   ordinary(b,u,b.attackContext(u,true));
 }

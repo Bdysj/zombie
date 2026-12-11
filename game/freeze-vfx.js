@@ -1,4 +1,5 @@
 import * as T from './three.js';
+import {sharedGeometry} from './vfx-pool.js';
 
 const contours=new WeakMap();
 let sampler;
@@ -183,6 +184,53 @@ function iceSurface(source){
 }
 
 export function syncIceSurface(group,entry,strength){
+  if(entry.model3d){
+    let prism=group.userData.icePrism3d;
+    if(!prism){
+      const shellGeo=sharedGeometry('freeze:shell',()=>new T.DodecahedronGeometry(.52,0));
+      const shellMat=new T.MeshStandardMaterial({
+        color:0x8be8ff,
+        emissive:0x3bb8ea,
+        emissiveIntensity:.38,
+        roughness:.12,
+        metalness:.18,
+        transparent:true,
+        opacity:.44,
+        depthWrite:false,
+        flatShading:true,
+        side:T.DoubleSide,
+      });
+      const rimGeo=sharedGeometry('freeze:rim',()=>new T.CylinderGeometry(.56,.68,.14,7));
+      const rimMat=new T.MeshStandardMaterial({
+        color:0xc9f7ff,
+        emissive:0x63d6ff,
+        emissiveIntensity:.45,
+        roughness:.18,
+        transparent:true,
+        opacity:.62,
+        depthWrite:false,
+        flatShading:true,
+      });
+      const shell=new T.Mesh(shellGeo,shellMat);
+      const base=new T.Mesh(rimGeo,rimMat);
+      shell.userData.borrowedGeometry=base.userData.borrowedGeometry=true;
+      base.position.y=.07;
+      shell.renderOrder=11;
+      base.renderOrder=10;
+      prism={shell,base};
+      group.userData.icePrism3d=prism;
+      group.add(base,shell);
+    }
+    const h=Math.max(.45,entry.height||1);
+    const w=Math.max(.42,Math.min(1.25,h*.62));
+    prism.shell.position.set(0,h*.52,0);
+    prism.shell.scale.set(w,h*.98,w);
+    prism.shell.material.opacity=Math.min(.62,.38*strength);
+    prism.base.scale.set(w*1.05,1,w*1.05);
+    prism.base.material.opacity=Math.min(.74,.52*strength);
+    prism.shell.visible=prism.base.visible=entry.model3d.root.visible;
+    return;
+  }
   const body=entry.sprite;
   const frost=entry.data.kind==='frost'?entry.frostPose:null;
   const base=[body,body.firework?.head,entry.nutBody,frost?.stem,frost?.head];

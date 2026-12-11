@@ -213,7 +213,7 @@ export class BobsledVFX{
  }
  get glowing(){return this.casts.size>0;}
  get quality(){return this.world.reduced?0:this.world.quality==='full'?2:1;}
- get gain(){return [ .26,.56,1 ][this.quality];}
+ get gain(){return [ .26,.56,1 ][this.quality]*(this.world.effectScale??1);}
  collider(id){const rig=this.rigs.get(id);return rig?.root.visible?rig.collider:null;}
  cast(c){
   const state={cast:c,at:c.start-1,trailAt:c.start-.05};
@@ -246,11 +246,12 @@ export class BobsledVFX{
   this.casts.set(c.id,state);return state;
  }
  mask(p,at,{color=0xbfeaff,mode=0,x=1,z=x,life=.55,opacity=.66,flow=0,rotation=0,elevate=0,growth=.6,vertical=false}={}){
-  if(this.decals.length>140)return;
+  const scale=this.world.effectScale??1;
+  if(this.decals.length>140*scale)return;
   const mesh=new T.Mesh(this.plane,snowMask(color,mode));
   mesh.position.copy(p);mesh.position.y+=elevate;mesh.renderOrder=mode===2?7:3;
   mesh.rotation.set(vertical?0:-Math.PI/2,rotation,0,'YXZ');
-  this.world.scene.add(mesh);this.decals.push({mesh,at,x,z,life,opacity,flow,rotation,growth});
+  this.world.scene.add(mesh);this.decals.push({mesh,at,x,z,life,opacity:opacity*scale,flow,rotation,growth});
  }
  spray(key,p,at,count,options={}){
   this.particles.spray(key,p,at-this.particleDelay,this.rng,{...options,count:Math.max(1,Math.round(this.gain*count))});

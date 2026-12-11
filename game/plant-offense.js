@@ -157,7 +157,7 @@ function targets(b,c,beat){
       cellDistance(c.x,c.lane,a)-cellDistance(c.x,c.lane,z)||a.id-z.id);
 }
 
-function triggerRange(kind,star){
+export function triggerRange(kind,star){
   if(kind===CATTAIL)return {radius:[4,5,5,6][star-1]};
   if(kind===GLASSJAW)return {range:[1.5,2.5,3,5][star-1],rows:star===4?1:0};
   if(kind===SCAREDY)return {range:[6,1,5,6][star-1],rows:star>=3?1:0,back:star===2||star===4?1:.17};
