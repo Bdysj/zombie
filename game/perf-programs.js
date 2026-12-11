@@ -26,4 +26,17 @@ export function retainShaderPrograms(T){
  return true;
 }
 
-export function shaderProgramsRetained(){return installed;}
+// Full-screen effects render the board into a linear target. Prepare that variant
+// as soon as combat has visible models, before a skill first opens a post-process.
+export function prepareOffscreenPrograms(renderer,scene,camera,target){
+ const objects=[];
+ scene.traverseVisible(node=>{
+  if(node.layers.test(camera.layers)&&node.material?.visible&&
+    (node.isMesh||node.isPoints||node.isLine||node.isSprite))objects.push(node);
+ });
+ const visit=callback=>objects.forEach(callback);
+ const previous=renderer.getRenderTarget();
+ renderer.setRenderTarget(target);
+ try{renderer.compile({traverse:visit,traverseVisible:visit},camera,scene);}
+ finally{renderer.setRenderTarget(previous);}
+}

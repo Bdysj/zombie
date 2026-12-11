@@ -39,7 +39,7 @@ export class PotatoVFX{
   }
 
   layer(geometry,color,opacity,additive=false,capacity=CAPACITY){
-    const material=new T.MeshBasicMaterial({color,opacity,transparent:opacity<1,side:T.DoubleSide,
+    const material=new T.MeshBasicMaterial({color,opacity,transparent:opacity<1,side:T.DoubleSide,forceSinglePass:true,
       depthWrite:opacity===1,toneMapped:false,blending:additive?T.AdditiveBlending:T.NormalBlending});
     const mesh=new T.InstancedMesh(geometry,material,capacity);
     mesh.count=0;mesh.frustumCulled=false;
@@ -100,7 +100,7 @@ export class PotatoVFX{
     };
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(segments.flatMap(item=>item.ground),3));
-    const scars=new T.Mesh(geometry,new T.MeshBasicMaterial({color:0x291508,side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false}));
+    const scars=new T.Mesh(geometry,new T.MeshBasicMaterial({color:0x291508,side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,forceSinglePass:true}));
     const heat=lines(segments.flatMap(item=>item.glow),0xf0a85a);
     scars.geometry.setDrawRange(0,0);heat.geometry.setDrawRange(0,0);
     scars.renderOrder=2;heat.renderOrder=3;

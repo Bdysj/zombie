@@ -2,31 +2,84 @@
 
 ## 已完成
 - 全部 87 名角色（53 植物 + 34 僵尸）改为多部件 3D 模型：`game/models3d-*.js`，注册入口 `game/models3d-index.js` / `game/models3d-shared.js`。
-- 2D 贴图已清除：头像、图鉴预览、战场全部 3D；残影特效改为 3D 幽灵（`game/rig-afterimage.js`）。
+- 头像、图鉴预览、战场角色和残影均由 3D 模型绘制。部分旧技能仍用空图集纹理定位角色和残影，注册入口见 `game/atlas-sources.js` 和 `game/rig-afterimage.js`。
 - 规则重做为 1v1 卡牌对决（默认模式）：`game/card-clash.js`、`game/clash-rules.js`、`game/clash-ui.js`、`game/duel.js`、`game/rooms.js`。规则见 README「规则（卡牌对决）」。支持单人 / 同屏双人 / 联机双人。
 - 战斗模拟与 UI 性能优化完成（`docs/perf/sim.md`，结果指纹不变：`node game/sim-bench.js fingerprint`）。
 
-## 未完成：卡顿优化（渲染 + 特效）
-目标：40 个 5★ 单位同屏，平均帧 ≤16.7ms，p95 ≤25ms。当前最佳约 35ms / 50ms（优化前 175ms / 208ms）。
+## 目录入口
 
-基准测试：先 `npm start` 启动服务（端口 5666），然后
-`node tools/bench-perf.mjs --counts 10,20,40 --seconds 8 [--profile] [--draws] [--churn] [--diagnose] --label X`
-`?nobatch=1` 可关闭模型合批对比。特效基准：`node docs/perf/vfx-bench.mjs 12 soak --mem=180`。
+| 目录 | 主要内容 |
+| --- | --- |
+| `game/` | 对战逻辑、Three.js 场景、角色模型、动作和特效 |
+| `game/tests/` | 规则、角色和渲染资源回归测试 |
+| `design/` | 角色设计预览、相关素材和 Three.js 依赖 |
+| `tools/`、`docs/perf/` | 本地服务器、帧时测量和画面对照工具、性能基线 |
 
-渲染（`world.js`、`actors.js`、`perf-batch.js`、`skill-bloom.js`）剩余：
-1. `actors.suppressAtlasMaterials` 每帧遍历整个场景 → 改为注册式。
-2. 场景约 7–8k 个对象，`updateMatrixWorld`/投影开销大。
-3. bloom 标记的特效材质在主画面与 bloom pass 之间切换 outputColorSpace（原因未明）。
-4. 透明模型部件、粒子每帧 material.version 递增。
-5. 合批后的模型外观尚未逐一目视核对（截图在旧机器 `.playwright-cli/perf/*/shot-40.png`，未上传）。
-6. 尚未写 `game/tests/perf-*.test.js`。
+## 本轮完成记录（2026-12-11）
 
-特效（`*-vfx.js`、`stage-effects.js`、`status-vfx.js`）剩余：
-1. `stage-effects.js` 约 101 行 captureStageFragments：每块碎片克隆几何体和材质，需池化（最大的剩余开销）。
-2. `woodland-assassin-vfx.js`、`plant-special-vfx.js:780` releaseStage、`status-vfx.remove` 的资源反复创建/销毁。
-3. `status-vfx.js` 新的 BadgeBatch（状态图标合批）未做画面核对。
-4. 3 分钟内存浸泡测试、正式前后对比、`vfx-perf` 测试均未做。
+- 残影与旧图集代理改为随场景挂载和纹理更新注册。从渲染循环移除全场扫描，移除代理时同步回收 3D 残影。已有关节姿势的半透明残影可合批，武器、嘴部等锚点查询只更新对应的父节点链。
+- Bloom 单独提交已标记且可见的发光物体，复用主画面的世界矩阵。当前 Three.js 对离屏目标使用工作色彩空间，即使目标纹理设为 sRGB；为两次提交保留各自的材质身份，避免同一材质反复切换程序。玻璃、平面和适用的双面粒子改为单次提交，移除一部分材质版本反复递增。
+- 阶段碎片复用有上限的对象池和共享几何体，过期时原地移除。删除了旧碎片着色器、无效配色参数和返回数组的冗余赋值。林地红菇改用 3D 剪影和原有飞散碎片。特殊植物重复使用地面、标记和粒子几何体。状态图标进出对象池时即时注册和注销，各实例批次独自持有透明度数据。
+- 新增 `game/tests/perf-render.test.js` 和 `game/tests/perf-vfx.test.js`，验证注册生命周期、Bloom 串扰、骨骼矩阵、碎片回收和状态图标合批。
 
-## 注意
-- 收尾时没有跑完整 `npm test`（只做了所有 JS 的语法检查和部分定向测试）。新机器上请先跑一次 `npm test`。
-- 平衡：AI 对 AI 植物胜率约 55%；玩家手动下牌时植物能否拆塔尚未复测；单人模式玩家不操作约 49 秒即败，AI 可能偏强。
+### 同机前后对照
+
+Windows Edge / SwiftShader，1100×700、DPR 1，40 个存活的 5★ 单位，8 秒样本。基线版本为 `f98090e`。原交接中的 Apple M3 数据仍见 `docs/perf/baseline.md`，两台机器的绝对帧时不可直接比较。
+
+| 指标 | 接手前 | 本轮优化后 |
+| --- | ---: | ---: |
+| 平均帧时 | 226.85 ms | 170.23 ms |
+| 帧时 P95 | 667.20 ms | 466.50 ms |
+| 平均绘制调用/帧 | 2746 | 1906 |
+| 平均模拟耗时/帧 | 2.68 ms | 2.13 ms |
+
+先运行 `npm start`。基准工具默认用本地可解析的 `playwright`，也支持用 `PLAYWRIGHT_MODULE` 指定已有模块或文件 URL，浏览器可用 `PLAYWRIGHT_BROWSER` 或 `--browser` 指定。
+
+```sh
+node tools/bench-perf.mjs --counts 10,20,40 --seconds 8 --draws --churn --label comparison
+node tools/check-perf-visual.mjs
+node docs/perf/vfx-bench.mjs 12 soak --mem=180
+```
+
+截图、指标和浸泡采样保存在本地忽略目录 `.playwright-cli/perf/`。用 `?qa=1&nobatch=1` 可关闭模型合批做目视对照。
+
+### 回归验证
+
+- `npm test` 通过 841 项，失败 0 项。`node game/sim-bench.js fingerprint` 仍为 `d93606b16783a99afa8a81864ebe433da846b53a`。
+- 87 个模型分别在待机和施法姿态通过合批开关的像素对照，并检查了施法模型对照图。战场截图中检查了 10 类状态图标，10 个轮廓批次均有实例。对照图位于 `visual/roster.png` 和 `visual/status-badges.png`，完整判定数据见 `visual/results.json`。
+- SwiftShader 浸泡保持 40 个单位，持续 181 秒真实时间，推进约 72 秒模拟时间，浏览器报错 0 次。采样期间几何体 1449→1685（峰值 1748），纹理 86→69（峰值 93），JS 堆 140→171 MB（峰值 244 MB，中途回落至 135 MB）。着色器程序由 169 增至 187，最后约 50 秒保持 187。采样见 `vfx-handoff-180s.json`，更长对局仍需继续观察。
+- Intel UHD 770 的硬件加速浸泡持续 180 秒，推进 178 秒模拟时间，40 个单位持续存活，浏览器报错 0 次。纹理采样结束为 73，着色器程序最后 74 秒保持 220。JS 堆从 150 MB 至 170 MB，中间峰值 290 MB。几何体从 1658 增至 2202，结束样本为峰值，长局几何体用量仍需观察。采样见 `vfx-handoff-hardware-180s.json`。
+
+### 上轮硬件基线
+
+- Intel UHD 770 硬件加速下，40 个 5★ 单位平均 20.36 ms、P95 34.00 ms，每帧约 1692 次绘制。结果见 `handoff-hardware-final/results.json`。剖析显示主要成本来自 Three.js 绘制提交和材质程序选择，战斗模拟平均 0.49 ms。
+- 对局规则未重新平衡。使用正常出牌接口跑的单个固定种子中，植物可在 88 秒拆掉无防御对手的一座塔；相同出牌策略对 AI 在 46.7 秒落败。这只验证拆塔链路和一局对 AI 的表现。
+
+## 40 个五星单位性能验收（2026-12-11）
+
+- 角色和塔楼按兼容渲染状态合批。通过顶点属性保留部件原有的颜色、粗糙度、金属度和自发光。动态修改材质的部件退回独立绘制，关节、动作和投射物锚点继续使用原模型。
+- 血量、护盾和能量条按原绘制层次合批。产能技能的花瓣采用实例绘制，花盘、地面阵纹和光束复用静态几何体。无雾的纯色光环使用一次双面绘制。丝带只更新使用中的顶点范围，过期演出资源由所属渲染器回收。
+- Three.js 在提交前跳过隐藏材质和空实例批次，回收已被垃圾回收器清理的几何体对应的顶点数组绑定及计数。精灵使用的公共几何体不再随单次特效销毁。
+- 可见单位进入战场后提前编译离屏材质变体，减轻首次全屏演出的着色器编译卡顿。
+- 首轮长测在约 59 秒模拟时间复现战斗循环停止。僵尸护甲飞行中的运行时记录曾放在 `Object3D.userData`，残影克隆触发 Three.js 序列化时遇到循环引用。护甲碎片的记录已移到模型私有的 `WeakMap`，新增护甲飞行期间创建残影的回归用例。浸泡脚本增加了单位数和模拟时钟的检查。
+
+同一台 Windows 机器的 Edge / Intel UHD 770（ANGLE D3D11），1100×700、DPR 1、原有高画质、40 个存活的 5★ 单位。平均帧时目标 ≤16.7 ms，P95 目标 ≤25 ms。
+
+| 样本 | 平均帧时 | P95 | 平均绘制调用/帧 |
+| --- | ---: | ---: | ---: |
+| 上轮 8 秒 | 20.36 ms | 34.00 ms | 1692 |
+| 优化后 8 秒，第 1 次 | 12.84 ms | 17.00 ms | 862 |
+| 优化后 8 秒，第 2 次 | 11.42 ms | 15.60 ms | 859 |
+| 优化后 30 秒 | 11.26 ms | 16.10 ms | 822 |
+| 发布版 30 秒 | 11.76 ms | 16.90 ms | 814 |
+
+- 常规压测均达到目标。发布版 30 秒样本的最慢单帧为 416.40 ms，首次出现个别效果时仍有离群帧。完整指标见 `prewarm-40/results.json`、`prewarm-long/results.json` 和 `release-40/results.json`。
+- 发布版 3 分钟浸泡采集 15,495 帧，整段平均 11.56 ms、P95 23.70 ms。12 个分段的 P95 为 15.2–26.1 ms，其中两个窗口超过 25 ms。40 个单位全程存活，模拟时间从 28 秒推进至 208 秒，无未捕获异常。
+- 浸泡几何体计数从 409 到 611，期间在 384–801 间波动，峰值出现在首分钟。上轮的 1658→2202 包含未及时回收的几何体记录。优化后的详细采样见 `vfx-release-aggregate.json`。
+- 修复后 `npm test` 通过 845 项，失败 0 项。战斗模拟指纹为 `d93606b16783a99afa8a81864ebe433da846b53a`。
+- 87 个角色的待机、行走、攻击、受击和施法姿态均通过画面对照，共 435 组。正向和镜像下，合批前后的血量与能量叠层像素一致。10 类状态徽标均正常显示。
+
+```sh
+node tools/bench-perf.mjs --browser msedge --counts 40 --seconds 30 --width 1100 --height 700 --dpr 1 --label release-40 --no-shot
+node docs/perf/vfx-bench.mjs 8 release-aggregate --count=40 --mem=180 --width=1100 --height=700 --dpr=1
+```

@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {batchCharacter3D,verifyCharacter3D} from './perf-batch.js';
+import {batchCharacter3D,registerRigidSurfaceMaterial,verifyCharacter3D} from './perf-batch.js';
 
 export { T };
 
@@ -39,9 +39,11 @@ export function mat(color, opts = {}) {
     flatShading,
     side,
     depthWrite,
+    forceSinglePass:transparent&&side===T.DoubleSide&&!depthWrite,
   });
   if (key) {
     material.userData.shared3D = true;
+    registerRigidSurfaceMaterial(material);
     MATERIAL_CACHE.set(key, material);
   }
   return material;
@@ -907,8 +909,8 @@ export function createCharacter3D(id, entity = {}) {
     setArmorVisible: typeof raw?.setArmorVisible === 'function' ? raw.setArmorVisible.bind(raw) : undefined,
     update: rawUpdate,
   };
-  // Merge static parts per joint+material (perf-batch.js); un-bakes anything an update later moves.
-  if (batchCharacter3D(model, entity)) {
+  // Merge articulated parts per material, with fallback when a part changes geometry or material.
+  if (batchCharacter3D(model)) {
     model.update = (ctx) => {
       rawUpdate(ctx);
       verifyCharacter3D(model);

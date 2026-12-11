@@ -6,10 +6,10 @@ import {statusOf} from './statuses.js';
 
 const TAU=Math.PI*2,CYAN=0x64f6ff,WHITE=0xdffffb;
 const light=(color,opacity=1)=>new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,
-  toneMapped:false,side:T.DoubleSide,blending:T.AdditiveBlending});
+  toneMapped:false,side:T.DoubleSide,blending:T.AdditiveBlending,forceSinglePass:true});
 
 function energyShader(fragment,uniforms){
-  return new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide,
+  return new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide,forceSinglePass:true,
     blending:T.AdditiveBlending,vertexShader:`varying vec2 path;void main(){path=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 path;uniform float progress,alpha;void main(){${fragment}}`});
 }

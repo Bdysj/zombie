@@ -9,10 +9,12 @@
 // show/hide/move/dispose logic drives it unchanged.
 import * as T from './three.js';
 import {createCharacter3D,listRegistered3DIds} from './models3d-index.js';
-import {isBatchSource,unbatchClone} from './perf-batch.js';
+import {batchCharacter3D,isBatchSkin,isBatchSource,unbatchClone} from './perf-batch.js';
+import {atlasMaterialTexture} from './atlas-sources.js';
 
 const box=new T.Box3(),v1=new T.Vector3(),v2=new T.Vector3(),q1=new T.Quaternion(),s1=new T.Vector3();
 const m1=new T.Matrix4(),m2=new T.Matrix4();
+const scaleVec=new T.Vector3(),foot=new T.Vector3(),top=new T.Vector3(),up=new T.Vector3(0,1,0),ghostBlue=new T.Color(0xbfe8ff);
 
 function nearWhite(c){return c&&c.r>.85&&c.g>.85&&c.b>.85;}
 
@@ -69,7 +71,7 @@ export class AtlasGhosts{
     return id?{entry:null,id}:null;
   }
   build(mesh,material){
-    const texture=material.map??Object.values(material.uniforms??{}).map(u=>u?.value).find(t=>t?.userData?.atlas2D);
+    const texture=atlasMaterialTexture(material);
     const hit=texture&&this.resolve(texture);
     if(!hit)return null;
     const ghostMat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false,fog:false,
@@ -86,13 +88,13 @@ export class AtlasGhosts{
     }
     root.traverse(node=>{
       if(!node.isMesh)return;
-      if(model&&isBatchSource(node)){node.userData.borrowedGeometry=true;return;} // drawn by the model's skins
-      if(!model)/* clone shares the live materials */;
-      else for(const m of [].concat(node.material))if(m&&!m.userData?.shared3D)m.dispose();
+      if(model&&isBatchSource(node))return; // drawn by the model's skins
+      if(model)for(const m of [].concat(node.material))if(m&&!m.userData?.shared3D)m.dispose();
       node.material=ghostMat;
-      node.userData.borrowedGeometry=true;
+      node.userData.borrowedGeometry=Boolean(!model||node.geometry.userData.shared3D);
       node.castShadow=node.receiveShadow=false;
     });
+    if(pairs)batchCharacter3D({root,id:'ghost:'+hit.id},{transparent:true});
     const holder=new T.Group();holder.name='atlas-ghost3d';holder.matrixAutoUpdate=false;holder.add(root);
     holder.userData.atlasGhost=true;
     root.matrixAutoUpdate=true;
@@ -102,11 +104,15 @@ export class AtlasGhosts{
   }
   sync(mesh,material,time=0){
     if(mesh.userData.atlasProxy||mesh.userData.atlasGhost)return;
-    let g=mesh.userData.ghost3d;
-    if(g===undefined){g=mesh.userData.ghost3d=this.build(mesh,material);}
-    if(!g)return;
     const alpha=sourceAlpha(material);
     const color=sourceColor(material);
+    let g=mesh.userData.ghost3d;
+    if(material.colorWrite===false||alpha<=.01){
+      if(g)g.holder.visible=false;
+      return;
+    }
+    if(g===undefined){g=mesh.userData.ghost3d=this.build(mesh,material);}
+    if(!g)return;
     // Body stand-ins (full-opacity white copies placed over a live unit) are not afterimages:
     // the unit's own 3D model already shows the body.
     const bodyStandIn=alpha>=.9&&nearWhite(color)&&g.entry;
@@ -114,7 +120,7 @@ export class AtlasGhosts{
     if(show){const key=g.entry??g.id,n=(this.perSource.get(key)??0)+1;this.perSource.set(key,n);if(n>this.maxPerSource)show=false;}
     g.holder.visible=show;
     if(!show)return;
-    g.material.color.copy(color??new T.Color(0xbfe8ff));
+    g.material.color.copy(color??ghostBlue);
     g.material.opacity=Math.min(1,alpha*(g.entry?.9:1));
     // pose
     if(g.pairs){
@@ -129,30 +135,41 @@ export class AtlasGhosts{
     v1.set(cx,box.min.y,0).applyMatrix4(mesh.matrixWorld);
     v2.set(cx,box.max.y,0).applyMatrix4(mesh.matrixWorld);
     const planeH=v1.distanceTo(v2);
-    let scale,quat;const scaleVec=new T.Vector3();
+    let scale;
     if(g.entry&&g.entry.sprite){
       const s=g.entry.sprite;s.updateWorldMatrix(true,false);
       const sg=s.geometry;if(!sg.boundingBox)sg.computeBoundingBox();
-      const a=new T.Vector3(0,sg.boundingBox.min.y,0).applyMatrix4(s.matrixWorld);
-      const b=new T.Vector3(0,sg.boundingBox.max.y,0).applyMatrix4(s.matrixWorld);
-      const spriteH=Math.max(1e-3,a.distanceTo(b));
+      foot.set(0,sg.boundingBox.min.y,0).applyMatrix4(s.matrixWorld);
+      top.set(0,sg.boundingBox.max.y,0).applyMatrix4(s.matrixWorld);
+      const spriteH=Math.max(1e-3,foot.distanceTo(top));
       g.entry.modelWrap.updateWorldMatrix(true,false);
       g.entry.modelWrap.matrixWorld.decompose(s1.set(0,0,0),q1,v2);
       const ratio=planeH/spriteH;
-      scaleVec.copy(v2).multiplyScalar(ratio);scale=Math.abs(scaleVec.y);quat=q1.clone();
+      scaleVec.copy(v2).multiplyScalar(ratio);scale=Math.abs(scaleVec.y);
       // keep the plane's offset from the live sprite's feet
-      const feet=g.entry.modelWrap.getWorldPosition(new T.Vector3());
-      v1.add(feet.sub(a).multiplyScalar(ratio));
+      v1.add(s1.sub(foot).multiplyScalar(ratio));
     }else{
       scale=planeH*.82/Math.max(.2,g.height);
       // face along the plane's horizontal facing (mirrored planes flip)
       const sx=mesh.matrixWorld.elements[0];
-      quat=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),sx<0?-Math.PI/2:Math.PI/2);scaleVec.setScalar(scale);
+      q1.setFromAxisAngle(up,sx<0?-Math.PI/2:Math.PI/2);scaleVec.setScalar(scale);
     }
     if(!Number.isFinite(scale)||scale<=0){g.holder.visible=false;return;}
-    m1.compose(v1,quat,scaleVec);
+    m1.compose(v1,q1,scaleVec);
     m2.copy(mesh.matrixWorld).invert();
     g.holder.matrix.multiplyMatrices(m2,m1);
     g.holder.matrixWorldNeedsUpdate=true;
+  }
+  remove(mesh){
+    const g=mesh.userData.ghost3d;
+    if(!g)return;
+    delete mesh.userData.ghost3d;
+    g.root.traverse(node=>{
+      if(isBatchSkin(node)&&!node.geometry.userData.shared3D)node.geometry.dispose();
+      else if(g.model&&node.isMesh&&!node.userData.borrowedGeometry&&!node.geometry.userData.shared3D)node.geometry.dispose();
+    });
+    g.root.removeFromParent();
+    g.holder.removeFromParent();
+    g.material.dispose();
   }
 }

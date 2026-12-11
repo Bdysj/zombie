@@ -100,6 +100,7 @@ export class ImpVFX{
       const part=flat(geometry,sprite?0xffffff:HEAT);
       if(sprite){
         part.material.map=sprite.material.map;
+        refreshAtlasSource(part);
         part.material.alphaTest=.045;
         copyBand(sprite,part,low,high);
       }
@@ -195,3 +196,4 @@ export class ImpVFX{
     this.streak.dispose();
   }
 }
+import {refreshAtlasSource} from './atlas-sources.js';

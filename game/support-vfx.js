@@ -221,7 +221,7 @@ export class SupportVFX{
     if(!SUPPORT_VERDICTS.includes(e.type))return;
     const light=lightOf(e);
     captureStageFragments(this.world,e,this.shards,this.bursts,{
-      base:light?0x9b723a:0x498f53,light:white,color:light?gold:fern,accent:light?0x9adfff:soil,
+      color:light?gold:fern,accent:light?0x9adfff:soil,
       crystal:true,immediateShatter:true,burstScale:.61,reduced:this.world.reduced
     });
     for(const t of e.victims)this.hits.set(e.type+'-'+e.castId+'-'+t.id,{...e,x:t.x,lane:t.lane,target:t.id,verdict:true});
@@ -431,7 +431,7 @@ export class SupportVFX{
       const p=V(shot.x,.65+(shot.mode==='almanacArc'||shot.mode==='lob'?Math.sin(progress*Math.PI)*1.21:0),z);
       const trail=stage.glow('goldTrail',p,.51,gold,.32);trail.scale.y*=.38;
     }
-    this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
+    updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
     for(const [key,stage] of this.scenes)if(!this.used.has(key)){stage.dispose();this.scenes.delete(key);}
     this.particles.flush();
   }

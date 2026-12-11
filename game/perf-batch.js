@@ -25,6 +25,50 @@ const IDENTITY=new T.Matrix4();
 const _rootInv=new T.Matrix4(),_rel=new T.Matrix4();
 const BASE_ON_BEFORE_RENDER=T.Object3D.prototype.onBeforeRender;
 const SKINNABLE=m=>m.isMeshStandardMaterial||m.isMeshBasicMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial||m.isMeshToonMaterial||m.isMeshNormalMaterial||m.isMeshMatcapMaterial;
+const surfaces=new WeakMap();
+const surfaceMaterials=new Map();
+
+// Cached, untextured model materials differ principally in color and physical surface values.
+export function registerRigidSurfaceMaterial(material){
+ if(!material.transparent&&material.opacity===1)surfaces.set(material,{
+  color:material.color.clone(),emissive:material.emissive.clone(),emissiveIntensity:material.emissiveIntensity,
+  roughness:material.roughness,metalness:material.metalness,version:material.version,
+ });
+}
+
+function surfaceChanged(material,saved){
+ return material.version!==saved.version||material.transparent||material.opacity!==1||
+  !material.color.equals(saved.color)||!material.emissive.equals(saved.emissive)||
+  material.emissiveIntensity!==saved.emissiveIntensity||material.roughness!==saved.roughness||material.metalness!==saved.metalness;
+}
+
+function surfaceKey(material){
+ const saved=surfaces.get(material);
+ if(!saved||surfaceChanged(material,saved))return null;
+ return `${material.side}|${material.flatShading}|${material.depthWrite}|${material.depthTest}|${material.fog}|${material.toneMapped}`;
+}
+
+function surfaceMaterial(key,source){
+ let material=surfaceMaterials.get(key);
+ if(!material){
+  material=source.clone();
+  material.color.set(0xffffff);
+  material.vertexColors=true;
+  material.onBeforeCompile=shader=>{
+   const varying='varying vec3 partEmission; varying vec2 partSurface;';
+   shader.vertexShader=shader.vertexShader
+    .replace('#include <common>',`#include <common>\nattribute vec3 rigidEmission; attribute vec2 rigidSurface; ${varying}`)
+    .replace('#include <begin_vertex>','#include <begin_vertex>\npartEmission = rigidEmission; partSurface = rigidSurface;');
+   shader.fragmentShader=shader.fragmentShader
+    .replace('#include <common>',`#include <common>\n${varying}`)
+    .replace('totalEmissiveRadiance = emissive','totalEmissiveRadiance = partEmission')
+    .replace('#include <roughnessmap_fragment>','float roughnessFactor = partSurface.x;')
+    .replace('#include <metalnessmap_fragment>','float metalnessFactor = partSurface.y;');
+  };
+  surfaceMaterials.set(key,material);
+ }
+ return material;
+}
 
 export const batchStats={models:0,sources:0,skins:0,released:0};
 
@@ -41,10 +85,10 @@ export function modelBatchingEnabled(){return !disabled;}
 export function isBatchSource(node){return Boolean(node?.isMesh&&(node.layers.mask&SOURCE_MASK));}
 export function isBatchSkin(node){return Boolean(node?.userData?.perfSkin);}
 
-function mergeable(mesh,anchors){
+function mergeable(mesh,anchors,transparent){
  if(!mesh.isMesh||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.isBatchedMesh||anchors.has(mesh))return false;
  const m=mesh.material,g=mesh.geometry;
- if(!m||Array.isArray(m)||!SKINNABLE(m)||m.transparent||m.vertexColors||m.visible===false||m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return false;
+ if(!m||Array.isArray(m)||!SKINNABLE(m)||m.transparent&&!transparent||m.vertexColors||m.visible===false||m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return false;
  if(!g?.isBufferGeometry||!g.attributes.position||!g.attributes.normal||g.attributes.position.isInterleavedBufferAttribute)return false;
  if(Object.keys(g.morphAttributes??{}).length||mesh.morphTargetInfluences)return false;
  for(const name in g.attributes)if(name!=='position'&&name!=='normal'&&name!=='uv')return false;
@@ -52,11 +96,14 @@ function mergeable(mesh,anchors){
  return true;
 }
 
-function buildGeometry(entries){
+function buildGeometry(entries,physical){
  let vertices=0,indices=0,uv=false;
  for(const {mesh} of entries){const g=mesh.geometry;vertices+=g.attributes.position.count;indices+=g.index?g.index.count:g.attributes.position.count;uv||=Boolean(g.attributes.uv);}
  const pos=new Float32Array(vertices*3),nor=new Float32Array(vertices*3),uvs=uv?new Float32Array(vertices*2):null;
  const skinIndex=new Uint16Array(vertices*4),skinWeight=new Float32Array(vertices*4);
+ const colors=physical?new Float32Array(vertices*3):null;
+ const emission=physical?new Float32Array(vertices*3):null;
+ const surface=physical?new Float32Array(vertices*2):null;
  const idx=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
  let vo=0,io=0;
  for(const {mesh,bone,flip} of entries){
@@ -66,6 +113,15 @@ function buildGeometry(entries){
   else nor.set(N.array.subarray(0,count*3),vo*3);
   if(uvs&&U)for(let i=0;i<count;i++){uvs[(vo+i)*2]=U.getX(i);uvs[(vo+i)*2+1]=U.getY(i);}
   for(let i=0;i<count;i++){skinIndex[(vo+i)*4]=bone;skinWeight[(vo+i)*4]=1;}
+  if(physical){
+   const {color,emissive,emissiveIntensity,roughness,metalness}=mesh.material;
+   const red=emissive.r*emissiveIntensity,green=emissive.g*emissiveIntensity,blue=emissive.b*emissiveIntensity;
+   for(let i=vo;i<vo+count;i++){
+    colors[i*3]=color.r;colors[i*3+1]=color.g;colors[i*3+2]=color.b;
+    emission[i*3]=red;emission[i*3+1]=green;emission[i*3+2]=blue;
+    surface[i*2]=roughness;surface[i*2+1]=metalness;
+   }
+  }
   const total=g.index?g.index.count:count,start=Math.max(0,g.drawRange.start),end=Math.min(total,start+g.drawRange.count);
   for(let i=start;i+2<end;i+=3){
    const a=g.index?g.index.getX(i):i,b=g.index?g.index.getX(i+1):i+1,c=g.index?g.index.getX(i+2):i+2;
@@ -77,6 +133,11 @@ function buildGeometry(entries){
  geo.setAttribute('position',new T.BufferAttribute(pos,3));
  geo.setAttribute('normal',new T.BufferAttribute(nor,3));
  if(uvs)geo.setAttribute('uv',new T.BufferAttribute(uvs,2));
+ if(physical){
+  geo.setAttribute('color',new T.BufferAttribute(colors,3));
+  geo.setAttribute('rigidEmission',new T.BufferAttribute(emission,3));
+  geo.setAttribute('rigidSurface',new T.BufferAttribute(surface,2));
+ }
  geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(skinIndex,4));
  geo.setAttribute('skinWeight',new T.BufferAttribute(skinWeight,4));
  geo.setIndex(new T.BufferAttribute(io===idx.length?idx:idx.slice(0,io),1));
@@ -119,23 +180,24 @@ function makeSkeleton(bones,root,state){
  return skeleton;
 }
 
-/** Merge a freshly built character model's opaque parts into per-material skinned meshes. */
-export function batchCharacter3D(model){
+/** Group articulated meshes by compatible render state. Authored surface values travel with each part. */
+export function batchCharacter3D(model,{transparent=false}={}){
  if(disabled||!model?.root||STATE.has(model.root))return false;
  const root=model.root,anchors=new Set(Object.values(model.anchors??{}));
  const groups=new Map();
  root.traverse(o=>{
-  if(o===root||!mergeable(o,anchors))return;
-  const key=o.material.id+'|'+o.renderOrder;
+  if(o===root||!mergeable(o,anchors,transparent))return;
+  const physical=surfaceKey(o.material);
+  const key=(physical===null?o.material.id:'surface:'+physical)+'|'+o.renderOrder;
   let group=groups.get(key);
-  if(!group)groups.set(key,group={material:o.material,renderOrder:o.renderOrder,meshes:[]});
+  if(!group)groups.set(key,group={material:o.material,physical,renderOrder:o.renderOrder,meshes:[]});
   group.meshes.push(o);
  });
  const used=[...groups.values()].filter(g=>g.meshes.length>=2);
  if(!used.length)return false;
  root.updateMatrixWorld(true);
  _rootInv.copy(root.matrixWorld).invert();
- const bones=[],state={live:null,sources:[],skins:[]};
+ const bones=[],state={live:null,sources:[],skins:[],surfaces:new Map()};
  const plans=used.map(group=>group.meshes.map(mesh=>{
   const bone=bones.length;bones.push(mesh);
   const flip=_rel.multiplyMatrices(_rootInv,mesh.matrixWorld).determinant()<0;
@@ -145,18 +207,18 @@ export function batchCharacter3D(model){
  const skeleton=makeSkeleton(bones,root,state);
  used.forEach((group,g)=>{
   const entries=plans[g];
-  const key=`${model.id??''}|${entries.map(e=>`${e.mesh.geometry.id}:${e.bone}:${e.flip?1:0}`).join(',')}`;
+  const key=`${model.id??''}|${entries.map(e=>`${e.mesh.geometry.id}:${e.bone}:${e.flip?1:0}${group.physical===null?'':':'+e.mesh.material.id}`).join(',')}`;
   // Only parts built from shared (cached) primitives give a stable cache key; anything else gets a
   // per-instance geometry that is disposed with the unit (actors.remove skips shared3D geometry).
   // Module-level geometries without the flag count as shared once a second model has used them.
   const cacheable=entries.every(e=>e.mesh.geometry.userData?.shared3D||SEEN_GEOMETRIES.has(e.mesh.geometry));
   let geometry=cacheable?GEOMETRY_CACHE.get(key):null;
   if(!geometry){
-   geometry=buildGeometry(entries);
+   geometry=buildGeometry(entries,group.physical!==null);
    if(cacheable)GEOMETRY_CACHE.set(key,geometry);
    else geometry.userData.shared3D=false;
   }
-  const skin=new T.SkinnedMesh(geometry,skinMaterial(group.material));
+  const skin=new T.SkinnedMesh(geometry,group.physical===null?skinMaterial(group.material):surfaceMaterial(group.physical,group.material));
   skin.name='perf-skin';skin.renderOrder=group.renderOrder;skin.frustumCulled=false;
   skin.bindMode=T.AttachedBindMode??'attached';
   skin.bind(skeleton,IDENTITY);
@@ -165,7 +227,13 @@ export function batchCharacter3D(model){
   root.add(skin);
   state.skins.push(skin);
   for(const e of entries){
-   state.sources.push({mesh:e.mesh,bone:e.bone,material:e.mesh.material,geometry:e.mesh.geometry,parent:e.mesh.parent,mask:e.mesh.layers.mask});
+   const original=e.mesh.material;
+   let surface=null;
+   if(group.physical!==null){
+    surface=state.surfaces.get(original);
+    if(!surface)state.surfaces.set(original,surface={saved:surfaces.get(original),changed:false});
+   }
+   state.sources.push({mesh:e.mesh,bone:e.bone,material:original,geometry:e.mesh.geometry,parent:e.mesh.parent,mask:e.mesh.layers.mask,surface});
    e.mesh.userData.perfSourceMask=e.mesh.layers.mask;
    e.mesh.layers.mask=SOURCE_MASK;
   }
@@ -189,10 +257,11 @@ export function verifyCharacter3D(model){
  const state=model&&STATE.get(model.root??model);
  if(!state)return 0;
  let count=0;
+ for(const [material,record] of state.surfaces)record.changed=surfaceChanged(material,record.saved);
  for(const s of state.sources){
   if(s.released)continue;
   const m=s.mesh;
-  if(m.material!==s.material||m.geometry!==s.geometry||m.layers.mask!==SOURCE_MASK||m.parent!==s.parent){release(state,s);count++;}
+  if(s.surface?.changed||m.material!==s.material||m.geometry!==s.geometry||m.layers.mask!==SOURCE_MASK||m.parent!==s.parent){release(state,s);count++;}
  }
  return count;
 }

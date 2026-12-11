@@ -6,11 +6,11 @@ export class AdditiveParticles {
 
   constructor(scene,geometry,{side=T.FrontSide,toneMapped=true,particleOpacity=false,blending=T.AdditiveBlending,renderOrder=0}={}){
     this.scene=scene;
-    this.geometry=geometry;
+    this.geometry=particleOpacity?geometry.clone():geometry;
     this.particleOpacity=particleOpacity;
     this.renderOrder=renderOrder;
     this.material=new T.MeshBasicMaterial({
-      blending,transparent:true,depthWrite:false,side,toneMapped,forceSinglePass:blending===T.AdditiveBlending
+      blending,transparent:true,depthWrite:false,side,toneMapped,forceSinglePass:true
     });
     if(particleOpacity)this.material.onBeforeCompile=shader=>{
       shader.vertexShader=shader.vertexShader

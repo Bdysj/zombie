@@ -48,6 +48,8 @@ import {MELON_STARS} from './melon-skill.js';
 import {MelonVFX} from './melon-vfx.js';
 import {BackupDancerVFX} from './backup-dancer-vfx.js';
 import {SkillBloom} from './skill-bloom.js';
+import {disposeStageFragments,disposeStageScenes} from './stage-effects.js';
+import {isSharedGeometry} from './vfx-pool.js';
 import {DolphinVFX} from './dolphin-vfx.js';
 import {DanceKingVFX} from './dance-king-vfx.js';
 import {SnorkelVFX} from './snorkel-vfx.js';
@@ -84,7 +86,7 @@ import {Effects} from './effects.js';
 import {DamageNumbers} from './damage-numbers.js';
 import {UnitDrag} from './unit-drag.js';
 import {MergeVFX} from './merge-vfx.js';
-import {retainShaderPrograms} from './perf-programs.js';
+import {prepareOffscreenPrograms,retainShaderPrograms} from './perf-programs.js';
 import {SOURCE_LAYER,mergeStaticGroup,batchCharacter3D} from './perf-batch.js';
 retainShaderPrograms(T);
 export class GardenRenderer{
@@ -828,7 +830,7 @@ export class GardenRenderer{
   this.formationVeil.visible=prep;
   this.motes.visible=false;
   this.selectRing.visible=false;
-  if(!prep){this.actors.suppressAtlasMaterials();this.renderer.render(this.scene,this.camera);return;}
+  if(!prep){this.actors.syncAtlasGhosts();this.renderer.render(this.scene,this.camera);return;}
 
   const enemy=b.playerTeam==='plants'?'zombies':'plants';
   const {x,z}=soloFormationCenter(enemy,b.playerTeam);
@@ -1054,6 +1056,12 @@ export class GardenRenderer{
   const obscured=blackout?.landed&&b.time<blackout.revealAt+(blackout.endAt-blackout.revealAt)*.6;
   this.damageNumbers.layer.style.visibility=rosterCinematic.clearNumbers||jackScreen?.hold||mineStage?.hold||seaHold||starHold||chompHold||gloomHold||fortressHold||melonHold||cabbageHold||supportHold||offenseHold||economyHold||specialPause||spikeSilence||pumpkinSilence||steelHold||earthSilence>.995||bioHold||doomHold||assassinHold?'hidden':'';
   this.damageNumbers.update(obscured?0:dt,this.reduced,this.plantSkillVfx.puffSilhouettes);
+  if(!this.offscreenProgramsQueued&&this.actors.entries.size){
+   this.offscreenProgramsQueued=true;
+   this.offscreenWarmup=requestAnimationFrame(()=>{
+    if(!this.renderer.getContext().isContextLost())prepareOffscreenPrograms(this.renderer,this.scene,this.camera,this.bloom.target);
+   });
+  }
  }
- dispose(){this.resizeObserver.disconnect();this.clear();this.merges.dispose();this.fortress.dispose();this.spikes.dispose();this.pumpkins.dispose();this.kernel.dispose();this.cabbage.dispose();this.plantOffense.dispose();this.specialPlant.dispose();this.economyPlant.dispose();this.supportVfx.dispose();this.melons.dispose();this.garlic.dispose();this.cob.dispose();this.gloom.dispose();this.chomper.dispose();this.starfruit.dispose();this.seaShroom.dispose();this.plantSkillVfx.dispose();this.threepeater.dispose();this.damageNumbers.dispose();this.frost.dispose();this.vine.dispose();this.doom.dispose();this.assassin.dispose();this.potato.dispose();this.gatling.dispose();this.dancer.dispose();this.dolphin.dispose();this.king.dispose();this.snorkel.dispose();this.jack.dispose();this.flag.dispose();this.cone.dispose();this.bucket.dispose();this.ducky.dispose();this.armoredDucky.dispose();this.bloom.dispose();this.zombieSkills.dispose();this.zombieMelee.dispose();this.newspaper.dispose();this.pole.dispose();this.red.dispose();this.imp.dispose();this.zomboni.dispose();this.bobsled.dispose();this.digger.dispose();this.yeti.dispose();this.finalRoster.dispose();this.balloon.dispose();this.bungee.dispose();this.pogo.dispose();this.statusTerrain.dispose();this.pixel.dispose();const gs=new Set(),ms=new Set();this.scene.traverse(o=>{if(o.geometry&&!o.geometry.userData?.shared3D)gs.add(o.geometry);const mats=Array.isArray(o.material)?o.material:o.material?[o.material]:[];for(const m of mats)if(!m.userData?.shared3D)ms.add(m);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());this.glow.dispose();this.actors.dispose();this.effects.dispose();this.toxic.dispose();this.bioBloom.dispose();this.renderer.dispose();this.renderer.domElement.remove();}
+ dispose(){cancelAnimationFrame(this.offscreenWarmup);this.resizeObserver.disconnect();this.clear();disposeStageScenes(this);disposeStageFragments(this);this.merges.dispose();this.fortress.dispose();this.spikes.dispose();this.pumpkins.dispose();this.kernel.dispose();this.cabbage.dispose();this.plantOffense.dispose();this.specialPlant.dispose();this.economyPlant.dispose();this.supportVfx.dispose();this.melons.dispose();this.garlic.dispose();this.cob.dispose();this.gloom.dispose();this.chomper.dispose();this.starfruit.dispose();this.seaShroom.dispose();this.plantSkillVfx.dispose();this.threepeater.dispose();this.damageNumbers.dispose();this.frost.dispose();this.vine.dispose();this.doom.dispose();this.assassin.dispose();this.potato.dispose();this.gatling.dispose();this.dancer.dispose();this.dolphin.dispose();this.king.dispose();this.snorkel.dispose();this.jack.dispose();this.flag.dispose();this.cone.dispose();this.bucket.dispose();this.ducky.dispose();this.armoredDucky.dispose();this.bloom.dispose();this.zombieSkills.dispose();this.zombieMelee.dispose();this.newspaper.dispose();this.pole.dispose();this.red.dispose();this.imp.dispose();this.zomboni.dispose();this.bobsled.dispose();this.digger.dispose();this.yeti.dispose();this.finalRoster.dispose();this.balloon.dispose();this.bungee.dispose();this.pogo.dispose();this.statusTerrain.dispose();this.pixel.dispose();const gs=new Set(),ms=new Set();this.scene.traverse(o=>{if(o.geometry&&!isSharedGeometry(o)&&!o.geometry.userData?.shared3D)gs.add(o.geometry);const mats=Array.isArray(o.material)?o.material:o.material?[o.material]:[];for(const m of mats)if(!m.userData?.shared3D)ms.add(m);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());this.glow.dispose();this.actors.dispose();this.effects.dispose();this.toxic.dispose();this.bioBloom.dispose();this.renderer.dispose();this.renderer.domElement.remove();}
 }

@@ -228,7 +228,7 @@ export class GloomVFX{
   }
   capture(e,reduced){
     if(e.type==='gloomVerdict')captureStageFragments(this.world,e,this.shards,this.bursts,
-      {base:0x5e329c,light:0xebe4ff,color:IRIS,accent:PURPLE,reduced,crystal:true,burstScale:.63,poseFromMark:true});
+      {color:IRIS,accent:PURPLE,reduced,crystal:true,burstScale:.63,poseFromMark:true});
   }
   event(e,reduced){
     const type=e.type;
@@ -628,7 +628,7 @@ export class GloomVFX{
       else this.storm(view,cast,age,reduced);
     }
     for(const rite of b.gloomRites??[])if(!rite.cancelled)this.rite(this.stage('rite'+rite.id),rite,b,reduced);
-    this.impactsNow(b,reduced);this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,reduced);
+    this.impactsNow(b,reduced);updateStageFragments(this.shards,b.time);this.bursts.update(b.time,reduced);
     for(const [key,stage] of this.stages)if(!this.live.has(key)){stage.dispose();this.stages.delete(key);}
     this.dust.instanceMatrix.needsUpdate=true;
     if(this.dust.instanceColor)this.dust.instanceColor.needsUpdate=true;

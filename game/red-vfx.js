@@ -117,6 +117,7 @@ export class RedVFX{
       part.material.side=T.DoubleSide;
       if(sprite){
         part.material.map=sprite.material.map;
+        refreshAtlasSource(part);
         part.material.alphaTest=.045;
         copyBand(sprite,part,bottom,top);
       }
@@ -203,3 +204,4 @@ export class RedVFX{
     this.screen.remove();
   }
 }
+import {refreshAtlasSource} from './atlas-sources.js';

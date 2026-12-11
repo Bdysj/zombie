@@ -85,7 +85,7 @@ function projectileMaterial(){
   brush.moveTo(26,33);brush.lineTo(24,24);brush.moveTo(31,28);brush.lineTo(42,31);
   brush.strokeStyle='#6e913f';brush.lineWidth=1.5;brush.stroke();
   const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
-  return new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,transparent:true,alphaTest:.09,depthWrite:false,toneMapped:false});
+  return new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,transparent:true,alphaTest:.09,depthWrite:false,toneMapped:false,forceSinglePass:true});
 }
 function leafInstance(mesh,i,pos,rotation,scale,hex){
   dummy.position.copy(pos);dummy.rotation.set(...rotation);dummy.scale.copy(scale);
@@ -256,7 +256,7 @@ export class CabbageVFX{
     if(e.type==='cabbageImpact')this.impacts.set(e.castId+'-'+e.at+'-'+e.index,e);
     if(e.type!==CABBAGE_VERDICT)return;
     captureStageFragments(this.world,e,this.fragments,this.bursts,{
-      base:0x407629,light:0xe3fbb9,color:jade,accent:gold,reduced:this.world.reduced,
+      color:jade,accent:gold,reduced:this.world.reduced,
       crystal:true,immediateShatter:true,burstScale:.58
     });
     for(const mark of e.victims)this.impacts.set('judge'+e.castId+'-'+mark.id,
@@ -528,7 +528,7 @@ export class CabbageVFX{
       wind.scale.y*=.51;
       this.particles.scatter(e,age,this.density);
     }
-    this.fragments=updateStageFragments(this.fragments,b.time);this.bursts.update(b.time,this.world.reduced);
+    updateStageFragments(this.fragments,b.time);this.bursts.update(b.time,this.world.reduced);
     for(const [id,stage] of this.scenes)if(!this.used.has(id)){stage.dispose();this.scenes.delete(id);}
     for(const key of this.sockets.keys()){
       const active=typeof key==='string'&&key.startsWith('basic')?this.used.has('shot'+key.slice(5)):this.used.has(Number(key.split('-')[0]));

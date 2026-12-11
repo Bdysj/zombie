@@ -142,7 +142,7 @@ export async function programChurn({frames=20}={}){
  return {renders:calls,materials:mats.size,changes:[...changes.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25)};
 }
 
-export async function measure({seconds=8,warmup=2}={}){
+export async function measure({seconds=8,warmup=2,collectFrames=false}={}){
  const world=g().world,renderer=world.renderer,info=renderer.info;
  const prevAuto=info.autoReset;info.autoReset=false;
  const origUpdate=world.update;
@@ -180,5 +180,6 @@ export async function measure({seconds=8,warmup=2}={}){
   programs:info.programs?.length??0,geometries:info.memory.geometries,textures:info.memory.textures,
   units:g().battle.units.length,objects,meshes,visibleMeshes,
   pixelRatio:renderer.getPixelRatio(),canvas:[renderer.domElement.width,renderer.domElement.height],
+  ...(collectFrames?{frameTimings:dts}:{}),
  };
 }

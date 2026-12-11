@@ -255,6 +255,7 @@ export function syncIceSurface(group,entry,strength){
     const mesh=surface.mesh;
     if(Boolean(mesh.material.map)!==Boolean(source.material.map))mesh.material.needsUpdate=true;
     mesh.material.map=source.material.map;
+    refreshAtlasSource(mesh);
     mesh.material.opacity=source.material.opacity;
     surface.strength.value=strength;
     mesh.position.copy(source.position);
@@ -265,3 +266,4 @@ export function syncIceSurface(group,entry,strength){
     syncWalls(surface,source,entry,strength);
   }
 }
+import {refreshAtlasSource} from './atlas-sources.js';

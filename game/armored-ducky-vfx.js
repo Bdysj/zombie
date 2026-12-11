@@ -308,7 +308,7 @@ export class ArmoredDuckyVFX{
     if(e.type!=='meleeSkill'||!armoredDucky(e.kind))return;
     const steel=e.kind===STEEL_DUCK,color=steel?WHITE:0x67dcf2;
     if(e.cue==='damVerdict'||e.cue==='shipVerdict'){
-      captureStageFragments(this.world,e,this.fragments,this.bursts,{base:steel?0x536f8d:0x60bdc7,light:steel?0xd9f9ff:0xffe19d,
+      captureStageFragments(this.world,e,this.fragments,this.bursts,{
         color:steel?0x9fceed:0x7acb95,reduced:q.detail<.6,crystal:steel,accent:steel?0x577d9a:AMBER,burstScale:.9,immediateShatter:true});
       for(const t of e.victims)this.bursts.spawn({...e,id:t.id,x:t.x,lane:t.lane},
         {color,count:Math.round(8*q.detail),radius:.78,life:.49,rings:false});
@@ -379,7 +379,7 @@ export class ArmoredDuckyVFX{
       prop.group.position.set(e.x-e.direction*t*.92,.21+(1-t)*.77+bell(t)*.49,laneZ(e.lane)+t*.24);
       prop.group.rotation.set(t*4.84,t*5.14,t*3.7);prop.group.scale.setScalar(.61*(1-t*.75));return true;
     });
-    this.fragments=updateStageFragments(this.fragments,b.time);this.bursts.update(b.time);
+    updateStageFragments(this.fragments,b.time);this.bursts.update(b.time);
   }
 
   get lit(){return this.entries.size>0||this.bursts.live.length>0||this.fragments.length>0;}

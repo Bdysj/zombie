@@ -12,12 +12,12 @@ export const sharedTorus=(radius,width,radial=5,tubular=48)=>
   sharedGeometry(`torus:${radius}:${width}:${radial}:${tubular}`,()=>new T.TorusGeometry(radius,width,radial,tubular));
 
 /** True for geometry that must survive the owner (shared pool geometry or explicitly borrowed). */
-export const isSharedGeometry=(node)=>Boolean(node.geometry?.userData.sharedVfx||node.userData.borrowedGeometry);
+export const isSharedGeometry=(node)=>Boolean(node.isSprite||node.geometry?.userData.sharedVfx||node.userData.borrowedGeometry);
 
 /** Same mesh as visuals.ring(), but on a shared torus geometry (flagged as borrowed for release helpers). */
 export function sharedRing(color,radius=1,width=.03){
   const material=new T.MeshBasicMaterial({color,transparent:true,opacity:.75,depthWrite:false,side:T.DoubleSide,
-    toneMapped:false,fog:false,blending:T.NormalBlending});
+    toneMapped:false,fog:false,blending:T.NormalBlending,forceSinglePass:true});
   const mesh=new T.Mesh(sharedTorus(radius,width),material);
   mesh.rotation.x=Math.PI/2;mesh.userData.borrowedGeometry=true;
   return mesh;

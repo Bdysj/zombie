@@ -2,6 +2,7 @@ import * as T from './three.js';
 import {RULES,WOODLAND_MUSHROOM,cellX,laneZ} from './config.js';
 import {WOODLAND_STARS} from './woodland-mushroom-skill.js';
 import {WOODLAND_ATTACK} from './woodland-mushroom-vfx.js';
+import {acquireStageFragment,releaseStage} from './stage-effects.js';
 import {TAU,energySurface,groundPoint,mix,progress,releaseMesh,setEnergy,smooth} from './melee-visuals.js';
 import {PINK,PURPLE,SCARLET,SHADOW,STEEL,WoodlandNightScreen,assassinDust,bloodMoon,crescentGeometry,mirrorSkin,
   scarletBlade,trailSkin,woodlandQuality} from './woodland-assassin-materials.js';
@@ -500,17 +501,6 @@ class AssassinView{
   }
 }
 
-function sliceGeometry(sprite,from,to){
-  const u=sprite.geometry.attributes.uv;
-  const x0=u.getX(0),x1=u.getX(1),y0=u.getY(2),y1=u.getY(0);
-  const geometry=new T.BufferGeometry();
-  const skew=(x,shift)=>x===0||x===1?x:limit(x+shift,0,1);
-  const vertices=[[skew(from,-.12),0],[skew(to,-.12),0],[skew(to,.14),1],[skew(from,.14),1]];
-  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices.flatMap(([x,y])=>[x-.5,y,0]),3));
-  geometry.setAttribute('uv',new T.Float32BufferAttribute(vertices.flatMap(([x,y])=>[mix(x0,x1,x),mix(y0,y1,y)]),2));
-  geometry.setIndex([0,1,2,0,2,3]);return geometry;
-}
-
 export class WoodlandAssassinVFX{
   constructor(world){
     this.world=world;this.entries=new Map();this.swings=[];this.deaths=[];this.pool=new WoodlandPools(world);
@@ -520,21 +510,13 @@ export class WoodlandAssassinVFX{
   capture(e){
     if(e.type!=='woodlandVerdict')return;
     const {world}=this;
-    const q=woodlandQuality(world),count=q.trails+4;
     for(const victim of e.victims){
       const entry=world.actors.entries.get(victim.id),sprite=entry?.sprite;
       if(!sprite?.material.map)continue;
-      const group=new T.Group();world.scene.add(group);
-      group.position.set(victim.x,entry.root.position.y+sprite.position.y,laneZ(victim.lane));
-      const material=new T.MeshBasicMaterial({map:sprite.material.map,color:0xfe3159,toneMapped:false,transparent:true,
-        opacity:.96,depthWrite:false,side:T.DoubleSide,alphaTest:.05});
-      const slices=Array.from({length:count},(_,i)=>{
-        const mesh=new T.Mesh(sliceGeometry(sprite,i/count,(i+1)/count),material);
-        mesh.scale.copy(sprite.scale);mesh.quaternion.copy(sprite.quaternion);
-        group.add(mesh);
-        return {mesh,angle:i*2.39996+victim.id,distance:.54+RAND(i*61+victim.id)*1.42};
-      });
-      this.deaths.push({group,slices,material,start:e.at,id:victim.id,x:victim.x,lane:victim.lane});
+      const {root,mesh}=acquireStageFragment(world,sprite,0xfe3159,14);
+      const y=entry.root.position.y;
+      root.position.set(victim.x,y,laneZ(victim.lane));world.scene.add(root);
+      this.deaths.push({root,mesh,y,start:e.at,id:victim.id,x:victim.x,lane:victim.lane});
     }
   }
   event(e){
@@ -584,13 +566,10 @@ export class WoodlandAssassinVFX{
   }
   death(v,time,q){
     const t=time-v.start,p=progress(t,.09,.64),fade=1-progress(t,.18,.64);
-    if(fade===0){this.removeDeath(v);return false;}
-    v.material.opacity=fade;
-    for(const {mesh,angle,distance} of v.slices){
-      const drift=p*distance;
-      mesh.position.set(Math.cos(angle)*drift,.10+drift*.72-p*p*.41,Math.sin(angle)*drift*.53);
-      mesh.quaternion.copy(this.world.camera.quaternion);mesh.rotateZ(drift*.67*Math.cos(angle));
-    }
+    if(fade===0){releaseStage(v.root);return false;}
+    v.mesh.material.opacity=.96*fade;
+    v.root.position.y=v.y+.38*p;
+    v.root.scale.set(1+.18*p,1+.12*p,1+.18*p);
     const particles=Math.ceil(PARTICLES.splinters*q.density/12),pool=this.pool;
     for(let i=0;i<particles;i++){
       const a=i*2.39996+v.id,r=RAND(i+v.id*31)*p*1.47;
@@ -600,9 +579,6 @@ export class WoodlandAssassinVFX{
       pool.dust(x,y+.07,z,5+RAND(i+3)*8,fade*.80,i%3?SCARLET:STEEL);
     }
     return true;
-  }
-  removeDeath(v){
-    v.group.removeFromParent();v.material.dispose();for(const {mesh} of v.slices)mesh.geometry.dispose();
   }
   update(b){
     const live=new Set(),pool=this.pool,q=woodlandQuality(this.world);
@@ -632,7 +608,7 @@ export class WoodlandAssassinVFX{
   render(renderer,scene,camera){return this.screen.render(renderer,scene,camera,this.post);}
   clear(){
     for(const view of this.entries.values())view.dispose();
-    for(const dead of this.deaths)this.removeDeath(dead);
+    for(const dead of this.deaths)releaseStage(dead.root);
     this.entries.clear();this.swings=[];this.deaths=[];this.post=null;
     this.pool.begin();this.pool.end(0);
   }

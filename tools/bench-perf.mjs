@@ -5,12 +5,16 @@
 // Writes JSON + screenshots (+ .cpuprofile with --profile) to .playwright-cli/perf/<label>/ and prints a table.
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'/opt/homebrew/lib/node_modules/@playwright/cli/node_modules/playwright/index.mjs');
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const argv=process.argv.slice(2),opt=(k,d)=>{const i=argv.indexOf('--'+k);return i<0?d:(argv[i+1]&&!argv[i+1].startsWith('--')?argv[i+1]:true);};
 const counts=String(opt('counts','10,20,40')).split(',').map(Number),seconds=Number(opt('seconds',8)),dpr=Number(opt('dpr',2)),star=Number(opt('star',5));
 const label=String(opt('label','run')),base=String(opt('url','http://127.0.0.1:5666/')),profile=Boolean(opt('profile',false)),shot=!opt('no-shot',false);
 const outDir=path.join(root,'.playwright-cli/perf',label);fs.mkdirSync(outDir,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:!opt('headed',false),args:['--ignore-gpu-blocklist','--disable-gpu-vsync','--disable-frame-rate-limit']});
+const channel=String(opt('browser',process.env.PLAYWRIGHT_BROWSER||'chrome'));
+const args=['--ignore-gpu-blocklist','--disable-gpu-vsync','--disable-frame-rate-limit'];
+if(opt('software',false))args.push('--use-angle=swiftshader','--enable-unsafe-swiftshader');
+const browser=await chromium.launch({channel,headless:!opt('headed',false),args});
+const viewport={width:Number(opt('width',1600)),height:Number(opt('height',1000))};
 const results=[];
 function topSelf(prof,n=25){
  const self=new Map(),byId=new Map(prof.nodes.map(x=>[x.id,x]));const dts=prof.timeDeltas;let total=0;
@@ -24,11 +28,15 @@ function topFiles(prof,n=20){
 }
 try{
  for(const count of counts){
-  const ctx=await browser.newContext({viewport:{width:1600,height:1000},deviceScaleFactor:dpr});
+  const ctx=await browser.newContext({viewport,deviceScaleFactor:dpr});
   const page=await ctx.newPage();const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'?qa=1',{waitUntil:'commit',timeout:180000});
   await page.waitForFunction(()=>!!window.__garden,null,{timeout:180000});
+  const gpu=await page.evaluate(()=>{
+   const gl=window.__garden.world.renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
+   return gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER);
+  });
   const setup=await page.evaluate(async({count,star})=>{const m=await import('./game/perf-bench.js');return m.setupBench({count,star});},{count,star});
   if(opt('diagnose',false)){
    const d=await page.evaluate(async()=>{const m=await import('./game/perf-bench.js');await m.measure({seconds:1,warmup:2});return m.diagnose({seconds:6});});
@@ -53,13 +61,14 @@ try{
    fs.writeFileSync(path.join(outDir,`profile-${count}.cpuprofile`),JSON.stringify(prof));
   }
   if(shot){await page.evaluate(()=>window.__garden.pause(true));await page.waitForTimeout(200);await page.screenshot({path:path.join(outDir,`shot-${count}.png`),timeout:120000}).catch(e=>errors.push('screenshot: '+e.message.split('\n')[0]));}
-  const row={count,setup,...stats,errors:errors.slice(0,5)};
+  const row={count,setup,gpu,...stats,errors:errors.slice(0,5)};
   if(prof){row.topSelf=topSelf(prof);row.topFiles=topFiles(prof);}
   results.push(row);
+  console.log(`Renderer: ${gpu}`);
   console.log(`[${label}] n=${count} frame avg ${stats.frameAvg?.toFixed(2)}ms p95 ${stats.frameP95?.toFixed(2)} | world.update avg ${stats.updateAvg?.toFixed(2)} p95 ${stats.updateP95?.toFixed(2)} | sim step ${stats.stepAvg?.toFixed(2)} | calls ${stats.callsAvg?.toFixed(0)} tris ${(stats.trisAvg/1000)?.toFixed(0)}k programs ${stats.programs} meshes ${stats.meshes}/${stats.visibleMeshes}vis units ${stats.units}${errors.length?' ERR '+errors[0]:''}`);
   if(prof){console.log('  top self:');for(const r of row.topSelf.slice(0,15))console.log(`   ${r.pct.toString().padStart(5)}%  ${r.fn}`);console.log('  by file:',row.topFiles.slice(0,12).map(r=>`${r.file} ${r.pct}%`).join(', '));}
   await ctx.close();
  }
 }finally{await browser.close();}
-fs.writeFileSync(path.join(outDir,'results.json'),JSON.stringify({label,date:new Date().toISOString(),dpr,seconds,star,results},null,1));
+fs.writeFileSync(path.join(outDir,'results.json'),JSON.stringify({label,date:new Date().toISOString(),channel,viewport,dpr,seconds,star,results},null,1));
 console.log('wrote',path.relative(root,outDir));

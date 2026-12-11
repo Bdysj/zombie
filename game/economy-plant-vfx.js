@@ -3,13 +3,14 @@ import {RULES,cellX,laneZ} from './config.js';
 import {ECONOMY_SPECS,ECONOMY_VERDICT,ECONOMY_VERDICT_AT,economyOnHold,
   SUNFLOWER,TWIN_SUNFLOWER,SUN_SHROOM,MARIGOLD,GOLD_MAGNET} from './economy-plants.js';
 import {TAU,StageScene,fieldMesh,luminous,releaseStage,captureStageFragments,updateStageFragments,StageBursts} from './stage-effects.js';
+import {sharedGeometry} from './vfx-pool.js';
 
 const PALETTES={
-  [SUNFLOWER]:{base:0x7c4c1b,color:0xffc645,light:0xfff0b8,accent:0xffa938},
-  [TWIN_SUNFLOWER]:{base:0x803e1c,color:0xffad52,light:0xfff2ad,accent:0xff7b3b},
-  [SUN_SHROOM]:{base:0x524c38,color:0xf7d26f,light:0xfff0b8,accent:0x66d2e8},
-  [MARIGOLD]:{base:0x784c18,color:0xf2b538,light:0xffe8a3,accent:0xffcf63},
-  [GOLD_MAGNET]:{base:0x4e5248,color:0xe0bd68,light:0xffe7ab,accent:0x6ce8d0}
+  [SUNFLOWER]:{color:0xffc645,light:0xfff0b8,accent:0xffa938},
+  [TWIN_SUNFLOWER]:{color:0xffad52,light:0xfff2ad,accent:0xff7b3b},
+  [SUN_SHROOM]:{color:0xf7d26f,light:0xfff0b8,accent:0x66d2e8},
+  [MARIGOLD]:{color:0xf2b538,light:0xffe8a3,accent:0xffcf63},
+  [GOLD_MAGNET]:{color:0xe0bd68,light:0xffe7ab,accent:0x6ce8d0}
 };
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const unitY=V(0,1),unitZ=V(0,0,1),dummy=new T.Object3D(),tint=new T.Color();
@@ -57,7 +58,7 @@ const floralSealShader=`
 class EconomyScene extends StageScene{
   // Diagonal volumetric morning sunbeam shaft descending from sky
   sunShaft(key,groundAt,height,width,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.CylinderGeometry(.42,1.15,1,14,1,true),sunRayShader,{color}),'economy:sunShaft');
+    const node=this.use(key,()=>fieldMesh(sharedGeometry('economy-sunshaft',()=>new T.CylinderGeometry(.42,1.15,1,14,1,true)),sunRayShader,{color}),'economy:sunShaft');
     node.material.uniforms.tint.value.set(color);
     node.position.set(groundAt.x-.35,groundAt.y+height*.5,groundAt.z-.18);
     node.rotation.set(.18,0,-.24);
@@ -67,7 +68,7 @@ class EconomyScene extends StageScene{
 
   // Embossed golden floral ground seal (Sunflower / Marigold)
   floralSeal(key,p,r,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.PlaneGeometry(2,2),floralSealShader,{color}),'economy:floralSeal');
+    const node=this.use(key,()=>fieldMesh(sharedGeometry('economy-floral-seal',()=>new T.PlaneGeometry(2,2)),floralSealShader,{color}),'economy:floralSeal');
     node.material.uniforms.tint.value.set(color);
     node.position.set(p.x,.155,p.z);node.rotation.x=-Math.PI/2;
     node.scale.set(r,r*.82,1);node.renderOrder=-3;
@@ -77,23 +78,26 @@ class EconomyScene extends StageScene{
   // Sculpted Heliostat Sunflower Mirror Disc / Marigold Floral Mint Die
   disc(key,p,normal,scale,angle,palette,open=1,mold=false){
     const node=this.use(key,()=>{
-      const root=new T.Group(),petals=new T.Group();
-      const back=new T.Mesh(centerpieceGeometry(.64,mold?8:12),
+      const root=new T.Group();
+      const count=mold?8:12;
+      const back=new T.Mesh(sharedGeometry(`economy-disc:${count}`,()=>centerpieceGeometry(.64,count)),
         new T.MeshPhysicalMaterial({color:mold?0xd89c2e:0xbf8424,emissive:0x52310a,emissiveIntensity:.35,roughness:.24,metalness:.52,clearcoat:.75,transparent:true,depthWrite:false,opacity:.86}));
-      const pane=new T.Mesh(new T.CircleGeometry(.50,24),luminous(palette.light,.46));
-      const rim=new T.Mesh(new T.TorusGeometry(.54,.028,6,24),luminous(palette.color,.92));
+      const pane=new T.Mesh(sharedGeometry('economy-disc-pane',()=>new T.CircleGeometry(.50,24)),luminous(palette.light,.46));
+      const rim=new T.Mesh(sharedGeometry('economy-disc-rim',()=>new T.TorusGeometry(.54,.028,6,24)),luminous(palette.color,.92));
       pane.position.z=.13;rim.position.z=.14;
-      for(let i=0;i<(mold?8:12);i++){
-        const a=i*TAU/(mold?8:12);
-        const petal=new T.Mesh(new T.OctahedronGeometry(.22,0),luminous(palette.color,.78));
+      const petals=new T.InstancedMesh(sharedGeometry('economy-disc-petal',()=>new T.OctahedronGeometry(.22)),luminous(palette.color,.78),count);
+      const petal=new T.Object3D();
+      petal.scale.set(1.15,.52,.22);
+      for(let i=0;i<count;i++){
+        const a=i*TAU/count;
         petal.position.set(Math.cos(a)*.66,Math.sin(a)*.66,.04);
-        petal.scale.set(1.15,.52,.22);petal.rotation.z=a;
-        petals.add(petal);
+        petal.rotation.z=a;petal.updateMatrix();
+        petals.setMatrixAt(i,petal.matrix);
       }
       root.add(back,pane,rim,petals);
       if(mold){
-        const die=new T.Mesh(centerpieceGeometry(.34,8),luminous(0xffc952,.78));
-        const dieRim=new T.Mesh(new T.TorusGeometry(.34,.018,5,20),luminous(palette.light,.82));
+        const die=new T.Mesh(sharedGeometry('economy-disc-die',()=>centerpieceGeometry(.34,8)),luminous(0xffc952,.78));
+        const dieRim=new T.Mesh(sharedGeometry('economy-disc-die-rim',()=>new T.TorusGeometry(.34,.018,5,20)),luminous(palette.light,.82));
         die.position.z=.15;dieRim.position.z=.22;
         root.add(die,dieRim);
       }
@@ -148,6 +152,7 @@ class EconomyScene extends StageScene{
       return new T.Mesh(sprite.geometry.clone(),m);
     },`economy:shadow:${palette}:${sprite.uuid}`);
     node.material.map=sprite.material.map;node.material.opacity=opacity;
+    refreshAtlasSource(node);
     node.geometry.attributes.uv.copy(sprite.geometry.attributes.uv);
     node.geometry.attributes.uv.needsUpdate=true;
     node.position.copy(foot).add(V(0,.018,0));
@@ -202,7 +207,7 @@ export class EconomyPlantVFX{
   event(e){
     if(e.type===ECONOMY_VERDICT){
       const p=PALETTES[e.kind];
-      captureStageFragments(this.world,e,this.shards,this.bursts,{...p,reduced:this.world.reduced,
+      captureStageFragments(this.world,e,this.shards,this.bursts,{color:p.color,accent:p.accent,reduced:this.world.reduced,
         crystal:e.kind===MARIGOLD||e.kind===GOLD_MAGNET,immediateShatter:true,burstScale:.86});
     }else if(e.type==='economyPlantImpact'||e.type==='economyPlantAid'||e.type==='economyGold'||
       e.type==='almanacGold'&&e.kind===GOLD_MAGNET)this.burstsAt.push(e);
@@ -596,7 +601,7 @@ export class EconomyPlantVFX{
       e,Math.max(0,b.time-e.at),density);
     for(const [id,scene] of this.scenes)if(!this.used.has(id)){scene.dispose();this.scenes.delete(id);}
     for(const mesh of Object.values(this.meshes))if(mesh.count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
-    this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
+    updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
   }
   clear(){
     for(const scene of this.scenes.values())scene.dispose();
@@ -606,3 +611,4 @@ export class EconomyPlantVFX{
   }
   dispose(){this.clear();this.bursts.dispose();releaseStage(this.pool);}
 }
+import {refreshAtlasSource} from './atlas-sources.js';

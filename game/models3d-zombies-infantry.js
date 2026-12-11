@@ -128,6 +128,8 @@ const _spinQuat = new T.Quaternion();
 // flight ends — or time rewinds (preview reuse) — the part is re-homed, hidden.
 function createDebrisSystem(outer) {
   const flying = [];
+  // Three serializes userData when copying the posed model for afterimages.
+  const active = new WeakMap();
 
   function restoreRec(rec) {
     const { obj, home } = rec;
@@ -136,12 +138,12 @@ function createDebrisSystem(outer) {
     obj.quaternion.copy(home.quat);
     obj.scale.copy(home.scale);
     obj.visible = false;
-    obj.userData.debrisRec = null;
+    active.delete(obj);
   }
 
   return {
     launch(obj, time, { vel = [0, 1.25, -0.7], spin = [-5, 1.6, 2.4], rest = 0.05, life = 1.6 } = {}) {
-      if (!obj?.parent || obj.userData.debrisRec) return false;
+      if (!obj?.parent || active.has(obj)) return false;
       const home = {
         parent: obj.parent,
         pos: obj.position.clone(),
@@ -171,15 +173,15 @@ function createDebrisSystem(outer) {
         vel: new T.Vector3(vel[0], vel[1], vel[2]),
         spin: new T.Vector3(spin[0], spin[1], spin[2]),
       };
-      obj.userData.debrisRec = rec;
+      active.set(obj, rec);
       flying.push(rec);
       return true;
     },
     isFlying(obj) {
-      return Boolean(obj?.userData.debrisRec);
+      return active.has(obj);
     },
     restore(obj) {
-      const rec = obj?.userData.debrisRec;
+      const rec = active.get(obj);
       if (!rec) return;
       const i = flying.indexOf(rec);
       if (i >= 0) flying.splice(i, 1);

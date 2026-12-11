@@ -93,7 +93,7 @@ export class BungeeVFX{
    return {...mark,x:point?.x??mark.x,y:point?.y??.08,z:point?.z??laneZ(mark.lane)};
   });
   captureStageFragments(this.world,{...event,victims},this.fragments,this.bursts,{
-   base:0x5d397b,light:WHITE,color:PURPLE,reduced:this.world.reduced,poseFromMark:true,immediateShatter:true
+   color:PURPLE,reduced:this.world.reduced,poseFromMark:true,immediateShatter:true
   });
  }
  update(b,events){
@@ -110,7 +110,7 @@ export class BungeeVFX{
   for(const id of this.casts.keys())if(!live.has(id))this.remove(id);
   for(const event of events)if(event.type==='bungeeImpact')for(const target of event.targets)
    this.bursts.spawn({...event,...target},{color:RED,count:this.world.reduced?4:12,radius:1.14,life:.44,rings:true});
-  this.fragments=updateStageFragments(this.fragments,b.time);
+  updateStageFragments(this.fragments,b.time);
   this.bursts.update(b.time,this.world.reduced);
  }
  pose(e,u,actor,t){

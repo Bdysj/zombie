@@ -390,7 +390,7 @@ export class MelonVFX{
     if(event.type!=='melonVerdict')return;
     const ice=winterOf(event);
     captureStageFragments(this.world,event,this.shards,this.bursts,{
-      base:ice?0x4679a0:0x527629,light:ice?WHITE:0xe4faaf,color:ice?ICE:GREEN,accent:ice?WHITE:GOLD,
+      color:ice?ICE:GREEN,accent:ice?WHITE:GOLD,
       reduced:this.world.reduced,crystal:true,burstScale:ice?.81:.63,immediateShatter:true
     });
   }
@@ -967,7 +967,7 @@ export class MelonVFX{
       if(age>1.32){this.impacts.delete(key);continue;}
       if(age>=0)this.drawImpact(this.stage('impact'+key),e,age,density*(e.style==='verdict'?.54:1));
     }
-    this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
+    updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
     for(const [key,view] of this.stages)if(!this.live.has(key)){view.dispose();this.stages.delete(key);}
     for(const [key,layer] of this.iceActors)if(!this.usedIce.has(key)){releaseStage(layer);this.iceActors.delete(key);}
     this.particles.flush();

@@ -241,7 +241,7 @@ export class DuckyVFX{
     }
     if(e.cue==='duckVerdict'){
       captureStageFragments(this.world,e,this.fragments,this.bursts,
-        {base:0x4dcddc,light:0xdfffd1,color:0x84e6af,reduced:q.detail<.6,accent:YELLOW,burstScale:.99});
+        {color:0x84e6af,reduced:q.detail<.6,accent:YELLOW,burstScale:.99});
       for(const mark of e.victims)this.bursts.spawn({...e,id:mark.id,x:mark.x,lane:mark.lane},
         {color:FOAM,count:count(10),height:.77,radius:.85,life:.61});
       this.bursts.spawn(e,{color:FOAM,count:count(58),radius:4.7,life:.85,jet:6.0});return;
@@ -292,7 +292,7 @@ export class DuckyVFX{
       }
     }
     for(const [id,e] of this.entries)if(!active.has(id)){releaseStage(e.root);this.entries.delete(id);}
-    this.fragments=updateStageFragments(this.fragments,b.time);
+    updateStageFragments(this.fragments,b.time);
     this.pressure=this.pressure.filter(({shell,start})=>{
       const life=p(b.time,start,start+.231);
       if(life===1){releaseStage(shell);return false;}

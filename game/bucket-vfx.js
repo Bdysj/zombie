@@ -249,7 +249,7 @@ export class BucketVFX{
     if(e.type!=='meleeSkill'||e.kind!==BUCKET)return;
     if(e.cue==='bucketHeadbutt'){this.headbutts.push(e);return;}
     if(e.cue==='bucketVerdict'){
-      captureStageFragments(this.world,e,this.shards,this.bursts,{base:0x718fac,light:0xe5faff,color:ICE,reduced,crystal:true,immediateShatter:true});return;
+      captureStageFragments(this.world,e,this.shards,this.bursts,{color:ICE,reduced,crystal:true,immediateShatter:true});return;
     }
     if(e.cue==='bucketEnthrall'){
       for(const target of e.victims){const actor=this.world.actors.entries.get(target.id);
@@ -305,7 +305,7 @@ export class BucketVFX{
       bucket.group.position.set(x-direction*t*.76,.30+.81*(1-t)+Math.sin(Math.PI*t)*.32,laneZ(lane)+t*.47);
       bucket.group.rotation.set(.37+t*4,.48+t*3,t*3.44);return true;
     });
-    this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,q.flash<.6);
+    updateStageFragments(this.shards,b.time);this.bursts.update(b.time,q.flash<.6);
   }
   quiet(b){
     const s=BUCKET_STARS[4];

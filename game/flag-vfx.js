@@ -406,7 +406,7 @@ export class FlagVFX{
 
   capture(event,reduced){
     if(event.type!=='flagVerdict')return;
-    captureStageFragments(this.world,event,this.shards,this.bursts,{base:0x8a242d,light:0xffce82,color:GOLD,reduced});
+    captureStageFragments(this.world,event,this.shards,this.bursts,{color:GOLD,reduced});
   }
 
   event(e,reduced){
@@ -467,7 +467,7 @@ export class FlagVFX{
       }
     }
     for(const [id,e] of this.entries)if(!alive.has(id)){releaseStage(e.root);this.entries.delete(id);}
-    this.shards=updateStageFragments(this.shards,b.time);
+    updateStageFragments(this.shards,b.time);
     this.bursts.update(b.time,reduced);
   }
 

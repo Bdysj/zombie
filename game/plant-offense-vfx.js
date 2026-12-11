@@ -4,10 +4,10 @@ import {PEA,SCAREDY,CATTAIL,GLASSJAW,OFFENSE_VERDICT,OFFENSE_SPECS,PEA_STORM,pea
 import {TAU,luminous,fieldMesh,StageScene,releaseStage,captureStageFragments,updateStageFragments,StageBursts} from './stage-effects.js';
 
 const STYLES={
-  [PEA]:{base:0x2b5e2b,color:0x95ec45,light:0xeaff9e,accent:0x52c442},
-  [SCAREDY]:{base:0x2c1b47,color:0xb574ff,light:0xe5d4ff,accent:0x6d42cc},
-  [CATTAIL]:{base:0x13424e,color:0x68ead4,light:0xc4fff5,accent:0x32b5cc},
-  [GLASSJAW]:{base:0x2c4b41,color:0xa8f2d1,light:0xebfff6,accent:0x5fd4a7}
+  [PEA]:{color:0x95ec45,light:0xeaff9e,accent:0x52c442},
+  [SCAREDY]:{color:0xb574ff,light:0xe5d4ff,accent:0x6d42cc},
+  [CATTAIL]:{color:0x68ead4,light:0xc4fff5,accent:0x32b5cc},
+  [GLASSJAW]:{color:0xa8f2d1,light:0xebfff6,accent:0x5fd4a7}
 };
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const dummy=new T.Object3D(),paint=new T.Color();
@@ -163,6 +163,7 @@ class OffenseScene extends StageScene{
       mesh.material.alphaTest=.045;return mesh;
     });
     node.material.map=sprite.material.map;node.material.opacity=alpha;
+    refreshAtlasSource(node);
     node.geometry.attributes.uv.array.set(sprite.geometry.attributes.uv.array);
     node.geometry.attributes.uv.needsUpdate=true;
     node.position.copy(p).add(V(bias,.14+Math.sin(t*1.4)*.06,0));
@@ -198,7 +199,7 @@ export class PlantOffenseVFX{
   event(e){
     if(e.type===OFFENSE_VERDICT){
       const p=STYLES[e.kind];
-      captureStageFragments(this.world,e,this.shards,this.bursts,{...p,crystal:e.kind===GLASSJAW,immediateShatter:true,
+      captureStageFragments(this.world,e,this.shards,this.bursts,{color:p.color,crystal:e.kind===GLASSJAW,immediateShatter:true,
         accent:e.kind===CATTAIL?0x5ce0d8:p.light,reduced:this.world.reduced,burstScale:e.kind===GLASSJAW?1.02:.86});
     }else if(['plantOffenseBeat','plantOffenseImpact','plantOffenseGraze'].includes(e.type))this.hits.push(e);
   }
@@ -598,7 +599,7 @@ export class PlantOffenseVFX{
     for(const e of this.hits)this.hit(this.scene(e.type+e.castId+e.at+(e.target??e.style)),e,Math.max(0,b.time-e.at));
     for(const [key,stage] of this.scenes)if(!this.used.has(key)){stage.dispose();this.scenes.delete(key);}
     for(const mesh of Object.values(this.bins))if(mesh.count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
-    this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
+    updateStageFragments(this.shards,b.time);this.bursts.update(b.time,this.world.reduced);
   }
   clear(){
     for(const scene of this.scenes.values())scene.dispose();
@@ -609,3 +610,4 @@ export class PlantOffenseVFX{
   dispose(){this.clear();this.bursts.dispose();releaseStage(this.group);}
 }
 function signOr(s){return s<0?-1:1;}
+import {refreshAtlasSource} from './atlas-sources.js';

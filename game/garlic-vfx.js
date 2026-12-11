@@ -259,7 +259,7 @@ export class GarlicVFX{
  capture(e){
   if(e.type!==GARLIC_VERDICT)return;
   captureStageFragments(this.world,e,this.shards,this.bursts,{
-   base:0x677954,light:PLATINUM,color:CREAM,accent:JADE,reduced:this.world.reduced,
+   color:CREAM,accent:JADE,reduced:this.world.reduced,
    crystal:true,immediateShatter:true,burstScale:.80
   });
  }
@@ -577,7 +577,7 @@ export class GarlicVFX{
    if(age>=(e.style==='finish'?1.08:e.style==='pressure'?.94:.70)){view.dispose();this.pulses.delete(key);}
    else if(age>=0)this.pulse(view,e,age,density);
   }
-  this.shards=updateStageFragments(this.shards,b.time);
+  updateStageFragments(this.shards,b.time);
   this.bursts.update(b.time,this.world.reduced);
   this.gas.update(b.time);
  }

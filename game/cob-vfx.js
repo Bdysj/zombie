@@ -519,7 +519,7 @@ export class CobVFX{
  capture(e){
   if(e.type!=='cobVerdict')return;
   captureStageFragments(this.world,e,this.fragments,this.bursts,
-   {base:0x262728,light:0xfff8d4,color:WHITE,accent:GOLD,reduced:this.world.reduced,crystal:true,burstScale:.93,immediateShatter:true});
+   {color:WHITE,accent:GOLD,reduced:this.world.reduced,crystal:true,burstScale:.93,immediateShatter:true});
  }
 
  event(e,density){
@@ -927,7 +927,7 @@ export class CobVFX{
    if(age>=life){this.release(view);this.impacts.delete(key);}
    else if(age>=0){view.hide();this.blast(view,event,age,density);}
   }
-  this.fragments=updateStageFragments(this.fragments,b.time);
+  updateStageFragments(this.fragments,b.time);
   this.bursts.update(b.time,this.world.reduced);
   this.particles.update(b.time);
  }

@@ -1,13 +1,17 @@
 import * as T from './three.js';
 
 const BLOOM_LAYER=1;
+const emptyChildren=[];
 
 export class SkillBloom{
   constructor(){
-    // sRGB target: objects drawn into it use the same output colour space as the screen pass, so their
-    // materials keep one shader program instead of flipping variants every frame. Sampling decodes back
-    // to the same linear values the composite shader used before.
     this.target=new T.WebGLRenderTarget(1,1,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true,colorSpace:T.SRGBColorSpace});
+    this.lightScene=new T.Scene();
+    this.lightScene.matrixWorldAutoUpdate=false;
+    this.marked=new Set();
+    this.sources=new WeakSet();
+    this.views=new WeakMap();
+    this.materials=new WeakMap();
     this.scene=new T.Scene();
     this.camera=new T.Camera();
     this.clearColor=new T.Color();
@@ -31,7 +35,47 @@ export class SkillBloom{
     this.scene.add(this.quad);
   }
 
-  mark(node){node.layers.enable(BLOOM_LAYER);}
+  mark(node){
+    node.layers.enable(BLOOM_LAYER);
+    if(!this.sources.has(node)){
+      this.sources.add(node);
+      this.marked.add(new WeakRef(node));
+    }
+  }
+
+  materialView(material){
+    if(!material)return material;
+    let view=this.materials.get(material);
+    if(!view){
+      // Three selects working-space shaders for offscreen targets, even if their texture is sRGB.
+      // A second material identity preserves both compiled variants without duplicating uniforms.
+      view=Array.isArray(material)?material.map(item=>this.materialView(item)):new Proxy(material,{});
+      this.materials.set(material,view);
+    }
+    return view;
+  }
+
+  collect(scene){
+    const views=this.lightScene.children;
+    views.length=0;
+    for(const ref of this.marked){
+      const node=ref.deref();
+      if(!node){this.marked.delete(ref);continue;}
+      if(!node.visible||!node.layers.isEnabled(BLOOM_LAYER))continue;
+      let parent=node.parent;
+      while(parent&&parent!==scene&&parent.visible)parent=parent.parent;
+      if(parent!==scene)continue;
+      let view=this.views.get(node);
+      if(!view){
+        view=new Proxy(node,{get:(source,key)=>key==='children'?emptyChildren:
+          key==='material'?this.materialView(source.material):Reflect.get(source,key)});
+        this.views.set(node,view);
+      }
+      views.push(view);
+    }
+    this.lightScene.fog=scene.fog;
+    return views.length;
+  }
 
   setStyle({strength,resolution}){
     this.quad.material.uniforms.strength.value=strength;
@@ -39,34 +83,31 @@ export class SkillBloom{
   }
 
   render(renderer,scene,camera){
+    if(!this.collect(scene))return;
     renderer.getDrawingBufferSize(this.size);
     const width=Math.max(1,Math.floor(this.size.x*this.resolution)),height=Math.max(1,Math.floor(this.size.y*this.resolution));
     if(width!==this.target.width||height!==this.target.height)this.target.setSize(width,height);
     this.quad.material.uniforms.pixel.value.set(1/width,1/height);
-    const mask=camera.layers.mask,background=scene.background,alpha=renderer.getClearAlpha(),autoClear=renderer.autoClear;
+    const mask=camera.layers.mask,alpha=renderer.getClearAlpha(),autoClear=renderer.autoClear,target=renderer.getRenderTarget();
     renderer.getClearColor(this.clearColor);
     try{
-      scene.background=null;
       camera.layers.set(BLOOM_LAYER);
       renderer.setClearColor(0,0);
       renderer.setRenderTarget(this.target);
       renderer.clear();
-      // Render the bloom layer through a distinct scene identity: three.js keys light state per scene,
-      // and this layer-filtered pass sees no lights. Sharing the main scene's state flipped its light
-      // hash twice per frame, forcing every lit material to re-derive its shader program each frame.
-      if(this.sceneView?.target!==scene)this.sceneView={target:scene,proxy:new Proxy(scene,{})};
-      renderer.render(this.sceneView.proxy,camera);
-      renderer.setRenderTarget(null);
+      // The main pass has already updated the world matrices. Submit only the emitter views.
+      renderer.render(this.lightScene,camera);
+      renderer.setRenderTarget(target);
       renderer.autoClear=false;
       renderer.render(this.scene,this.camera);
     }finally{
-      renderer.setRenderTarget(null);
+      renderer.setRenderTarget(target);
       renderer.autoClear=autoClear;
       renderer.setClearColor(this.clearColor,alpha);
       camera.layers.mask=mask;
-      scene.background=background;
+      this.lightScene.children.length=0;
     }
   }
 
-  dispose(){this.target.dispose();this.quad.material.dispose();this.quad.geometry.dispose();}
+  dispose(){this.marked.clear();this.lightScene.children.length=0;this.target.dispose();this.quad.material.dispose();this.quad.geometry.dispose();}
 }

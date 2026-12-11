@@ -239,6 +239,7 @@ export class PixelVFX{
     const sprite=actor.sprite,uv=sprite.geometry.attributes.uv;
     const mesh=new T.Mesh(this.body,atlasMaterial());
     mesh.material.uniforms.atlas.value=sprite.material.map;
+    refreshAtlasSource(mesh);
     mesh.material.uniforms.frame.value.set(uv.getX(2),uv.getY(2),uv.getX(1),uv.getY(1));
     const bits=Array.from({length:24},(_,i)=>basic(this.square,[0x9ae7ff,0x72bfc4,0xcaf9ff,0x659c72][i%4]));
     this.world.scene.add(mesh,...bits);
@@ -374,3 +375,4 @@ export class PixelVFX{
 
   dispose(){this.clear();for(const geo of [this.body,this.square,this.rim])geo.dispose();}
 }
+import {refreshAtlasSource} from './atlas-sources.js';

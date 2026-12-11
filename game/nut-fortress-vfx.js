@@ -230,7 +230,7 @@ export class FortressVFX{
     if(event.type!=='fortressVerdict')return;
     const amber=event.kind===AMBER_NUT;
     captureStageFragments(this.world,event,this.shards,this.bursts,
-      {base:amber?0xae602b:0x685150,light:amber?IVORY:LAVA,color:amber?GOLD:LAVA,accent:amber?JADE:ROCK,
+      {color:amber?GOLD:LAVA,accent:amber?JADE:ROCK,
         crystal:true,reduced,poseFromMark:true,burstScale:.65});
   }
   event(e,reduced){
@@ -657,7 +657,7 @@ export class FortressVFX{
     }
     for(const field of b.plantFields??[])if(['amberLink','stoneFoundation'].includes(field.type))this.protection(b,field,reduced);
     for(const rite of b.fortressRites??[])if(!rite.cancelled)this.rite(this.stage('rite'+rite.id),b,rite,reduced);
-    this.impactsAt(b,reduced);this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,reduced);
+    this.impactsAt(b,reduced);updateStageFragments(this.shards,b.time);this.bursts.update(b.time,reduced);
     for(const [key,view] of this.stages)if(!this.live.has(key)){view.dispose();this.stages.delete(key);}
     this.dust.instanceMatrix.needsUpdate=true;
     if(this.dust.instanceColor)this.dust.instanceColor.needsUpdate=true;

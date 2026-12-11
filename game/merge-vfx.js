@@ -347,6 +347,7 @@ class MergeShow{
       ghost.scale.copy(sprite.scale);
       ghost.renderOrder=5;
       ghost.material.uniforms.atlas.value=sprite.material.map;
+      refreshAtlasSource(ghost);
       ghost.material.uniforms.tint.value.setHex(this.palette.colors[0]);
       this.source=ghost;
     }
@@ -886,3 +887,4 @@ export class MergeVFX{
     this.refraction?.dispose();
   }
 }
+import {refreshAtlasSource} from './atlas-sources.js';

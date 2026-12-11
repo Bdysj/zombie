@@ -52,9 +52,10 @@ test('atlas textures are tagged so the renderer can audit visible 2D sprites', (
   assert.equal(isAtlasTexture(null), false);
 });
 
-test('suppressAtlasMaterials hides any material sampling a 2D atlas (map or uniform)', async () => {
+test('atlas registration hides materials sampling a 2D atlas (map or uniform)', async () => {
   const T = await import('../three.js');
   const {Actors} = await import('../actors.js');
+  const {refreshAtlasSource} = await import('../atlas-sources.js');
   const scene = new T.Scene();
   const atlas = new T.Texture(); atlas.userData.atlas2D = true;
   const plain = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial({color: 0xffffff}));
@@ -62,14 +63,14 @@ test('suppressAtlasMaterials hides any material sampling a 2D atlas (map or unif
   const shader = new T.Mesh(new T.PlaneGeometry(), new T.ShaderMaterial({uniforms: {atlas: {value: atlas}}}));
   const late = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial());
   scene.add(plain, ghost, shader, late);
-  const ctx = {scene};
-  Actors.prototype.suppressAtlasMaterials.call(ctx);
+  const ctx = {scene,world:{visualTime:0}};
+  Actors.prototype.syncAtlasGhosts.call(ctx);
   assert.equal(plain.material.visible, true);
   assert.equal(ghost.material.visible, false);
   assert.equal(shader.material.visible, false);
   assert.equal(late.material.visible, true);
   late.material.map = atlas; // afterimage assigned an atlas map later
-  Actors.prototype.suppressAtlasMaterials.call(ctx);
+  refreshAtlasSource(late);
   assert.equal(late.material.visible, false);
 });
 
@@ -91,7 +92,8 @@ test('AtlasGhosts turns a tinted atlas afterimage plane into a posed 3D ghost of
   ghosts.beginFrame(); ghosts.sync(trail, trail.material, 1);
   const g = trail.userData.ghost3d;
   assert.ok(g && g.holder.visible, 'ghost shown');
-  let meshes = 0; g.holder.traverse(o => { if (o.isMesh) { meshes++; assert.equal(o.material, g.material); } });
+  let meshes = 0;
+  g.holder.traverse(o => { if (o.isMesh) { meshes++; assert.equal(o.material.color, g.material.color); } });
   assert.ok(meshes >= 6);
   assert.equal(g.material.color.getHex(), 0x88ccff);
   scene.updateMatrixWorld(true);
@@ -99,4 +101,29 @@ test('AtlasGhosts turns a tinted atlas afterimage plane into a posed 3D ghost of
   assert.ok(Math.abs(p.x + .6) < 1e-6 && Math.abs(p.y) < 1e-6, `ghost at trail feet ${p.toArray()}`);
   trail.material.opacity = 0; ghosts.beginFrame(); ghosts.sync(trail, trail.material, 1);
   assert.equal(g.holder.visible, false, 'fades with its plane');
+});
+
+test('a live afterimage can copy a zombie while its armor is flying', async () => {
+  const T = await import('../three.js');
+  const {AtlasGhosts} = await import('../rig-afterimage.js');
+  const atlas = new T.Texture(); atlas.userData.atlas2D = true;
+  const scene = new T.Scene(), modelWrap = new T.Group();
+  const model = createCharacter3D('classic-conehead', {type:'classic-conehead',star:5});
+  modelWrap.add(model.root);
+  const plane = new T.PlaneGeometry(1,1).translate(0,.5,0);
+  const sprite = new T.Mesh(plane,new T.MeshBasicMaterial({map:atlas}));
+  const trail = new T.Mesh(plane,new T.MeshBasicMaterial({map:atlas,color:0xffaa77,opacity:.5}));
+  scene.add(modelWrap,sprite,trail);
+  let removedArmor;
+  model.root.addEventListener('armor-drop',event=>{removedArmor=event.object;});
+  model.update({time:1,action:'idle'});
+  model.setArmorVisible(false);
+  model.update({time:1.1,action:'hurt'});
+  assert.ok(removedArmor?.visible);
+  const entry={model3d:model,modelWrap,sprite};
+  const ghosts=new AtlasGhosts({entries:new Map([[1,entry]])});
+  ghosts.sync(trail,trail.material,1.1);
+  assert.ok(trail.userData.ghost3d?.holder.visible);
+  assert.ok(removedArmor.visible,'The real debris stays visible while building its afterimage');
+  ghosts.remove(trail);
 });

@@ -65,7 +65,8 @@ test('additive particles retain individual color, transforms and opacity as a ba
     assert.ok(Math.abs(savedColor.r-color.r)<1e-7);
     assert.ok(Math.abs(savedColor.g-color.g)<1e-7);
     assert.equal(savedColor.b,color.b);
-    assert.equal(geometry.getAttribute('particleOpacity').getX(49),.25);
+    assert.equal(batch.geometry.getAttribute('particleOpacity').getX(49),.25);
+    assert.equal(geometry.getAttribute('particleOpacity'),undefined);
     batch.clear();
     assert.equal(batch.cloud.count,0);
   }finally{batch.dispose();geometry.dispose();}

@@ -2,7 +2,7 @@ import * as T from './three.js';
 import {laneZ,seededRandom} from './config.js';
 import {makeGlow,ring} from './visuals.js';
 import {AdditiveParticles} from './additive-particles.js';
-import {sharedGeometry} from './vfx-pool.js';
+import {sharedGeometry,VfxPool,isSharedGeometry} from './vfx-pool.js';
 
 export const TAU=Math.PI*2;
 
@@ -28,7 +28,7 @@ export function luminous(color,opacity=1,blending=T.AdditiveBlending){
 
 export function fieldMesh(geometry,fragment,{color=0xffffff,alpha=0,blending=T.AdditiveBlending,extra={}}={}){
   return new T.Mesh(geometry,new T.ShaderMaterial({
-    side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,blending,
+    side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,blending,forceSinglePass:true,
     uniforms:{t:{value:0},alpha:{value:alpha},tint:{value:new T.Color(color)},...extra},
     vertexShader:`varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 q;uniform float t,alpha;uniform vec3 tint;${fragment}`,
@@ -39,18 +39,27 @@ export function column(color,radius,height){
   const beam=fieldMesh(sharedGeometry(`column:${radius}:${height}`,()=>new T.CylinderGeometry(radius*.49,radius,height,24,1,true)),`
     void main(){float streak=.22+.64*pow(.5+.5*sin(q.x*120.+q.y*19.-t*14.),3.);
     float fading=pow(max(0.,1.-q.y),.68);gl_FragColor=vec4(tint,alpha*fading*streak);}`,{color});
-  beam.position.y=height*.5;beam.userData.borrowedGeometry=true;
+  beam.position.y=height*.5;
   return beam;
 }
 
 export function releaseStage(root){
+  const fragment=fragmentOwners.get(root);
+  if(fragment){
+    root.removeFromParent();
+    fragmentOwners.delete(root);
+    fragment.mesh.material.map=null;
+    fragment.pool.release(fragment);
+    return;
+  }
   root.removeFromParent();
   const materials=new Set(),geometry=new Set();
   (function walk(node){
     // rig-afterimage ghosts clone a live character (shared geometry/materials/skins): never dispose those.
     if(node.userData.atlasGhost)return;
-    if(node.geometry&&!node.userData.borrowedGeometry&&!node.geometry.userData.sharedVfx)geometry.add(node.geometry);
-    if(node.material)materials.add(node.material);
+    if(node.geometry&&!isSharedGeometry(node)&&!node.geometry.userData.shared3D)geometry.add(node.geometry);
+    for(const m of Array.isArray(node.material)?node.material:node.material?[node.material]:[])
+      if(!m.userData.shared3D)materials.add(m);
     if(node.isInstancedMesh)node.dispose();
     for(const child of node.children)walk(child);
   })(root);
@@ -58,36 +67,51 @@ export function releaseStage(root){
   for(const item of materials)item.dispose();
 }
 
+const fragmentPools=new WeakMap(),fragmentOwners=new WeakMap();
+function fragmentPool(world){
+  let pool=fragmentPools.get(world);
+  if(!pool){
+    pool=new VfxPool(()=>{
+      const geometry=sharedGeometry('stage-fragment-proxy',()=>new T.PlaneGeometry(1,1).translate(0,.5,0));
+      const mesh=new T.Mesh(geometry,luminous(0xffffff,.96,T.NormalBlending));
+      const root=new T.Group();root.add(mesh);
+      return {mesh,root,pool};
+    },{cap:96,destroy:({mesh})=>mesh.material.dispose()});
+    fragmentPools.set(world,pool);
+  }
+  return pool;
+}
+
+export function disposeStageFragments(world){fragmentPools.get(world)?.dispose();fragmentPools.delete(world);}
+
+export function acquireStageFragment(world,source,color,renderOrder=0){
+  const fragment=fragmentPool(world).acquire();
+  const {mesh,root}=fragment;
+  fragmentOwners.set(root,fragment);
+  mesh.material.map=source.material.map;
+  mesh.material.color.set(color);mesh.material.opacity=.96;
+  mesh.renderOrder=renderOrder;
+  root.scale.setScalar(1);
+  root.rotation.set(0,0,0);
+  mesh.position.copy(source.position);mesh.quaternion.copy(source.quaternion);mesh.scale.copy(source.scale);
+  return fragment;
+}
+
 export function captureStageFragments(world,event,shards,bursts,{
-  base,light,color,reduced,crystal=false,accent=0x9fb653,burstScale=1,poseFromMark=false,immediateShatter=false
+  color,reduced,crystal=false,accent=0x9fb653,burstScale=1,poseFromMark=false,immediateShatter=false
 }){
   const linger=crystal&&!immediateShatter;
   for(const mark of event.victims){
     const actor=world.actors.entries.get(mark.id);
     if(!actor?.sprite.material.map)continue;
-    const source=actor.sprite,initialCut=immediateShatter?.09:0,fade={value:initialCut};
-    const material=luminous(color,.96,T.NormalBlending);
-    material.map=source.material.map;material.alphaTest=.05;
-    material.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{fragments:fade,shardBase:{value:new T.Color(base)},shardLight:{value:new T.Color(light)},
-        warningCrystal:{value:crystal?1:0}});
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',
-        '#include <common>\nuniform float fragments,warningCrystal; uniform vec3 shardBase,shardLight;')
-        .replace('#include <map_fragment>',`#include <map_fragment>
-          float chip=fract(sin(dot(floor(gl_FragCoord.xy*.35),vec2(43.31,75.92)))*12894.45);
-          if(chip<fragments)discard;
-          float facets=fract(sin(dot(floor(gl_FragCoord.xy*.14),vec2(28.31,45.92)))*8532.71);
-          float crack=exp(-abs(sin(gl_FragCoord.x*.19+gl_FragCoord.y*.35+sin(gl_FragCoord.y*.21)*.64))*10.);
-          vec3 shatter=mix(shardBase,shardLight,chip*(.31+fragments*.59));
-          vec3 warning=mix(shardBase,shardLight,clamp(.32+facets*.55+crack*.72,0.,1.));
-          diffuseColor.rgb=mix(shatter,warning+crack*fragments*.4,warningCrystal);`);
-    };
-    const mesh=new T.Mesh(source.geometry.clone(),material),root=new T.Group();
-    if(crystal)mesh.renderOrder=14;
+    const source=actor.sprite,initialCut=immediateShatter?.09:0;
+    const fragment=acquireStageFragment(world,source,color,crystal?14:0);
+    const {mesh,root}=fragment;
+    mesh.material.opacity=.96*(1-initialCut);
     if(poseFromMark)root.position.set(mark.x,mark.y,mark.z);
     else root.position.copy(actor.root.position);
-    mesh.position.copy(source.position);mesh.quaternion.copy(source.quaternion);mesh.scale.copy(source.scale);
-    root.add(mesh);world.scene.add(root);shards.push({root,fade,initialCut,start:event.at,hold:linger?.085:0});
+    fragment.initialCut=initialCut;fragment.start=event.at;fragment.hold=linger?.085:0;
+    world.scene.add(root);shards.push(fragment);
     bursts.spawn({...event,id:mark.id,x:mark.x,lane:mark.lane,at:event.at+(linger?.09:0)},
       {color,count:reduced?3:Math.round(13*burstScale),radius:.94*burstScale,life:.54,rings:false,blades:true});
     if(crystal)bursts.spawn({...event,id:mark.id,x:mark.x,lane:mark.lane,at:event.at+.13},
@@ -96,13 +120,16 @@ export function captureStageFragments(world,event,shards,bursts,{
 }
 
 export function updateStageFragments(shards,time){
-  return shards.filter(({root,fade,start,initialCut=0,hold=0})=>{
+  let count=0;
+  for(const shard of shards){
+    const {root,mesh,start,initialCut,hold}=shard;
     const age=time-start-hold,t=Math.max(0,age/.55);
-    if(t>=1){releaseStage(root);return false;}
-    fade.value=initialCut+(1-initialCut)*t**1.31;
+    if(t>=1){releaseStage(root);continue;}
+    mesh.material.opacity=.96*(1-initialCut)*(1-t**1.31);
     root.scale.set(1+.13*t,1+.27*t,1);
-    return true;
-  });
+    shards[count++]=shard;
+  }
+  shards.length=count;
 }
 
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -127,16 +154,27 @@ const lightShader=`
 // Stage scenes are created per cast/event and thrown away ~0.5-1s later. Nodes built by the generic helpers
 // below are colour-agnostic (tint is re-applied every frame), so a disposed scene parks them here and the next
 // scene reuses them instead of rebuilding geometry + materials (which also forced shader-program relinks).
-const stagePool=new Map(),STAGE_POOL_CAP=128,STAGE_POOL_TOTAL=768;let stagePooled=0;
-export function stagePoolSize(){return stagePooled;}
+const stagePools=new WeakMap(),STAGE_POOL_CAP=128,STAGE_POOL_TOTAL=768;
+export function disposeStageScenes(world){
+  const pool=stagePools.get(world);
+  if(!pool)return;
+  for(const nodes of pool.buckets.values())for(const node of nodes)releaseStage(node);
+  stagePools.delete(world);
+}
 export class StageScene{
   nodes=new Map();
-  constructor(world){this.world=world;this.root=new T.Group();world.scene.add(this.root);}
+  constructor(world){
+    this.world=world;
+    let pool=stagePools.get(world);
+    if(!pool)stagePools.set(world,pool={buckets:new Map(),size:0});
+    this.pool=pool;
+    this.root=new T.Group();world.scene.add(this.root);
+  }
   use(key,create,kind){
     let node=this.nodes.get(key);
     if(!node){
-      node=kind?stagePool.get(kind)?.pop():undefined;
-      if(node)stagePooled--;
+      node=kind?this.pool.buckets.get(kind)?.pop():undefined;
+      if(node)this.pool.size--;
       if(!node){node=create();if(kind)node.userData.stagePoolKind=kind;}
       this.nodes.set(key,node);this.root.add(node);
     }
@@ -148,12 +186,12 @@ export class StageScene{
     node.position.copy(p);node.scale.set(scale,scale,1);node.material.color.set(color);node.material.opacity=alpha;return node;
   }
   field(key,p,w,d,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.PlaneGeometry(2,2),floorShader,{color}),'field');
+    const node=this.use(key,()=>fieldMesh(sharedGeometry('stage-field',()=>new T.PlaneGeometry(2,2)),floorShader,{color}),'field');
     node.material.uniforms.tint.value.set(color);node.position.copy(p).setY(.15);node.rotation.x=-Math.PI/2;node.scale.set(w,d,1);
     node.material.uniforms.t.value=t;node.material.uniforms.alpha.value=alpha;node.renderOrder=-4;
   }
   beam(key,a,b,width,t,color,alpha){
-    const node=this.use(key,()=>fieldMesh(new T.CylinderGeometry(.64,1,1,7,1,true),lightShader,{color}),'beam');
+    const node=this.use(key,()=>fieldMesh(sharedGeometry('stage-beam',()=>new T.CylinderGeometry(.64,1,1,7,1,true)),lightShader,{color}),'beam');
     node.material.uniforms.tint.value.set(color);
     const dir=b.clone().sub(a);node.position.copy(a).lerp(b,.5);
     node.scale.set(width,Math.max(.015,dir.length()),width);node.quaternion.setFromUnitVectors(up,dir.normalize());
@@ -169,12 +207,19 @@ export class StageScene{
     const attr=node.geometry.getAttribute('position');
     let count=0;
     for(let i=1;i<points.length&&count+6<=attr.count;i++){
-      const a=points[i-1],b=points[i],d=b.clone().sub(a);
-      const n=vec(-d.z,.16*Math.sin(t+i*.5),d.x).normalize().multiplyScalar(width);
-      const a1=a.clone().add(n),a2=a.clone().sub(n),b1=b.clone().add(n),b2=b.clone().sub(n);
-      for(const p of [a1,a2,b1,b1,a2,b2])attr.setXYZ(count++,p.x,p.y,p.z);
+      const a=points[i-1],b=points[i];
+      const nx=a.z-b.z,ny=.16*Math.sin(t+i*.5),nz=b.x-a.x;
+      const scale=width/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1);
+      const x=nx*scale,y=ny*scale,z=nz*scale;
+      attr.setXYZ(count++,a.x+x,a.y+y,a.z+z);
+      attr.setXYZ(count++,a.x-x,a.y-y,a.z-z);
+      attr.setXYZ(count++,b.x+x,b.y+y,b.z+z);
+      attr.setXYZ(count++,b.x+x,b.y+y,b.z+z);
+      attr.setXYZ(count++,a.x-x,a.y-y,a.z-z);
+      attr.setXYZ(count++,b.x-x,b.y-y,b.z-z);
     }
-    attr.needsUpdate=true;node.geometry.setDrawRange(0,count);node.material.opacity=alpha;
+    if(count){attr.clearUpdateRanges();attr.addUpdateRange(0,count*3);attr.needsUpdate=true;}
+    node.geometry.setDrawRange(0,count);node.material.opacity=alpha;
     return node;
   }
   trace(key,points,progress,t,color,alpha,width,trail=1){
@@ -185,7 +230,7 @@ export class StageScene{
     return tip;
   }
   orb(key,p,size,t,color,opacity=1){
-    const node=this.use(key,()=>new T.Mesh(new T.IcosahedronGeometry(1,1),luminous(color,opacity,T.NormalBlending)),'orb');
+    const node=this.use(key,()=>new T.Mesh(sharedGeometry('stage-orb',()=>new T.IcosahedronGeometry(1,1)),luminous(color,opacity,T.NormalBlending)),'orb');
     node.material.color.set(color);node.position.copy(p);node.rotation.set(t*.76,t*1.51,t*.6);
     node.scale.set(size*.82,size,size*.85);node.material.opacity=opacity;return node;
   }
@@ -198,9 +243,9 @@ export class StageScene{
   dispose(){
     for(const node of this.nodes.values()){
       const kind=node.userData.stagePoolKind;if(!kind)continue;
-      let list=stagePool.get(kind);if(!list)stagePool.set(kind,list=[]);
-      if(list.length>=STAGE_POOL_CAP||stagePooled>=STAGE_POOL_TOTAL)continue;
-      node.removeFromParent();node.visible=false;node.renderOrder=0;list.push(node);stagePooled++;
+      let list=this.pool.buckets.get(kind);if(!list)this.pool.buckets.set(kind,list=[]);
+      if(list.length>=STAGE_POOL_CAP||this.pool.size>=STAGE_POOL_TOTAL)continue;
+      node.removeFromParent();node.visible=false;node.renderOrder=0;list.push(node);this.pool.size++;
     }
     this.nodes.clear();
     releaseStage(this.root);

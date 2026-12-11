@@ -2131,11 +2131,11 @@ function WebGLBindingStates( gl, attributes ) {
 
 	}
 
-	function releaseStatesOfGeometry( geometry ) {
+	function releaseStatesOfGeometry( geometryId ) {
 
-		if ( bindingStates[ geometry.id ] === undefined ) return;
+		if ( bindingStates[ geometryId ] === undefined ) return;
 
-		const objectMap = bindingStates[ geometry.id ];
+		const objectMap = bindingStates[ geometryId ];
 
 		for ( const objectId in objectMap ) {
 
@@ -2159,7 +2159,7 @@ function WebGLBindingStates( gl, attributes ) {
 
 		}
 
-		delete bindingStates[ geometry.id ];
+		delete bindingStates[ geometryId ];
 
 	}
 
@@ -3852,7 +3852,15 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 	const geometries = {};
 	const wireframeAttributes = new WeakMap();
 
-	const registry = new FinalizationRegistry( ( id ) => delete geometries[ id ] );
+	const registry = new FinalizationRegistry( forgetGeometry );
+
+	// Keep GPU bindings and the allocation count accurate for geometries collected without dispose().
+	function forgetGeometry( id ) {
+		if ( geometries[ id ] === undefined ) return;
+		delete geometries[ id ];
+		bindingStates.releaseStatesOfGeometry( id );
+		info.memory.geometries --;
+	}
 
 	function onGeometryDispose( event ) {
 
@@ -3876,7 +3884,6 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 		geometry.removeEventListener( 'dispose', onGeometryDispose );
 
-		delete geometries[ geometry.id ];
 		registry.unregister( geometry );
 
 		const attribute = wireframeAttributes.get( geometry );
@@ -3888,7 +3895,7 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 		}
 
-		bindingStates.releaseStatesOfGeometry( geometry );
+		forgetGeometry( geometry.id );
 
 		if ( geometry.isInstancedBufferGeometry === true ) {
 
@@ -3897,8 +3904,6 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 		}
 
 		//
-
-		info.memory.geometries --;
 
 	}
 
@@ -17719,7 +17724,7 @@ class WebGLRenderer {
 
 					}
 
-				} else if ( object.isSprite ) {
+				} else if ( object.isSprite && object.material.visible ) {
 
 					const frustum = camera.isArrayCamera ? _frustumArray : _frustum;
 
@@ -17743,7 +17748,9 @@ class WebGLRenderer {
 
 					}
 
-				} else if ( object.isMesh || object.isLine || object.isPoints ) {
+				} else if ( ( object.isMesh || object.isLine || object.isPoints ) &&
+					( ! object.isInstancedMesh || object.count > 0 ) &&
+					( Array.isArray( object.material ) || object.material.visible ) ) {
 
 					const frustum = camera.isArrayCamera ? _frustumArray : _frustum;
 

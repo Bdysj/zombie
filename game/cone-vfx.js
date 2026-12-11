@@ -185,7 +185,7 @@ export class ConeVFX{
     }
     if(e.type!=='meleeSkill'||e.kind!==CONE)return;
     if(e.cue==='coneVerdict'){
-      captureStageFragments(this.world,e,this.shards,this.bursts,{base:0xd56b34,light:0xffeace,color:GOLD,reduced,crystal:true,immediateShatter:true});return;
+      captureStageFragments(this.world,e,this.shards,this.bursts,{color:GOLD,reduced,crystal:true,immediateShatter:true});return;
     }
     if(e.cue==='contact'){
       const actor=this.world.actors.entries.get(e.targetId);
@@ -229,7 +229,7 @@ export class ConeVFX{
       helmet.put(0,x-direction*t*.84,.31+.90*(1-t)+Math.sin(t*Math.PI)*.31,z+t*.43,1,.58*t,4*t,2.58*t);
       helmet.show(1,age,0,1-p(t,.64,1));return true;
     });
-    this.shards=updateStageFragments(this.shards,b.time);this.bursts.update(b.time,reduced);
+    updateStageFragments(this.shards,b.time);this.bursts.update(b.time,reduced);
   }
 
   quiet(b){

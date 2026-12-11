@@ -1,6 +1,7 @@
 import * as T from './three.js';
 import {RULES,PLANTS,cellX,laneZ,seededRandom} from './config.js';
 import {fieldMesh,luminous,releaseStage,StageBursts,captureStageFragments,updateStageFragments,TAU} from './stage-effects.js';
+import {sharedGeometry} from './vfx-pool.js';
 import {SPECIAL_SPECS,SPECIAL_VERDICT,specialRank,borrowedMelee} from './plant-special-specs.js';
 import {beatGesture,finaleGesture,finaleContact,smooth,clamp01 as clamp} from './plant-special-choreography.js';
 import {v,makeRoute,poseRoute,groundShader,surfaceShader,makeLaneSweep,poseLaneSweep,makeVerticalFlame,shapeMesh,glowing,loop,makeProp} from './plant-special-props.js';
@@ -114,7 +115,7 @@ export class SpecialPlantVFX{
 
   stage(c){
     const p=SPECIAL_SPECS[c.kind],theme=themes[p.theme],root=new T.Group();
-    const field=fieldMesh(new T.PlaneGeometry(2,2),groundShader,{color:p.palette[0],extra:{mode:{value:theme.groundMode}}});
+    const field=fieldMesh(sharedGeometry('special-floor',()=>new T.PlaneGeometry(2,2)),groundShader,{color:p.palette[0],extra:{mode:{value:theme.groundMode}}});
     field.position.set(c.star===5?center:c.x,.155,c.star===5?0:laneZ(c.lane));
     field.rotation.x=-Math.PI/2;
     field.scale.set(c.star===5?RULES.cell*4.2:2.4,c.star===5?RULES.lanes*.60:1.65,1);
@@ -147,7 +148,7 @@ export class SpecialPlantVFX{
 
     // Dedicated ground landing craters for Squash 1–4★
     const craters=c.star<5&&p.theme==='quake'?Array.from({length:c.star===4?5:c.star},()=>{
-      const m=fieldMesh(new T.PlaneGeometry(2,2),groundShader,{color:p.palette[1],extra:{mode:{value:2}}});
+      const m=fieldMesh(sharedGeometry('special-floor',()=>new T.PlaneGeometry(2,2)),groundShader,{color:p.palette[1],extra:{mode:{value:2}}});
       m.rotation.x=-Math.PI/2;m.position.y=.162;m.visible=false;m.renderOrder=-3;root.add(m);return m;
     }):[];
 
@@ -157,14 +158,14 @@ export class SpecialPlantVFX{
 
     // 5★ Target seals: crisp theme-matched ground glyphs + energy routes (NO ugly generic 2-torus cages!)
     const markers=(c.rite?.targets??[]).map(t=>{
-      const m=fieldMesh(new T.PlaneGeometry(1.24,.96),groundShader,{color:p.palette[1],extra:{mode:{value:theme.groundMode}}});
+      const m=fieldMesh(sharedGeometry('special-mark',()=>new T.PlaneGeometry(1.24,.96)),groundShader,{color:p.palette[1],extra:{mode:{value:theme.groundMode}}});
       m.position.copy(point(t,.168));m.rotation.x=-Math.PI/2;m.renderOrder=-3;root.add(m);
       const [arc,spread]=feeds[p.theme]??[0,0];
       const route=spread?makeRoute(root,p.palette[1],t.id*.71,arc,spread):null;
       // Subtle translucent vertical containment aura (only for entrapment themes, sleek low-alpha ribbon instead of 2 bulky hoops)
       let aura=null;
       if(['water','steam','steel','vine','stone','frost','ember','blaze'].includes(p.theme)){
-        aura=fieldMesh(new T.CylinderGeometry(.42,.48,1.18,16,1,true),surfaceShader,{color:p.palette[1]});
+        aura=fieldMesh(sharedGeometry('special-aura',()=>new T.CylinderGeometry(.42,.48,1.18,16,1,true)),surfaceShader,{color:p.palette[1]});
         aura.visible=false;root.add(aura);
       }
       return {id:t.id,mesh:m,aura,route,last:t};
@@ -173,8 +174,9 @@ export class SpecialPlantVFX{
     const bridge=c.star===5&&['water','ember','steam','fruit','blaze'].includes(p.theme)?
       nodes.map((_,i)=>makeRoute(root,p.palette[1],i*.73,p.theme==='steam'?.85:.20,p.theme==='fruit'?.24:.16)):[];
     const allies=new Map();
-    const dust=new T.InstancedMesh(theme.specks==='drops'?new T.SphereGeometry(1,6,4):
-      new T.OctahedronGeometry(1,0),luminous(p.palette[1],.68),170);
+    const dustShape=theme.specks==='drops'?sharedGeometry('special-drop',()=>new T.SphereGeometry(1,6,4)):
+      sharedGeometry('special-shard',()=>new T.OctahedronGeometry(1,0));
+    const dust=new T.InstancedMesh(dustShape,luminous(p.palette[1],.68),170);
     dust.count=0;dust.frustumCulled=false;root.add(dust);
     const rng=seededRandom(c.id*4913),noise=Array.from({length:170},()=>[rng(),rng(),rng(),rng()]);
     return {root,field,nodes,sweeps,laneFlames,craters,lowerRoutes,markers,bridge,allies,dust,noise,p,theme,actorCopies:new Map(),dummy:new T.Object3D()};
@@ -274,7 +276,7 @@ export class SpecialPlantVFX{
     const p=SPECIAL_SPECS[e.kind];
     if(e.type==='specialPlantLaunch'){this.buildFlight(e,p);return;}
     if(e.type===SPECIAL_VERDICT){
-      captureStageFragments(this.world,e,this.shards,this.bursts,{base:p.palette[0],light:p.palette[2],
+      captureStageFragments(this.world,e,this.shards,this.bursts,{
         color:p.palette[1],reduced:this.world.reduced,burstScale:.96+this.detail*.54,
         crystal:p.theme==='frost'||p.theme==='steel',immediateShatter:true,accent:p.palette[2]});
       const [size,jet,rings]=finaleBursts[p.theme];
@@ -741,7 +743,7 @@ export class SpecialPlantVFX{
         for(const t of b.units){
           if(t.team!==c.team||t.hp<=0||t.id===c.source)continue;
           if(!entry.allies.has(t.id)){
-            const shield=fieldMesh(new T.CylinderGeometry(.34,.58,1.42,16,1,true),surfaceShader,{color:p.palette[2]});
+            const shield=fieldMesh(sharedGeometry('special-shield',()=>new T.CylinderGeometry(.34,.58,1.42,16,1,true)),surfaceShader,{color:p.palette[2]});
             entry.root.add(shield);entry.allies.set(t.id,shield);
           }
           const shield=entry.allies.get(t.id),height=this.world.actors.entries.get(t.id)?.height??1.1;

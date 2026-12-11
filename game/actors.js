@@ -39,9 +39,11 @@ import {doomBodyPose} from './doom-skill.js';
 import {frostArcHeight} from './frost-skill.js';
 import * as T from './three.js';
 import {createCharacter3D,resolveAnchor} from './models3d-index.js';
-import {AtlasCache,loadBlankAtlasImage,isAtlasTexture} from './atlas-cache.js';
+import {AtlasCache,loadBlankAtlasImage} from './atlas-cache.js';
 import {AtlasGhosts} from './rig-afterimage.js';
-import {isBatchSource} from './perf-batch.js';
+import {AtlasSources} from './atlas-sources.js';
+import {isBatchSource,modelBatchingEnabled} from './perf-batch.js';
+import {ActorBars} from './actor-bars.js';
 import {PLANTS,DOOM_SHROOM,IMP_ZOMBIE,MIRE_ZOMBIE,NEWSPAPER_ZOMBIE,PIXEL_ZOMBIE,POLE_ZOMBIE,POTATO_MINE,RED_ZOMBIE,SNAPPING_VINE,UMBER_MUSHROOM,WOODLAND_MUSHROOM,ZOMBONI_ZOMBIE,cellX,laneZ,RULES} from './config.js';
 import {mireDepth} from './mire-zombie-skill.js';
 import {poleProgress,swordThrowPose} from './pole-zombie-skill.js';
@@ -238,7 +240,7 @@ export class Actors{
  labelTextures=new Map();
  barGeometries=[new T.PlaneGeometry(.76,.055),new T.PlaneGeometry(.72,.033),new T.PlaneGeometry(.72,.024)];
  lastAtlasSweep=-Infinity;
- constructor(world){this.world=world;this.scene=world.scene;this.entries=new Map();this.shots=new Map();this.textures={};this.meta={};this.shadowGeometry=new T.CircleGeometry(.55,24);this.sphereGeometry=new T.SphereGeometry(1,10,8);this.iceGeometry=new T.OctahedronGeometry(1);this.hitCylinderGeometry=new T.CylinderGeometry(.48,.48,1,10);this.hitCylinderGeometry.translate(0,.5,0);this.hitCylinderMaterial=new T.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false});this.hitCylinderMaterial.userData.shared3D=true;this.hitCylinderMaterial.visible=false;/* pick-only: raycasts ignore material.visible, the renderer skips it */this.shared=new Set([this.shadowGeometry,this.sphereGeometry,this.iceGeometry,this.hitCylinderGeometry,...this.barGeometries]);this.radials=new T.InstancedMesh(this.sphereGeometry,new T.MeshBasicMaterial({color:0xd3ff79,toneMapped:false}),900);this.radials.instanceMatrix.setUsage(T.DynamicDrawUsage);this.radials.count=0;this.radials.frustumCulled=false;this.scene.add(this.radials);this.dummy=new T.Object3D();this.fireworkPose=new FireworkPose(this);this.frostPose=new FrostPose(this);this.vinePose=new VinePose(this);this.statusVfx=new StatusVFX(world);}
+ constructor(world){this.world=world;this.scene=world.scene;this.entries=new Map();this.shots=new Map();this.textures={};this.meta={};this.shadowGeometry=new T.CircleGeometry(.55,24);this.sphereGeometry=new T.SphereGeometry(1,10,8);this.iceGeometry=new T.OctahedronGeometry(1);this.hitCylinderGeometry=new T.CylinderGeometry(.48,.48,1,10);this.hitCylinderGeometry.translate(0,.5,0);this.hitCylinderMaterial=new T.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false});this.hitCylinderMaterial.userData.shared3D=true;this.hitCylinderMaterial.visible=false;/* pick-only: raycasts ignore material.visible, the renderer skips it */this.shared=new Set([this.shadowGeometry,this.sphereGeometry,this.iceGeometry,this.hitCylinderGeometry,...this.barGeometries]);this.radials=new T.InstancedMesh(this.sphereGeometry,new T.MeshBasicMaterial({color:0xd3ff79,toneMapped:false}),900);this.radials.instanceMatrix.setUsage(T.DynamicDrawUsage);this.radials.count=0;this.radials.frustumCulled=false;this.scene.add(this.radials);this.dummy=new T.Object3D();this.fireworkPose=new FireworkPose(this);this.frostPose=new FrostPose(this);this.vinePose=new VinePose(this);this.statusVfx=new StatusVFX(world);this.barBatches=modelBatchingEnabled()?new ActorBars(this.scene,this.entries):null;}
  async load(){
   const r=await fetch('./game/assets/atlases.json');
   if(!r.ok)throw Error('角色图集清单加载失败');
@@ -359,6 +361,7 @@ export class Actors{
   mount.add(hitBody);
   const shadow=new T.Mesh(this.shadowGeometry,new T.MeshBasicMaterial({color:0x061a12,transparent:true,opacity:.3,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;shadow.scale.set(1,.55,1);root.add(shadow);
   const bars=new T.Group();bars.position.y=plant?1.15:1.32;bars.quaternion.copy(this.world.camera.quaternion);root.add(bars);const back=new T.Mesh(this.barGeometries[0],new T.MeshBasicMaterial({color:0x172a20,transparent:true,opacity:.85,depthWrite:false}));bars.add(back);const hp=new T.Mesh(this.barGeometries[1],new T.MeshBasicMaterial({color:plant?0xc4ed80:0xf3b08c,depthWrite:false}));hp.position.z=.005;bars.add(hp);const shield=new T.Mesh(this.barGeometries[2],new T.MeshBasicMaterial({color:0x9ce6fb,depthWrite:false}));shield.position.set(0,-.053,.006);bars.add(shield);const mpBack=new T.Mesh(this.barGeometries[2],new T.MeshBasicMaterial({color:0x0b1c26,transparent:true,opacity:.82,depthWrite:false}));mpBack.position.set(0,-.047,.004);mpBack.visible=false;bars.add(mpBack);const mpBar=new T.Mesh(this.barGeometries[2],new T.MeshBasicMaterial({color:0x54e4ff,depthWrite:false}));mpBar.position.set(0,-.047,.007);mpBar.visible=false;bars.add(mpBar);for(const [i,v] of [back,hp,mpBack,shield,mpBar].entries()){v.material.depthTest=false;v.material.depthWrite=false;v.material.transparent=true;v.material.toneMapped=false;v.renderOrder=20+i;}
+  this.barBatches?.track(bars);
   const castRing=ring(0x64ebff,.62,.038);castRing.position.y=.08;castRing.visible=false;root.add(castRing);
   const aura=makeGlow(this.world.glow,plant?PLANTS[entity.kind].color:0xc4d1a0,1.5,.3);aura.position.y=.3;root.add(aura);const level=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false,forceSinglePass:true}));level.position.y=plant?1.34:1.5;level.material.toneMapped=false;level.scale.set(1,.25,1);root.add(level);
   const e={root,mount,sprite,modelWrap,model3d,hitBody,shadow,height:model3d.height||height,hp,shield,mpBack,mpBar,castRing,bars,aura,level,plant,clip,phase:entity.id*31,attackAt:-100,dead:false};
@@ -366,7 +369,7 @@ export class Actors{
   if(entity.type===BALLOON)e.balloonMask=prepareBalloonAtlas(e.sprite.material);
   if(entity.type===JACK)e.jackProp=prepareJackBody(e.sprite.material);
   if(!plant&&entity.type==='shell'){
-   const dome=new T.Mesh(new T.SphereGeometry(1.3,18,10,0,Math.PI*2,0,Math.PI/2),new T.MeshBasicMaterial({color:0xe6c17d,transparent:true,opacity:.12,depthWrite:false,side:T.DoubleSide}));dome.position.set(.75,.08,0);root.add(dome);e.dome=dome;
+   const dome=new T.Mesh(new T.SphereGeometry(1.3,18,10,0,Math.PI*2,0,Math.PI/2),new T.MeshBasicMaterial({color:0xe6c17d,transparent:true,opacity:.12,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));dome.position.set(.75,.08,0);root.add(dome);e.dome=dome;
    const boundary=ring(0xffd99b,1.3,.025);boundary.position.set(.75,.1,0);root.add(boundary);e.boundary=boundary;
   }
   if(plant&&entity.kind==='nut'){e.nutBody=new T.Mesh(new T.SphereGeometry(.55,16,12),new T.MeshStandardMaterial({color:0xbb843f,roughness:.65,emissive:0x3b2409,emissiveIntensity:.25}));e.nutBody.scale.set(1.5,1.8,1.1);e.nutBody.position.set(0,.85,-.12);root.add(e.nutBody);e.nutBody.visible=false;}
@@ -378,13 +381,12 @@ export class Actors{
   if(e.labelText===key)return;
   e.labelText=key;
   if(!this.labelTextures.has(key))this.labelTextures.set(key,labelTexture(text,color,28));
+  if(!e.level.material.map)e.level.material.needsUpdate=true;
   e.level.material.map=this.labelTextures.get(key);
-  e.level.material.needsUpdate=true;
  }
  anchorSocket3D(e,{kind,name='mouth',direction,lane=0}={}){
   const model=(kind&&e.ghostKind===kind&&e.ghost3d)?e.ghost3d:e.model3d;
   if(!model?.root)return null;
-  e.root.updateWorldMatrix(true,true);
   const anchor=resolveAnchor(model,name);
   if(!anchor)return null;
   const worldPos=anchor.getWorldPosition(new T.Vector3());
@@ -1100,7 +1102,7 @@ export class Actors{
     heated.color.lerp(new T.Color(0xfa5642),energy*.62);
    }
    const fog=shade===1;
-   if(body.fog!==fog){body.fog=fog;body.needsUpdate=true;}
+   body.fog=fog;
    const flight=entity.knockFlight;
    if(flight?.airborne&&!reduced){
     const progress=(b.time-flight.started)/(flight.until-flight.started);
@@ -2063,7 +2065,7 @@ export class Actors{
   }
  }
  poseBeforeRender(){
-  this.suppressAtlasMaterials();
+  this.syncAtlasGhosts();
   const restores=[];
   for(const [id,e] of this.entries){
    e.sprite.material.opacity=0;
@@ -2076,7 +2078,7 @@ export class Actors{
    }
    if(!e.modelWrap)continue;
    const prevVis=e.modelWrap.visible;
-   const prevPos=e.modelWrap.position.clone();
+   const {x,y,z}=e.modelWrap.position;
    let changed=false;
    const rig3dOverride=Boolean(this.world.bobsled?.collider?.(id)||
     (e.proxyVisibleAfterSync&&!e.sprite.visible&&e.data?.type===YETI));
@@ -2095,38 +2097,13 @@ export class Actors{
      changed=true;
     }
    }
-   if(changed)restores.push(()=>{e.modelWrap.visible=prevVis;e.modelWrap.position.copy(prevPos);});
+   if(changed)restores.push(()=>{e.modelWrap.visible=prevVis;e.modelWrap.position.set(x,y,z);});
   }
   return ()=>{for(const fn of restores)fn();};
  }
- /**
-  * Characters are 3D-only. Legacy skill VFX across many modules still build afterimages /
-  * ghosts by copying an actor's 2D atlas map onto planes. Those maps are blank stubs, so they
-  * would draw nothing useful; this pass disables (material.visible=false) every material that
-  * samples a 2D atlas texture — via `.map` or any shader uniform — so no 2D atlas plane is ever
-  * submitted for drawing. Runs before each frame from poseBeforeRender().
-  */
- suppressAtlasMaterials(){
-  const check=m=>{
-   if(!m||m.visible===false)return;
-   if(!m.uniforms&&m.userData.atlasFreeMap===m.map&&m.map!==undefined)return;
-   let atlas=isAtlasTexture(m.map);
-   if(!atlas&&m.uniforms)for(const k in m.uniforms){if(isAtlasTexture(m.uniforms[k]?.value)){atlas=true;break;}}
-   if(atlas){m.visible=false;m.userData.atlasSuppressed=true;}
-   else m.userData.atlasFreeMap=m.map;
-  };
-  const ghosts=[];
-  this.scene.traverse(o=>{
-   const m=o.material;
-   if(!m)return;
-   if(Array.isArray(m))m.forEach(check);else check(m);
-   // Legacy atlas afterimage/part-copy planes get a live 3D ghost instead (rig-afterimage.js).
-   if(o.isMesh&&!Array.isArray(m)&&m.userData.atlasSuppressed&&!o.userData.atlasProxy)ghosts.push(o);
-  });
-  this.atlasGhosts??=new AtlasGhosts(this);
-  this.atlasGhosts.beginFrame();
-  const time=this.world?.visualTime??0;
-  for(const mesh of ghosts)this.atlasGhosts.sync(mesh,mesh.material,time);
+ syncAtlasGhosts(){
+  this.atlasSources??=new AtlasSources(this.scene,new AtlasGhosts(this));
+  this.atlasSources.sync(this.world.visualTime);
  }
  recycleShot(e){
   const pool=(this.shotPool??=new Map()),list=pool.get(e.style)??[];
@@ -2135,17 +2112,18 @@ export class Actors{
   list.push(e);pool.set(e.style,list);
  }
  remove(e){
+  for(const [kind,group] of e.statusEffects??[])this.statusVfx.remove(e,kind,group);
   if(e.model3d?.root)e.model3d.root.removeFromParent();
   if(e.ghost3d){disposeHologram3D(e.ghost3d);e.ghost3d=null;}
   this.scene.remove(e.root);
   e.root.traverse(o=>{
-   if(o.geometry&&!o.geometry.userData?.shared3D&&!o.userData.borrowedGeometry&&!this.shared.has(o.geometry))o.geometry.dispose();
+   if(o.geometry&&!o.isSprite&&!o.geometry.userData?.shared3D&&!o.userData.borrowedGeometry&&!this.shared.has(o.geometry))o.geometry.dispose();
    const mats=Array.isArray(o.material)?o.material:o.material?[o.material]:[];
    for(const m of mats)if(!m.userData?.shared3D)m.dispose();
   });
  }
  clear(){this.woodlandVfx?.clear();this.radials.count=0;for(const e of this.entries.values())this.remove(e);for(const e of this.shots.values())this.recycleShot(e);this.entries.clear();this.shots.clear();}
- dispose(){this.scene.remove(this.radials);this.radials.material.dispose();this.radials.dispose();this.catalogPacks.clear();this.catalogPackLoads.clear();this.atlasCache.dispose();this.textures={};this.meta={};for(const texture of this.labelTextures.values())texture.dispose();this.labelTextures.clear();for(const geometry of this.shared)geometry.dispose();this.mouthPose.dispose();this.statusVfx.dispose();}
+ dispose(){this.barBatches?.dispose();this.atlasSources?.dispose();for(const shots of this.shotPool?.values()??[])for(const shot of shots)this.remove(shot);this.shotPool?.clear();this.scene.remove(this.radials);this.radials.material.dispose();this.radials.dispose();this.catalogPacks.clear();this.catalogPackLoads.clear();this.atlasCache.dispose();this.textures={};this.meta={};for(const texture of this.labelTextures.values())texture.dispose();this.labelTextures.clear();for(const geometry of this.shared)geometry.dispose();this.mouthPose.dispose();this.statusVfx.dispose();}
 }
 import {PLANT_MOUNTS,FLOWER_POT,plantSlot,plantSlots,baseUnder} from './plant-layers.js';
 import {isIlluminated} from './support-plants.js';

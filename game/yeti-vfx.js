@@ -298,7 +298,7 @@ export class YetiVFX{
  capture(event){
   if(event.type!=='yetiVerdict')return;
   captureStageFragments(this.world,{...event,victims:event.targets??[]},this.shards,this.bursts,{
-   base:0x58a2d4,light:0xe8ffff,color:0x97f5ff,accent:0xb89cff,crystal:true,immediateShatter:true,reduced:this.world.reduced,burstScale:1.25});
+   color:0x97f5ff,accent:0xb89cff,crystal:true,immediateShatter:true,reduced:this.world.reduced,burstScale:1.25});
  }
  event(e){
   if(!e.type?.startsWith('yeti'))return;
@@ -375,7 +375,7 @@ export class YetiVFX{
    actor.sprite.rotateZ((drag*Math.sin(u.id+t*13)+recoil)*strength);
   }
   for(const [id,at] of this.jolts)if(b.time-at>.26)this.jolts.delete(id);
-  this.particles.update(b.time);this.bursts.update(b.time);this.shards=updateStageFragments(this.shards,b.time);
+  this.particles.update(b.time);this.bursts.update(b.time);updateStageFragments(this.shards,b.time);
  }
  restore(){
   for(const [sprite,[position,quaternion]] of this.posed){sprite.position.copy(position);sprite.quaternion.copy(quaternion);}

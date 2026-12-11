@@ -78,6 +78,7 @@ class NormalChoreography{
       echo.rotateZ(Math.sin(age*12+i)*.14*awaken);
       echo.scale.copy(sprite.scale).multiplyScalar(1-i*.045+awaken*.08);
       echo.material.map=sprite.material.map;
+      refreshAtlasSource(echo);
       echo.geometry.attributes.uv.copy(sprite.geometry.attributes.uv);
       echo.geometry.attributes.uv.needsUpdate=true;
       echo.material.opacity=((.37-i*.082)*awaken+(.38-i*.074)*rush)*(cast.star===5?1:.75);
@@ -444,3 +445,4 @@ export class ZombieMeleeVFX{
   dispose(){this.clear();this.shields.dispose();this.shells.dispose();this.splinters.dispose();this.screen.dispose();}
   get glowing(){return this.entries.size>0||this.effects.length>0;}
 }
+import {refreshAtlasSource} from './atlas-sources.js';

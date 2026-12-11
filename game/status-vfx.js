@@ -37,15 +37,14 @@ export class BadgeBatch {
     this.scene = scene;
     this.nodes = new Set();
     this.batches = new Map();
-    this.detached = new Map();
     const previous = scene.onBeforeRender;
     this.previous = previous;
     this.hook = function(...args) { previous.apply(this, args); batch.flush(); };
     const batch = this;
     scene.onBeforeRender = this.hook;
   }
-  register(root) { root.traverse(node => { if (node.userData.statusBadge) { this.nodes.add(node); this.detached.delete(node); } }); }
-  unregister(root) { root.traverse(node => { this.nodes.delete(node); this.detached.delete(node); }); }
+  register(root) { root.traverse(node => { if (node.userData.statusBadge) this.nodes.add(node); }); }
+  unregister(root) { root.traverse(node => { this.nodes.delete(node); }); }
   batchFor(geometry) {
     let batch = this.batches.get(geometry);
     if (!batch) {
@@ -70,13 +69,9 @@ export class BadgeBatch {
     for (const node of this.nodes) {
       const shown = this.shown(node);
       if (shown === null) {
-        // Not in the scene (pooled spare or unit removed). Forget it after a while; reuse re-registers.
-        const misses = (this.detached.get(node) ?? 0) + 1;
-        if (misses > 600) { this.nodes.delete(node); this.detached.delete(node); }
-        else this.detached.set(node, misses);
+        this.nodes.delete(node);
         continue;
       }
-      this.detached.delete(node);
       if (!shown || !node.material.visible || node.material.opacity <= 0) continue;
       this.batchFor(node.geometry).items.push(node);
     }
@@ -595,6 +590,7 @@ export class StatusVFX {
   }
 
   remove(entry, kind, group) {
+    this.badges.unregister(group);
     entry.root.remove(group);
     entry.statusEffects.delete(kind);
     if (POOLED_STATUS.has(kind)) {
@@ -602,12 +598,10 @@ export class StatusVFX {
       if (!spare) this.spare.set(kind, spare = []);
       if (spare.length < 16) { spare.push(group); return; }
     }
-    this.badges.unregister(group);
     group.traverse(node => {
       if(!node.userData.borrowedGeometry)node.geometry?.dispose();
       node.material?.dispose();
     });
-    entry.statusEffects.delete(kind);
   }
 
   dispose() {
