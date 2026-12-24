@@ -349,6 +349,7 @@ export class Actors{
  }
  create(entity,plant){
   const root=new T.Group();this.scene.add(root);const preview=BATTLE_PREVIEWS[entity.type];const clip=plant?(this.meta[PLANTS[entity.kind].clip]?PLANTS[entity.kind].clip:'bloom'):this.meta[preview?.idle]?preview.idle:entity.type==='charger'?'charger-walk':entity.type==='shield'?'shield-walk':'normal-walk';const height=plant?(entity.kind==='nut'?.8:1):(preview?.height??1.1);
+  root.scale.x=this.world.modelScaleX??1;
   const mount=plant?new T.Group():root;
   if(plant){mount.name=plantSlot(entity);root.add(mount);}
   const sprite=this.plane(clip,height);mount.add(sprite);
@@ -1910,33 +1911,36 @@ export class Actors{
     // rebuild shader state continuously.
     const style=star?'star':thorn?'thorn':needle?'needle':crystal?'crystal':'sphere';
     const pooled=this.shotPool?.get(style)?.pop();
-    let root,core,glow,tails;
+    let root,spin,core,glow,tails;
     if(pooled){
-     ({root,core,glow,tails}=pooled);
-     root.position.set(0,0,0);root.quaternion.identity();root.scale.set(1,1,1);root.visible=true;
+     ({root,spin,core,glow,tails}=pooled);
+     root.position.set(0,0,0);spin.quaternion.identity();root.visible=true;
      core.position.set(0,0,0);core.rotation.set(0,0,0);core.scale.set(1,1,1);core.visible=true;
      core.material.color.setHex(thorn?0xffffff:color);
      glow.position.set(0,0,0);glow.scale.set(glowSize,glowSize,1);glow.material.color.setHex(color);glow.material.opacity=.85;glow.visible=true;
      tails.forEach((tail,i)=>{const size=.32-i*.045;tail.position.set(0,0,0);tail.scale.set(size,size,1);tail.material.color.setHex(color);tail.material.opacity=.45-i*.08;tail.visible=true;});
     }else{
      root=new T.Group();
+     // Rotate inside the aspect correction so spinning shots stay round.
+     spin=new T.Group();root.add(spin);
      core=new T.Mesh(geometry,new T.MeshBasicMaterial({color:thorn?0xffffff:color,
       side:star||thorn?T.DoubleSide:T.FrontSide,vertexColors:thorn,toneMapped:!thorn}));
-     root.add(core);
-     glow=makeGlow(this.world.glow,color,glowSize,.85);root.add(glow);
+     spin.add(core);
+     glow=makeGlow(this.world.glow,color,glowSize,.85);spin.add(glow);
      tails=[];
-     if(!star)for(let i=0;i<4;i++){const tail=makeGlow(this.world.glow,color,.32-i*.045,.45-i*.08);root.add(tail);tails.push(tail);}
+     if(!star)for(let i=0;i<4;i++){const tail=makeGlow(this.world.glow,color,.32-i*.045,.45-i*.08);spin.add(tail);tails.push(tail);}
     }
+    root.scale.x=this.world.modelScaleX??1;
     this.scene.add(root);
     if(!star)core.scale.setScalar(crystal?.19:s.star===5||s.mode==='firework'?.13:.085);
     if(s.mode==='almanacArc')core.scale.multiplyScalar(1.45);
-    e={root,core,glow,tails,ignited:s.ignited,style};this.shots.set(s.id,e);
+    e={root,spin,core,glow,tails,ignited:s.ignited,style};this.shots.set(s.id,e);
    }
    e.simX=s.x;e.simZ=s.z??laneZ(s.lane);
    if(star){
     e.root.position.set(s.x,s.attack.airborne?1.53:.65,s.z);
-    e.root.quaternion.copy(this.world.camera.quaternion);
-    if(!reduced)e.root.rotateZ(s.t*9);
+    e.spin.quaternion.copy(this.world.camera.quaternion);
+    if(!reduced)e.spin.rotateZ(s.t*9);
     continue;
    }
    if(needle){
@@ -1944,7 +1948,7 @@ export class Actors{
     e.emitter??=this.cactusSocket(s.source,true)??new T.Vector3(s.startX,.93,s.startZ);
     const rest=Math.max(0,1-s.t/.16),height=tall?1.0+.11*Math.sin(s.t*6):.83;
     e.root.position.set(s.x+(e.emitter.x-s.startX)*rest,T.MathUtils.lerp(height,e.emitter.y,rest),s.z+(e.emitter.z-s.startZ)*rest);
-    e.root.rotation.y=-Math.atan2(s.vz,s.vx);
+    e.spin.rotation.y=-Math.atan2(s.vz,s.vx);
     e.core.scale.set(tall?.57:thorn?.43:.24,tall?.22:thorn?.16:.042,tall?.17:thorn?.13:.038);
     e.glow.material.opacity=tall?.26:.20;
     e.tails.forEach((tail,i)=>{tail.visible=!reduced;tail.position.x=-(i+1)*(thorn?.18:.13);tail.material.opacity=.25-i*.05;});
@@ -1991,7 +1995,7 @@ export class Actors{
     const z=s.z??laneZ(s.lane),blend=muzzle?Math.max(0,1-s.t/.16):0;
     e.root.position.set(s.x+((muzzle?.x??s.startX)-s.startX)*blend,
       T.MathUtils.lerp(.76,muzzle?.y??.76,blend),z+((muzzle?.z??s.startZ)-s.startZ)*blend);
-    e.root.rotation.y=-Math.atan2(s.vz??0,s.vx??s.direction);
+    e.spin.rotation.y=-Math.atan2(s.vz??0,s.vx??s.direction);
     e.tails.forEach((t,i)=>{t.visible=!reduced;t.position.x=-(i+1)*.15;});
     continue;
    }
@@ -1999,7 +2003,7 @@ export class Actors{
     const blend=Math.max(0,1-s.t/.18),z=s.z??laneZ(s.startLane);
     e.root.position.set(s.x+((muzzle?.x??s.startX)-s.startX)*blend,
       T.MathUtils.lerp(.73,muzzle?.y??.73,blend),z+((muzzle?.z??laneZ(s.startLane))-laneZ(s.startLane))*blend);
-    e.root.rotation.y=-Math.atan2(s.vz??laneZ(s.targetLane)-laneZ(s.startLane),s.vx??s.targetX-s.startX);
+    e.spin.rotation.y=-Math.atan2(s.vz??laneZ(s.targetLane)-laneZ(s.startLane),s.vx??s.targetX-s.startX);
    }
    if(s.mode==='frostArc'){
     e.arcStart??=muzzle??new T.Vector3(s.startX,.9,laneZ(s.startLane));
@@ -2010,7 +2014,7 @@ export class Actors{
     continue;
    }
    if(s.mode==='firework'){
-    e.root.quaternion.copy(this.world.camera.quaternion);e.root.rotateZ(Math.PI/2);e.core.scale.set(.22,.085,.085);
+    e.spin.quaternion.copy(this.world.camera.quaternion);e.spin.rotateZ(Math.PI/2);e.core.scale.set(.22,.085,.085);
     if(muzzle){
      if(s.mouthUntil===undefined&&s.t<=.2)e.root.position.copy(muzzle);
      else{

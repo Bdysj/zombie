@@ -13,6 +13,7 @@ import {
   IMP_ZOMBIE,
   ZOMBONI_ZOMBIE,
   PIXEL_ZOMBIE,
+  cellX,
   laneZ,
 } from './config.js';
 import { RESERVE_ZOMBIES } from './reserve-cards.js';
@@ -1394,6 +1395,44 @@ export function cardPreviewAt(battle, team, handIndex, x, z) {
     cost: meta.cost,
     message: `部署 ${meta.name}（消耗 ${meta.cost}⚡ · 射程 ${range.toFixed(1)}）`,
   };
+}
+
+// Keep the original coordinates so playCard can repeat the same snap and legality checks.
+export function quickCardPoint(battle, team, index) {
+  const card = battle.hands?.[team]?.[index];
+  if (!card) return { ok: false, message: '该槽位没有手牌' };
+  const meta = getCardMeta(card);
+  const preview = (x, z) => cardPreviewAt(battle, team, index, x, z);
+  if (!meta || !['combat', 'overtime'].includes(battle.phase) || (battle.energy?.[team] ?? 0) + 1e-6 < meta.cost) {
+    return preview(cellX(team === 'plants' ? 0 : RULES.cols - 1), laneZ(0));
+  }
+
+  if (meta.category === 'spell') {
+    const targetTeam = meta.unit === 'classic-coffee-bean' ? team : opposite(team);
+    const groundOnly = meta.unit === 'classic-squash' || meta.unit === 'classic-tangle-kelp';
+    for (const u of battle.units) {
+      if (u.team !== targetTeam || u.hp <= 0 || u.spellCameo || u.jackRetreat) continue;
+      if (groundOnly && isAirborne(u, battle.time)) continue;
+      const z = u.z ?? laneToZ(u.lane);
+      if (preview(u.x, z).ok) return { ok: true, x: u.x, z };
+    }
+    // Mines arm on empty ground and zombie ambush cards deploy a fighter.
+    if (meta.unit !== POTATO_MINE && team !== 'zombies') return { ok: false, message: '场上没有适合这张法术牌的目标' };
+  }
+
+  const lanes = Array.from({ length: RULES.lanes }, (_, lane) => lane);
+  const middle = (RULES.lanes - 1) / 2;
+  lanes.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+  for (const lane of lanes) {
+    const z = laneZ(lane);
+    for (let depth = 0; depth < RULES.cols; depth++) {
+      const x = cellX(team === 'plants' ? RULES.cols - 1 - depth : depth);
+      if (!isInsideDeployTerritory(battle, team, x, z)) continue;
+      const result = preview(x, z);
+      if (result.ok && result.mode !== 'evolve') return { ok: true, x, z };
+    }
+  }
+  return { ok: false, message: '没有可部署的位置；可手动拖到同名友军上进化' };
 }
 
 export function gainClashMana(battle, u, amount = AUTOCHESS.mpPerBasicAttack) {

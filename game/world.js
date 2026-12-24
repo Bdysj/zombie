@@ -197,11 +197,12 @@ export class GardenRenderer{
   this.mirrored=mirrored;
   this.scene.scale.x=mirrored?-1:1;
   this.scene.updateMatrixWorld(true);
-  if(this.arena===SOLO_ARENA)this.resize();
+  if(this.arena===SOLO_ARENA||this.clashView)this.resize();
  }
- useSoloArena(solo){
+ useArena(solo,clash){
   const arena=solo?SOLO_ARENA:ROOM_ARENA;
-  if(this.arena===arena)return;
+  if(this.arena===arena&&this.clashView===clash)return;
+  this.clashView=clash;
   this.arena=arena;
   this.arenaSurface.root.visible=false;
   this.arenaSurface=solo?this.soloSurface:this.roomSurface;
@@ -235,13 +236,29 @@ export class GardenRenderer{
  }
  resize(){
   const w=Math.max(1,this.host.clientWidth),h=Math.max(1,this.host.clientHeight),aspect=w/h;
+  let modelScaleX=1;
   if(this.arena===SOLO_ARENA)this.frameSoloCamera(aspect);
   else{
    const height=Math.max(8.25,15.6/aspect);
-   Object.assign(this.camera,{left:-height*aspect/2,right:height*aspect/2,top:height/2,bottom:-height/2});
-   this.baseCamera.set(0,20.5,29.5);
-   this.cameraTarget.set(0,.12,0);
+   // Fit the nine lanes vertically. In card battles use ~70% of the canvas
+   // for the floor, leaving the cores and side controls outside the drop area.
+   const naturalWidth=height*aspect;
+   const width=this.clashView?Math.max(naturalWidth/2.45,Math.min(naturalWidth,17.6)):naturalWidth;
+   modelScaleX=width/naturalWidth;
+   Object.assign(this.camera,{left:-width/2,right:width/2,top:height/2,bottom:-height/2});
+   const center=this.clashView?BOARD_MID_X*(this.mirrored?-1:1):0;
+   this.cameraTarget.set(center,this.clashView ? .45 : .12,0);
+   this.baseCamera.set(center,this.cameraTarget.y+20.38,29.5);
   }
+  // Foot positions, floor ranges and raycasts share the camera projection.
+  // Cancel its horizontal expansion on standing models and their HUDs only.
+  this.modelScaleX=modelScaleX;
+  for(const team of ['plants','zombies']){
+   const side=this.fortress3d[team];
+   for(const view of [...side.towers,side.core])view.root.scale.x=modelScaleX;
+  }
+  for(const {root} of this.actors.entries.values())root.scale.x=modelScaleX;
+  for(const {root} of this.actors.shots.values())root.scale.x=modelScaleX;
   this.camera.position.copy(this.baseCamera);
   this.camera.lookAt(this.cameraTarget);
   this.camera.updateMatrixWorld();
@@ -344,9 +361,6 @@ export class GardenRenderer{
   }
   root.add(pad,outerRing,waveRing,beacon,crownTorus,fins);
   return {root,pad,outerRing,waveRing,beacon,crownTorus,fins,padMat,outerMat,waveMat,beaconMat,finMat};
- }
- setSpellPreview(spec){
-  this.setRangePreview(spec?{...spec,mode:'spell'}:null);
  }
  setRangePreview(spec){
   const {guide}=this.arenaSurface;
@@ -869,7 +883,7 @@ export class GardenRenderer{
  update(b,events,dt,selected,interactionDt=dt){this.setPerspective(b.playerTeam);const hasFortress=Boolean(b.cardClash&&b.fortress&&!b.training);this.factionMarkers.visible=!b.fullBoard&&!hasFortress;
   const basicPreview=b.training&&b.lab?.action==='basic';
   const freeArena=Boolean((b.cardClash||b.autoChess)&&!b.training||basicPreview);
-  this.useSoloArena(basicPreview||freeArena&&Boolean(b.soloArena));
+  this.useArena(basicPreview||freeArena&&Boolean(b.soloArena),hasFortress);
   this.arenaSurface.root.visible=freeArena;
   this.foundation.visible=this.turf.visible=!freeArena;
   if(basicPreview)this.factionMarkers.visible=false;

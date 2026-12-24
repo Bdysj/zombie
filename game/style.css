@@ -37,7 +37,7 @@ a { color: inherit; text-decoration: none; }
 /* App Shell */
 .app.duel-app {
   height: 100svh;
-  min-height: 780px;
+  min-height: 660px;
   max-width: 2200px;
   margin: 0 auto;
   padding: 0 16px;
@@ -125,6 +125,9 @@ a { color: inherit; text-decoration: none; }
   box-shadow: -4px 6px 18px #0006;
 }
 .sidebar-closed .library-reopen { display: block; }
+@media (min-width: 821px) {
+  .library-reopen { top: auto; bottom: 12px; }
+}
 
 .battle-frame {
   min-width: 0;
@@ -511,7 +514,8 @@ a { color: inherit; text-decoration: none; }
    ========================================================= */
 .arena-shell {
   flex: 1;
-  min-height: 360px;
+  min-height: 240px;
+  container-type: size;
   position: relative;
   background: #0f241f;
   overflow: hidden;
@@ -548,6 +552,16 @@ a { color: inherit; text-decoration: none; }
   font-weight: 500;
   letter-spacing: .5px;
   text-shadow: 0 2px 8px #000b;
+}
+@container (min-width: 850px) {
+  .mission strong {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .arena-top:has(+ .layer-preview:not([hidden])) .mission strong { visibility: hidden; }
 }
 .arena-controls {
   display: flex;
@@ -1126,10 +1140,11 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-/* 5-Card Interactive Tactical Hand */
+/* Give each occupied slot an equal share without reserving a preview slot. */
 .cards.hand-fan {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
   padding: 2px 2px 0;
@@ -2395,6 +2410,16 @@ dialog::backdrop {
   .card-portrait-stage, .card-portrait-stage img { height: 80px; max-height: 80px; }
 }
 
+@media (min-width: 821px) and (max-height: 810px) {
+  .topbar { height: 46px; min-height: 46px; }
+  .battle-layout { padding-top: 4px; }
+  .match-hud { padding-block: 3px; gap: 2px; }
+  .command-deck { padding-block: 5px; gap: 4px; }
+  .energy-strip { padding-block: 3px; }
+  .card-portrait-stage, .card-portrait-stage img { height: 48px; }
+  .plant-card.clash-card { padding-block: 5px; }
+}
+
 @media (max-width: 1180px) {
   .chapter { display: none; }
   .battle-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 10px; }
@@ -2412,7 +2437,7 @@ dialog::backdrop {
   .hud-center { order: -1; }
   .deck-controls-row { grid-template-columns: 1fr; }
   .deck-wing { flex-direction: row; }
-  .cards.hand-fan { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .cards.hand-fan { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
   .plant-card.clash-card { transform: none !important; }
   .archetype-list, .room-loadout-grid, .room-quick-links, .pvp-create-row, .result-actions {
     grid-template-columns: 1fr;
@@ -2467,7 +2492,8 @@ dialog::backdrop {
 .impact-l #arena{animation:impactL .5s ease-out}
 @keyframes impactS{20%{transform:translate(3px,-2px)}45%{transform:translate(-3px,2px)}70%{transform:translate(2px,1px)}}
 @keyframes impactL{10%{transform:translate(8px,-5px) scale(1.01);filter:brightness(1.4)}30%{transform:translate(-7px,4px)}50%{transform:translate(5px,3px)}70%{transform:translate(-3px,-2px)}}
-.play-feed{position:absolute;right:14px;top:64px;z-index:6;display:flex;flex-direction:column;gap:6px;pointer-events:none;width:220px}
+/* Leave the right core clear in either orientation, including its base. */
+.play-feed{position:absolute;right:8px;top:54px;z-index:6;display:flex;flex-direction:column;gap:6px;pointer-events:none;width:clamp(86px,12.75cqw - 12cqh - 12px,220px)}
 .play-feed-item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:10px;background:rgba(8,20,14,.86);border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 18px rgba(0,0,0,.4);animation:feedIn .32s cubic-bezier(.2,1.4,.4,1);transition:opacity .45s,transform .45s}
 .play-feed-item.foe{border-color:rgba(255,110,110,.6);background:rgba(40,10,14,.88)}
 .play-feed-item.mine{border-color:rgba(150,255,120,.5)}
@@ -2478,6 +2504,12 @@ dialog::backdrop {
 .pf-text{display:flex;flex-direction:column;min-width:0;flex:1}
 .pf-text small{font-size:10px;opacity:.75}.pf-text strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pf-cost{font-size:12px;color:#ffe08a}
+@container (max-width: 1600px) {
+  .play-feed-item { gap: 4px; padding: 4px 6px; }
+  .pf-face { display: none; }
+  .pf-text strong { font-size: 12px; }
+  .pf-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 @keyframes feedIn{from{opacity:0;transform:translateX(60px) scale(.8)}}
 .mulligan-overlay{position:absolute;inset:0;z-index:12;display:flex;align-items:center;justify-content:center;background:rgba(4,12,8,.72);backdrop-filter:blur(2px)}
 .mulligan-overlay[hidden]{display:none}

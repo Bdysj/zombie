@@ -318,7 +318,6 @@ function setPause(v){if(remote&&!battle.training)return;paused=v;last=performanc
 
 function clearRangePreviews(){
  world?.setRangePreview(null);
- world?.setSpellPreview?.(null);
  world?.hoverCell(null);
  const hint=$('layer-preview');
  if(hint){
@@ -754,6 +753,22 @@ function canPlayHand(){
  return typeof battle.canArrange==='function'?battle.canArrange():false;
 }
 
+async function quickPlayCard(index){
+ const team=battle.playerTeam;
+ if(paused||busy||drag||cobAim!==null||!canPlayHand()||!getHandUnit(battle,team,index))return;
+ if(mulliganMode||!battle.cardClash)return chooseCard(index);
+ const point=CardClash.quickCardPoint(battle,team,index);
+ if(!point.ok){toast(point.message);return;}
+ world.actors.ensureCatalogPack?.(getHandUnit(battle,team,index));
+ const result=await act({type:'playCard',handIndex:index,index,x:point.x,z:point.z});
+ if(result?.ok){
+  p2Selected=-1;
+  selectedUnit=result.id??null;
+  clearRangePreviews();
+  ui();
+ }
+}
+
 async function chooseCard(i){
  const team=battle.playerTeam;
  const unit=getHandUnit(battle,team,i);
@@ -817,7 +832,6 @@ function showCardPreview(point,cardIndex=selectedCard,team=battle.playerTeam){
   targetUnitId:res.targetUnitId??null,
   nextStar:res.nextStar??null,
  });
- world.setSpellPreview?.(mode==='spell'?{x:px,z:pz,radius:bodyR,ok:Boolean(res.ok)}:null);
 
  hint.hidden=false;
  hint.dataset.mode=mode;
@@ -947,7 +961,6 @@ function trackDrag(event){
   $('mulligan-btn')?.classList.toggle('drop-hover',overRecycle);
   if(overRecycle){
    world?.setRangePreview(null);
-   world?.setSpellPreview?.(null);
    const hint=$('layer-preview');
    hint.hidden=false;
    delete hint.dataset.blocked;
@@ -1401,7 +1414,7 @@ function ui(){
  }else{
   setText($('battle-note-text'),training
    ?'独立 3D 技能演示中，点击右侧「返回卡牌对战」恢复原战局'
-    :battle.hotseat?'P1：拖放下方手牌（1–4 / Q）· P2：点上方手牌再点战场（7–0 / P）':'拖放手牌部署 · 同名卡拖到友军身上进化 ★+1 · 4 秒内同流派连出返 1⚡');
+    :battle.hotseat?'P1：下方手牌按槽号自动出牌，Q 战技· P2：点上方手牌再点战场（7–0 / P）':'拖放手牌部署 · 同名卡拖到友军身上进化 ★+1 · 4 秒内同流派连出返 1⚡');
  }
 
  if(u){
@@ -1416,7 +1429,7 @@ function ui(){
    ?`已选 [${m.name} · ⚡${m.cost}]：${m.category==='spell'?'瞬发奇袭卡，可点击全图任意坐标立即施放！':'点击己方领地召唤，或点击场上同名友军直接进化 ★+1！'} ${m.description}`
    :'点击战场目标位置投放卡牌');
  }else{
-  setText($('context-hint'),'拖放或点选 1–4 号手牌投放入场；同名卡投到友军身上进化升星；4 秒内同流派连出返 1⚡！');
+  setText($('context-hint'),'按 1–5 自动打出对应手牌；拖放或点牌后点战场可指定落点，同名卡投到友军身上可进化。');
  }
 
  renderRoomWaiting();
@@ -1930,7 +1943,14 @@ async function init(){
    if(e.key==='Escape'&&drag){endDrag({pointerId:drag.id},true);return;}
    if(e.target.closest('input,select,textarea')||$('welcome').open||$('deck-builder').open||$('result').open||$('rules-panel').open)return;
    if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();setPause(!paused);}
-   if(/^[1-4]$/.test(e.key))chooseCard(Number(e.key)-1);
+   if(/^[1-5]$/.test(e.key)){
+    if(e.repeat||e.isComposing||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    if(e.target.isContentEditable||e.target.closest('[role="textbox"],[role="menu"],#library')||
+       document.querySelector('details.visual-comfort[open]')||!$('emote-popover').hidden)return;
+    e.preventDefault();
+    quickPlayCard(Number(e.key)-1);
+    return;
+   }
    if(battle.hotseat&&/^[7890]$/.test(e.key))pickP2(e.key==='0'?3:Number(e.key)-7);
    if(battle.hotseat&&(e.key==='p'||e.key==='P'))act({type:'castOverdrive',team:opp(battle.playerTeam)});
    if(e.key==='q'||e.key==='Q')act({type:'castOverdrive'});
