@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 bevy.workspace = true
+if-addrs = "0.16.0"
 sim.workspace = true
 stage.workspace = true
 

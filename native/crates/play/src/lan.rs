@@ -1,5 +1,6 @@
 //! Two human seats, one clock. The guest never predicts a command or steps on
 //! its own clock. It replies once per host tick; only the host assembles ticks.
+mod discovery;
 mod recovery;
 #[cfg(test)]
 mod tests;
@@ -7,6 +8,7 @@ mod wire;
 
 use crate::{Order, Refused, STEP, Session, small_decks};
 use bevy::prelude::*;
+pub use discovery::RoomBrowser;
 use recovery::Recovery;
 use sim::{
     Input, MatchEvent, Phase, Side,
@@ -16,7 +18,7 @@ use sim::{
 use std::{
     collections::VecDeque,
     io::{self, ErrorKind},
-    net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
+    net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -28,6 +30,8 @@ const LEFT: &str = "对方已离开对局";
 const DESYNC: &str = "双方对局不同步，请重新连接";
 
 pub const PORT: u16 = 47631;
+// Shared by discovery and TCP. Bump for incompatible wire or simulation changes.
+const PROTOCOL: u8 = 9;
 const INVALID: &str = "收到无效的联机数据";
 const INCOMPATIBLE: &str = "游戏版本或战斗配置不同，请保持一致";
 const CONNECT_FAILED: &str = "连接失败，请检查房主地址和网络";
@@ -67,7 +71,7 @@ pub struct Lan {
 }
 
 enum State {
-    Listening,
+    Listening(discovery::Room),
     Connecting(JoinHandle<io::Result<TcpStream>>),
     Handshake(Channel, Option<u64>, Ticket),
     Playing(Peer),
@@ -93,35 +97,12 @@ fn address(text: &str) -> Result<SocketAddrV4, Failure> {
         .ok_or("请填写局域网地址和有效端口")
 }
 
-fn addresses(bound: SocketAddrV4) -> String {
-    if !bound.ip().is_unspecified() {
-        return bound.to_string();
-    }
-    // Ask the kernel which source IP it routes through. UDP connect neither
-    // contacts a server nor sends any datagram; no discovery broadcasts or DNS.
-    let mut found = Vec::new();
-    for route in [[192, 168, 1, 1], [10, 0, 0, 1], [172, 16, 0, 1], [169, 254, 1, 1]] {
-        let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) else { continue };
-        if socket.connect((Ipv4Addr::from(route), PORT)).is_ok()
-            && let Ok(std::net::SocketAddr::V4(a)) = socket.local_addr()
-            && local(*a.ip())
-            && !a.ip().is_loopback()
-        {
-            let display = SocketAddrV4::new(*a.ip(), bound.port()).to_string();
-            if !found.contains(&display) {
-                found.push(display);
-            }
-        }
-    }
-    if found.is_empty() {
-        return format!("请用 ipconfig 查看本机 IPv4\n端口：{}", bound.port());
-    }
-    found.join("\n")
+pub fn valid_address(text: &str) -> bool {
+    address(text).is_ok()
 }
 
 fn version() -> u64 {
-    // Bump the protocol tag on incompatible wire or simulation changes.
-    hash(format!("Night-LAN/8 {:?} {:?}", Session::mark(), small_decks()).as_bytes())
+    hash(format!("Night-LAN/{PROTOCOL} {:?} {:?}", Session::mark(), small_decks()).as_bytes())
 }
 
 pub(super) fn requests(mut messages: MessageReader<LanRequest>, mut lan: ResMut<Lan>, mut s: ResMut<Session>) {
@@ -179,10 +160,15 @@ impl Lan {
         let Ok(std::net::SocketAddr::V4(bound)) = socket.local_addr() else {
             return Err("无法读取房间地址");
         };
-        self.status = LanStatus::Hosting(addresses(bound));
         self.listener = Some(socket);
-        self.state = Some(State::Listening);
+        self.listen(bound);
         Ok(())
+    }
+
+    fn listen(&mut self, bound: SocketAddrV4) {
+        let room = discovery::Room::new(bound);
+        self.status = LanStatus::Hosting(room.addresses());
+        self.state = Some(State::Listening(room));
     }
 
     fn join(&mut self, text: &str) -> Result<(), Failure> {
@@ -246,13 +232,18 @@ impl Lan {
     fn pump(&mut self, s: &mut Session, dt: f32, events: &mut Vec<MatchEvent>, denied: &mut Vec<Refused>) -> Result<(), Failure> {
         let (socket, seed) = match self.state.as_mut() {
             None => return Ok(()),
-            Some(State::Listening) => match self.listener.as_ref().ok_or(INVALID)?.accept() {
+            Some(State::Listening(room)) => match self.listener.as_ref().ok_or(INVALID)?.accept() {
                 Ok((socket, std::net::SocketAddr::V4(peer))) if local(*peer.ip()) => {
                     let seed = bevy::asset::uuid::Uuid::new_v4().as_u64_pair().0;
                     (socket, Some(seed))
                 }
                 Ok(_) => return Ok(()),
-                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(()),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                    if room.poll() {
+                        self.status = LanStatus::Hosting(room.addresses());
+                    }
+                    return Ok(());
+                }
                 Err(_) => return Err("监听失败，请重新创建房间"),
             },
             Some(State::Connecting(job)) => {
@@ -267,7 +258,10 @@ impl Lan {
                 link.read()?;
                 let Some(packet) = link.next()? else { return Ok(()) };
                 if seed.is_some() && matches!(packet, Packet::Rejoin { .. }) {
-                    self.state = Some(State::Listening);
+                    let Ok(std::net::SocketAddr::V4(bound)) = self.listener.as_ref().ok_or(INVALID)?.local_addr() else {
+                        return Err(INVALID);
+                    };
+                    self.listen(bound);
                     return Ok(());
                 }
                 let Packet::Hello { version: tag, host_seed, ticket: theirs } = packet else { return Err(INVALID) };

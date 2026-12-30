@@ -13,6 +13,14 @@ fn turn(v: V2, (c, s): (i32, i32)) -> V2 {
     V2::new(pm(v.x, c) - pm(v.y, s), pm(v.x, s) + pm(v.y, c))
 }
 
+/// `with_len` divides by a floored length: a diagonal can exceed the budget by
+/// a fraction of one position unit. Only shorten steps that actually overshoot.
+fn stride(way: V2, step: i32) -> V2 {
+    if step <= 0 { return V2::default(); }
+    let d = if way.len() <= step { way } else { way.with_len(step) };
+    if d.len2() <= i64::from(step).pow(2) { d } else { way.with_len(step - 1) }
+}
+
 impl Battle {
     /// A body that would be run into on the way from `i` to `to`.
     pub(crate) fn blocker(&self, r: &Rules, i: usize, to: V2) -> Option<usize> {
@@ -73,7 +81,7 @@ impl Battle {
                     let own_row = !u.turned && super::target::row_of(to) == u.lane;
                     (to, !own_row)
                 }
-                Goal::March(p) => (p, false),
+                Goal::March(p) => (p, self.units[i].turned),
             };
             let step = self.pace(r, i);
             self.go(r, i, dest, step, detour);
@@ -118,7 +126,26 @@ impl Battle {
         }
     }
 
-    /// One step towards `dest`. In its own row a unit queues behind its friends; elsewhere it walks around them.
+    /// Follow a moving column or a friend holding the front, not a stationary backliner.
+    fn queue_behind(&self, r: &Rules, i: usize, n: usize) -> bool {
+        let me = &self.units[i];
+        let front = &self.units[n];
+        if front.side != me.side || !front.free() || front.rooted() || r.rehearsal.get(n).is_some_and(|c| c.rooted()) {
+            return false;
+        }
+        let def = r.unit(front.kind);
+        if def.speed <= 0 { return false; }
+        match self.plan(r, n).goal {
+            Goal::March(_) => true,
+            Goal::Attack(t) => {
+                let to = self.units[t].pos;
+                !front.pos.within(to, mc(def.range)) || front.pos.within(to, mc(r.unit(me.kind).range + 2 * r.body))
+            }
+            Goal::Stay => false,
+        }
+    }
+
+    /// One step towards `dest`. Never cross a body or spend a second stride on a detour.
     fn go(&mut self, r: &Rules, i: usize, dest: V2, step: i32, detour: bool) {
         let u = &self.units[i];
         let mut way = dest.sub(u.pos);
@@ -126,22 +153,37 @@ impl Battle {
             // Get back to the middle of the row within about one cell of walking.
             way = V2::new(way.x.clamp(-CELL, CELL), way.y);
         }
-        let d = if way.len() <= step { way } else { way.with_len(step) };
+        let d = stride(way, step);
         let from = u.pos;
-        let free = |b: &Battle, d: V2| b.blocker(r, i, from.add(d)).is_none();
-        let pick = if free(self, d) {
-            Some(d)
-        } else if detour {
-            DETOURS.iter().map(|t| turn(d, *t)).find(|d| free(self, *d))
-        } else {
-            None
-        };
-        let u = &mut self.units[i];
         if way != V2::default() {
-            u.face = way.with_len(1000);
+            self.units[i].face = way.with_len(1000);
         }
-        if let Some(d) = pick {
-            u.pos = from.add(d);
+        let pick = if let Some(n) = self.blocker(r, i, from.add(d)) {
+            if !detour {
+                // Replan from here next step; do not continually snap back to a blocked lane.
+                if !self.queue_behind(r, i, n) { self.units[i].turned = true; }
+                return;
+            }
+            // Follow the nearer tangent around a body. Turning 90° relative to the goal
+            // instead can alternate left/right at the same obstruction indefinitely.
+            let obstacle = self.units[n].pos;
+            let away = from.sub(obstacle);
+            let tangent = stride(V2::new(-away.y, away.x), step);
+            let gap = 2 * mc(r.body);
+            [tangent, V2::new(-tangent.x, -tangent.y)].into_iter()
+                .map(|v| from.add(v))
+                .filter(|p| (0..=HEIGHT).contains(&p.y) && self.blocker(r, i, *p).is_none())
+                .min_by_key(|p| {
+                    // Reject the narrow side of an edge-row blocker before walking into a dead end.
+                    let pinched = (obstacle.y < gap && from.y < gap && p.y < from.y)
+                        || (obstacle.y > HEIGHT - gap && from.y > HEIGHT - gap && p.y > from.y);
+                    (pinched, p.dist2(dest))
+                })
+        } else {
+            Some(from.add(d))
+        };
+        if let Some(pos) = pick {
+            self.units[i].pos = pos;
         }
     }
 

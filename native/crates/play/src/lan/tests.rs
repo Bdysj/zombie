@@ -763,3 +763,41 @@ fn guest_cannot_send_steps_or_ack_future_ticks() {
         assert_eq!(host.s.ticks, 0);
     }
 }
+
+// Both clients see the same cards; from placement onwards use only LAN orders.
+// step() checks complete match state and events on both peers at every tick.
+#[test]
+fn distant_duels_close_and_land_hits_on_both_peers() {
+    use sim::Kind::*;
+    for (plant, zombie) in [(MelonPult, StitchDoc), (FistRadish, StitchDoc), (FistRadish, Normal), (FistRadish, BlastEngineer)] {
+        let mut host = Seat::new(Side::Plants);
+        let mut guest = Seat::new(Side::Zombies);
+        connect(&mut host, &mut guest);
+        for seat in [&mut host, &mut guest] {
+            seat.s.game.players[0].hand[0] = plant;
+            seat.s.game.players[1].hand[0] = zombie;
+        }
+        for (seat, cell) in [(&mut host, Cell::new(4, 4)), (&mut guest, Cell::new(3, 5))] {
+            seat.plan(Cmd::Play { card: 0, cell });
+            seat.plan(Cmd::Ready);
+        }
+        while host.s.phase() != Phase::Fight {
+            assert!(host.s.ticks < 300 && host.denied.is_empty() && guest.denied.is_empty());
+            step(&mut host, &mut guest);
+        }
+        let start = host.s.battle().unwrap().units[1].pos;
+        let mut hit = false;
+        for _ in 0..(12 * sim::TPS) {
+            step(&mut host, &mut guest);
+            let Some(b) = host.s.battle() else { break };
+            let attacker = &b.units[1];
+            assert_eq!(attacker.kind, zombie);
+            if attacker.dealt > 0 {
+                assert_ne!(attacker.pos, start);
+                hit = true;
+                break;
+            }
+        }
+        assert!(hit, "{zombie:?} never reached {plant:?}");
+    }
+}

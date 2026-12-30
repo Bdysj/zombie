@@ -11,7 +11,7 @@ function Invoke-Silent([string]$Exe, [string]$Options) {
 }
 
 $source = (Resolve-Path -LiteralPath (Join-Path $ReleaseDir "夜光花园")).Path
-$setup = Join-Path $ReleaseDir "NightGarden-0.6.0-windows-x64-setup.exe"
+$setup = Join-Path $ReleaseDir "NightGarden-0.6.1-windows-x64-setup.exe"
 $app = Join-Path $env:RUNNER_TEMP "安装 测试-$([guid]::NewGuid())"
 $options = '/SP- /DIR="{0}"' -f $app
 Invoke-Silent $setup $options

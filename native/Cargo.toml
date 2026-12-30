@@ -5,7 +5,7 @@ members = ["crates/cook", "crates/stage", "crates/play", "crates/ui", "crates/cl
 exclude = ["crates/sim", "vendor/bevy_pbr", "vendor/wgpu-hal"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 publish = false
 

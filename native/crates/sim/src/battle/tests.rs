@@ -3,6 +3,8 @@ use crate::board::{Cell, Tower, COLS, HEIGHT, MIDDLE, ROWS, TOWERS, WIDTH};
 use crate::data::{Crossing, Kind, March};
 use crate::fx::CELL;
 
+mod pursuit;
+
 fn u(kind: Kind, col: u8, row: u8) -> Spawn {
     Spawn::new(kind, 1, col, row)
 }

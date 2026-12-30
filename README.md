@@ -1,4 +1,4 @@
-# 夜光花园 · 造境工坊 0.6.0
+# 夜光花园 · 造境工坊 0.6.1
 
 [![构建安装包](https://github.com/Bdysj/zombie/actions/workflows/installers.yml/badge.svg?branch=main)](https://github.com/Bdysj/zombie/actions/workflows/installers.yml)
 
@@ -8,21 +8,31 @@
 
 ## 下载安装
 
-打开 [GitHub Actions 构建记录](https://github.com/Bdysj/zombie/actions/workflows/installers.yml)，选择对应版本中目标平台已通过的运行，在 **Artifacts** 下载并解压。下载 Actions 产物需要登录 GitHub；产物有保留期限。仓库的 **Code → Download ZIP** 是源码，不是安装包。
+在 [v0.6.1 正式发布页](https://github.com/Bdysj/zombie/releases/tag/v0.6.1) 的 **Assets** 中下载对应平台的安装包。**Source code** 和仓库的 **Code → Download ZIP** 都是源码，不是安装包。
 
 | 平台 | 安装包 | 使用方法 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `NightGarden-0.6.0-windows-x64-setup.exe` | 按当前用户安装，在开始菜单分别启动游戏或管理中心。管理中心需要系统 WebView2 Runtime。 |
-| macOS 13+ · Apple Silicon | `NightGarden-0.6.0-macos-arm64.dmg` | 打开磁盘映像，将游戏和管理中心拖入「应用程序」。不适用于 Intel Mac。 |
+| Windows 10/11 x64 | `NightGarden-0.6.1-windows-x64-setup.exe` | 按当前用户安装，在开始菜单分别启动游戏或管理中心。管理中心需要系统 WebView2 Runtime。 |
+| macOS 13+ · Apple Silicon | `NightGarden-0.6.1-macos-arm64.dmg` | 打开磁盘映像，将游戏和管理中心拖入「应用程序」。不适用于 Intel Mac。 |
 
-安装包旁有同名 `.sha256` 文件。可用 PowerShell 的 `Get-FileHash` 或 macOS 的 `shasum -a 256` 核对。当前 CI 没有配置 Windows 商业代码签名或 Apple Developer ID 公证；系统可能拦截未验证的应用。请先核对来源，不要关闭系统安全保护。
+安装包旁有同名 `.sha256` 文件。可用 PowerShell 的 `Get-FileHash` 或 macOS 的 `shasum -a 256` 核对。当前 CI 没有配置 Windows 商业代码签名、Apple Developer ID 签名或 Apple 公证；系统可能拦截未验证的应用。请先核对来源，不要关闭系统安全保护。
 
 ## 这一版可以做什么
 
 - **布阵对战**：36 名战斗角色、10 套独立皮肤。外观与战斗数值分开，换皮肤不会增加抽卡池或改变联机强度。
 - **管理中心**：编辑成长、羁绊、契约与战斗参数，先模拟再发布。游戏本身不需要管理服务、模型账户或外部网络。
 - **3D 试验工作台（Windows）**：选择「试验与外观 → 3D 试验工作台 → 新十人同场 → 打开 3D 工作台」，可暂停、逐帧观察或对照两套配置。
-- **局域网联机**：双方使用相同版本与战斗配置，在「局域网联机」中创建或加入房间。详见[联机说明](native/console/lan.txt)。
+- **战斗修复**：修复了部分残局找不到目标或无法接敌、双方原地等到超时的问题。可移动单位会重新寻敌、跨行追击并尝试绕过阻挡；攻击射程和固定布阵规则不变。
+
+## 局域网联机
+
+**两台电脑都要更新到 0.6.1，并使用相同的战斗配置。** 本版使用第 9 版联机协议，不能与旧版联机或接续旧房间。
+
+1. 双方打开「局域网联机」。植物方点击「创建房间」，停留在等待页。
+2. 僵尸方稍等几秒，点击列表中自动发现的房间即可加入。
+3. 如果列表中没有房间，点击手动输入框，输入房主的内网 IPv4 地址，按回车加入。
+
+自动发现依赖同一 IPv4 子网内的 **UDP 47631** 广播。网络禁用广播时可手动加入，但两种方式都需要通过 **TCP 47631** 连接房主。若仍无法连接，请参阅[联机说明](native/console/lan.txt)。
 
 ![布阵与战斗实景](design/v2/shots-news/fight.png)
 
@@ -65,7 +75,7 @@ cargo build --locked --release --manifest-path crates/sim/Cargo.toml --bin garde
 cargo build --locked --release -p cook --bin pack
 cargo build --locked --release -p client --features ship
 cd ..
-python3 native/packaging/macos/package.py --version 0.6.0 --output dist
+python3 native/packaging/macos/package.py --version 0.6.1 --output dist
 ```
 
 ## 开发文档

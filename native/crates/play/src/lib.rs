@@ -347,7 +347,18 @@ mod garden_cards {
                 assert_eq!(bag.iter().filter(|k| **k == kind).count(), 2);
                 assert!(bag.iter().all(|k| k.side() == side));
             }
-            for _ in 0..30_000 {
+            // Seed 2 takes 30,862 ticks across 20 nights. Bound each night instead,
+            // as in the two-peer test, so a stalled fight fails at the offending seed.
+            let mut night = s.game.night;
+            let mut started = s.ticks;
+            while s.phase() != Phase::Over {
+                if s.game.night != night {
+                    assert_eq!(s.game.night, night + 1);
+                    night = s.game.night;
+                    started = s.ticks;
+                }
+                assert!(night <= s.rules.last_night && s.ticks - started < 5_000,
+                    "seed {seed}, night {night}, phase {:?}", s.phase());
                 ev.clear();
                 s.tick(&mut ev);
                 if let Some(b) = s.battle() {
@@ -357,9 +368,7 @@ mod garden_cards {
                         }
                     }
                 }
-                if s.phase() == Phase::Over { break; }
             }
-            assert_eq!(s.phase(), Phase::Over);
             if seen.iter().all(|b| *b) { break; }
         }
         for (kind, used) in cards.into_iter().zip(seen) { assert!(used, "never attacked: {kind:?}"); }

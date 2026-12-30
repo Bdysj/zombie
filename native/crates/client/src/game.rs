@@ -12,18 +12,21 @@ pub(crate) mod workbench;
 
 pub const HELP: &str = "zombie [play] [--side plants|zombies] [--seed 7] [--auto] [--size 1920x1080]
 zombie workbench --lab <absolute.json> [--out <images> --at 1,2,3] [--size 1280x720]
-zombie film --out <folder> [--at 3,5.5,8] [--nights 2] [--seed 7] [--size 1920x1080]     off screen, both sides by computer;
+zombie film --out <folder> [--at 3,5.5,8] [--lobby-rooms 0..8] [--nights 2] [--seed 7] [--size 1920x1080]     off screen, both sides by computer;
     one picture per listed second of match time, or without --at at every important moment; prints the story of the match
 zombie bench [--units 20] [--free]     frame times in a window; do not touch the machine meanwhile";
 
 #[derive(Resource, Clone)]
-struct Opt { side: Side, seed: u64, auto: bool, size: UVec2, out: Option<PathBuf>, at: Vec<f32>, nights: u8, units: usize, free: bool, gpu: bool, msaa: u32, lock: Option<u32>, hiccup: bool, again: u32, fresh: bool, minutes: f32, fail: f32, monitor: usize, put: Vec<(Side, String, u8, u8, u8)>, light_on: Option<String> }
+struct Opt { side: Side, seed: u64, auto: bool, size: UVec2, out: Option<PathBuf>, at: Vec<f32>, nights: u8, units: usize, free: bool, gpu: bool, msaa: u32, lock: Option<u32>, hiccup: bool, again: u32, fresh: bool, minutes: f32, fail: f32, monitor: usize, put: Vec<(Side, String, u8, u8, u8)>, light_on: Option<String>, lobby_rooms: Option<u8> }
 
 fn parse(args: &[String]) -> Result<Opt, String> {
-    let mut o = Opt { side: Side::Plants, seed: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64), auto: false, size: UVec2::ZERO, out: None, at: vec![], nights: 1, units: 20, free: false, gpu: false, msaa: 2, lock: None, hiccup: false, again: 0, fresh: false, minutes: 0.0, fail: 0.0, monitor: 0, put: vec![], light_on: None }; let mut it = args.iter();
+    let mut o = Opt { side: Side::Plants, seed: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64), auto: false, size: UVec2::ZERO, out: None, at: vec![], nights: 1, units: 20, free: false, gpu: false, msaa: 2, lock: None, hiccup: false, again: 0, fresh: false, minutes: 0.0, fail: 0.0, monitor: 0, put: vec![], light_on: None, lobby_rooms: None }; let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().ok_or_else(|| format!("{a} needs a value"));
         match a.as_str() {
+            "--lobby-rooms" => {
+                o.lobby_rooms = Some(val()?.parse::<u8>().ok().filter(|&n| n <= 8).ok_or("--lobby-rooms takes 0..8")?);
+            }
             "--side" => o.side = match val()?.as_str() { "plants" => Side::Plants, "zombies" => Side::Zombies, x => return Err(format!("unknown side {x}")) },
             "--light-on" => o.light_on = Some(val()?), "--seed" => o.seed = val()?.parse().map_err(|_| "bad --seed")?, "--auto" => o.auto = true, "--free" => { o.free = true; o.lock = Some(0); } "--gpu" => o.gpu = true, "--hiccup" => o.hiccup = true, "--put" => o.put = val()?.split(',').map(|p| { let w: Vec<&str> = p.split('/').collect(); let n = |i: usize| w.get(i).and_then(|x| x.parse::<u8>().ok()); Some((if *w.first()? == "p" { Side::Plants } else { Side::Zombies }, w.get(1)?.to_string(), n(2)?, n(3)?, n(4)?)) }).collect::<Option<_>>().ok_or("--put takes p/pea/3/2/4,z/normal/1/1/4 (side/id/star/column/row)")?, "--new" => o.fresh = true, "--again" => o.again = val()?.parse().map_err(|_| "bad --again")?, "--minutes" => o.minutes = val()?.parse().map_err(|_| "bad --minutes")?, "--fail-after" => o.fail = val()?.parse().map_err(|_| "bad --fail-after")?, "--monitor" => o.monitor = val()?.parse().map_err(|_| "bad --monitor")?, "--lock" => o.lock = Some(val()?.parse().map_err(|_| "bad --lock")?), "--msaa" => o.msaa = val()?.parse().map_err(|_| "bad --msaa")?, "--units" => o.units = val()?.parse().map_err(|_| "bad --units")?, "--out" => o.out = Some(val()?.into()), "--nights" => o.nights = val()?.parse().map_err(|_| "bad --nights")?,
             "--at" => o.at = val()?.split(',').map(|x| x.parse::<f32>().map_err(|_| format!("bad time {x}"))).collect::<Result<_, _>>()?,
@@ -36,6 +39,7 @@ fn parse(args: &[String]) -> Result<Opt, String> {
 
 pub fn run(mode: &str, args: &[String]) -> i32 {
     let mut opt = match parse(args) { Ok(o) => o, Err(e) => { eprintln!("{e}\n\n{HELP}"); return 2; } };
+    if opt.lobby_rooms.is_some() && mode != "film" { return 2; }
     let soak = mode == "soak"; let play = mode == "play" || soak; if soak { opt.auto = true; } if play { crate::shell::start(opt.again); } let full = opt.size == UVec2::ZERO; if full { opt.size = if play { UVec2::new(1280, 720) } else { UVec2::new(1920, 1080) }; }
     // Do not silently run a different ruleset if a published file is corrupt.
     #[cfg(all(target_os = "macos", feature = "ship"))]
@@ -58,6 +62,11 @@ pub fn run(mode: &str, args: &[String]) -> i32 {
     else { app.add_plugins(base).insert_resource(WinitSettings::continuous()); }
     app.add_plugins((StagePlugin(paths), PlayPlugin { seed: opt.seed, me: opt.side, auto: opt.auto }, FieldPlugin)).insert_resource(Hold(true)).insert_resource(ui::screen::Loading)
         .add_systems(Startup, setup).add_systems(First, hold).add_systems(Update, (story, words).in_set(Flow::Field));
+    if let Some(n) = opt.lobby_rooms {
+        // Deterministic layout fixture only; never query a real network in film mode.
+        let rooms = (1..=n).map(|i| std::net::SocketAddrV4::new([192, 168, 100, 200 + i].into(), play::lan::PORT)).collect();
+        app.insert_resource(ui::screen::LobbyPreview(rooms));
+    }
     if film { stage::roster::wait_for_gpu(&mut app); app.init_resource::<Film>().add_systems(Last, shoot).add_systems(PreUpdate, (scene, light_on)); } if !bench { app.add_plugins(ui::ScreenPlugin); }
     if !film { app.add_plugins(stage::pace::PacePlugin(opt.lock)); } if bench { crate::bench::witness(&mut app); if opt.hiccup { app.add_systems(Update, crate::bench::hiccup); } }
     if bench && opt.gpu { app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin); }

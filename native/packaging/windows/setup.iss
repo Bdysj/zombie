@@ -3,7 +3,7 @@
   #error ReleaseDir is required
 #endif
 #define GameDir ReleaseDir + "\夜光花园"
-#define Version "0.6.0"
+#define Version "0.6.1"
 
 [Setup]
 AppId=NightGarden.Windows.x64

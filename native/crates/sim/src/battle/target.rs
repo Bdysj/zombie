@@ -45,7 +45,7 @@ pub struct Sight {
 pub(crate) enum Goal {
     Stay,
     Attack(usize),
-    /// Walk along the own row to this point.
+    /// Move without attacking; follow the lane until turned.
     March(V2),
 }
 
@@ -203,13 +203,45 @@ impl Battle {
                 or_stay(self.closest_row(me.side, me.lane).and_then(|row| self.rearmost(me.side, |x| x == row)))
             }
             Class::Melee if def.speed > 0 => self.plan_walker(r, i, heed),
-            Class::Lob => match self.farthest(i, range, heed) {
-                Some(t) => go(Goal::Attack(t)),
-                None if def.speed > 0 => go(Goal::March(V2::new(me.pos.x + me.side.forward() * CELL, row_y(me.lane)))),
-                None => go(Goal::Stay),
-            },
-            _ => or_stay(self.near(i, range, false, heed)),
+            _ => {
+                let in_range = if def.class == Class::Lob {
+                    self.farthest(i, range, heed)
+                } else {
+                    self.near(i, range, false, heed)
+                };
+                // Buried bodies are transparent to straight shots. Prefer a hittable
+                // opponent (even outside range); if none remain, enter trigger range
+                // and wait for the mine to surface instead of firing forever.
+                if let Some(t) = in_range.filter(|&t| def.class == Class::Direct && def.speed > 0 && self.units[t].buried()) {
+                    let exposed = self.foes(me.side).filter(|(_, u)| !u.buried())
+                        .min_by_key(|(n, u)| (!me.pos.within(u.pos, range), heed.rank(u), self.near_key(me, *n)));
+                    if let Some((n, _)) = exposed { return go(Goal::Attack(n)); }
+                    let mine = &self.units[t];
+                    let close = me.pos.within(mine.pos, mc(r.unit(mine.kind).range));
+                    return Plan { goal: if close { Goal::Stay } else { Goal::March(mine.pos) }, turned: true, held_by: None };
+                }
+                if in_range.is_some() || def.speed <= 0 {
+                    return or_stay(in_range);
+                }
+                let pursuit = self.pursuit(r, i);
+                if let (Class::Lob, Goal::Attack(t)) = (def.class, pursuit.goal) {
+                    // Preserve the opening march only if this lane intersects the firing circle.
+                    let to = self.units[t].pos;
+                    if !me.turned && me.pos.y == row_y(me.lane) && (to.x - me.pos.x) * me.side.forward() > 0 && (to.y - me.pos.y).abs() < range {
+                        return go(Goal::March(V2::new(to.x, me.pos.y)));
+                    }
+                }
+                pursuit
+            }
         }
+    }
+
+    /// Detection is board-wide. It grants a destination, not permission to attack:
+    /// `reach` still requires the actual range, and distant lights cannot redirect a march.
+    fn pursuit(&self, r: &Rules, i: usize) -> Plan {
+        let heed = if r.chase { Heed::Lure } else { Heed::Nobody };
+        let t = self.near(i, i32::MAX, false, heed);
+        Plan { goal: t.map_or(Goal::Stay, Goal::Attack), turned: true, held_by: None }
     }
 
     fn plan_walker(&self, r: &Rules, i: usize, heed: Heed) -> Plan {
@@ -238,8 +270,7 @@ impl Battle {
             }
             if me.turned {
                 // A light calls from `bait_range` only; that has been looked at above.
-                let t = self.near(i, i32::MAX, false, if r.chase { Heed::Lure } else { Heed::Nobody });
-                return plan(t.map_or(Goal::Stay, Goal::Attack), true, None);
+                return self.pursuit(r, i);
             }
         }
 
@@ -275,7 +306,7 @@ impl Battle {
         }
         match past {
             Some(d) if here < d => plan(Goal::March(V2::new(d * side.forward(), row_y(row))), false, None),
-            _ => plan(self.near(i, i32::MAX, false, if r.chase { Heed::Lure } else { Heed::Nobody }).map_or(Goal::Stay, Goal::Attack), true, None),
+            _ => self.pursuit(r, i),
         }
     }
 
@@ -305,8 +336,9 @@ impl Battle {
             Class::Direct if matches!(me.kind, crate::data::Kind::StormIris | crate::data::Kind::PrismLotus) => (near(d.range), None),
             Class::Direct => {
                 let way = to.sub(me.pos);
-                let first = self.foes(me.side).filter_map(|(n, u)| sweep(me.pos, way, u.pos, mc(r.body)).map(|s| (s, n))).min();
-                (near(d.range), first.map(|x| x.1).filter(|n| *n != t).map(|n| n as u16))
+                let first = self.foes(me.side).filter(|(_, u)| !u.buried())
+                    .filter_map(|(n, u)| sweep(me.pos, way, u.pos, mc(r.body)).map(|s| (s, n))).min();
+                (near(d.range) && !self.units[t].buried(), first.map(|x| x.1).filter(|n| *n != t).map(|n| n as u16))
             }
             Class::Lob => (near(d.range), None),
             // Held or taunted walkers do not listen.

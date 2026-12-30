@@ -2,14 +2,25 @@
 use super::{Choice, Raw, Screen, kit::*};
 use crate::types::{Hit, In, Out};
 use bevy::{input::ButtonState, prelude::*};
-use play::{Session, lan::{Lan, LanRequest, LanStatus, PORT}};
+use play::{Session, lan::{Lan, LanRequest, LanStatus, PORT, RoomBrowser, valid_address}};
 use sim::{Kind, Phase};
+use std::net::SocketAddrV4;
+
+/// A film can show the actual lobby without touching the network.
+#[derive(Resource)]
+pub struct LobbyPreview(pub Vec<SocketAddrV4>);
 
 #[derive(Resource, Default)]
 pub(super) struct Lobby {
     pub open: bool,
     ip: String,
+    focused: bool,
+    caret: usize,
+    selected: bool,
     invalid: bool,
+    rooms: Vec<SocketAddrV4>,
+    unavailable: bool,
+    compact: bool,
     page: usize,
     reconnecting: bool,
 }
@@ -23,53 +34,133 @@ impl Lobby {
         match status { LanStatus::Idle => self.open, LanStatus::Playing => false, _ => true }
     }
 
-    /// Use physical keys too: an IME can turn punctuation into full-width characters.
+    // The lobby replaces the hand completely. Scale against its own layout, not the wide card strip.
+    pub(super) fn fit(&mut self, size: Vec2) -> f32 {
+        self.compact = size.x < 1.25 * size.y;
+        let (w, h) = if self.compact { (800.0, 1080.0) } else { (1280.0, 900.0) };
+        (size.x / w).min(size.y / h)
+    }
+
+    fn focus(&mut self, focused: bool) {
+        self.focused = focused;
+        self.caret = self.ip.len();
+        self.selected = false;
+    }
+
+    /// ASCII-only IPv4[:port]. Use physical keys too: an IME can change punctuation.
     fn edit(&mut self, code: KeyCode, text: Option<&str>) {
         use KeyCode::*;
-        self.invalid = false;
         let c = match code {
-            Backspace | NumpadBackspace => { self.ip.pop(); return; }
-            Delete | NumpadClear => { self.ip.clear(); return; }
+            Home | End | ArrowLeft | ArrowRight => {
+                self.caret = match code {
+                    Home => 0, End => self.ip.len(),
+                    ArrowLeft if self.selected => 0,
+                    ArrowLeft => self.caret.saturating_sub(1),
+                    _ => (self.caret + 1).min(self.ip.len()),
+                };
+                self.selected = false;
+                return;
+            }
+            Backspace | NumpadBackspace | Delete | NumpadClear => {
+                if self.selected || code == NumpadClear {
+                    self.ip.clear();
+                    self.caret = 0;
+                } else if code == Delete {
+                    if self.caret < self.ip.len() { self.ip.remove(self.caret); }
+                } else if self.caret > 0 {
+                    self.caret -= 1;
+                    self.ip.remove(self.caret);
+                }
+                self.selected = false;
+                self.invalid = false;
+                return;
+            }
             Digit0 | Numpad0 => '0', Digit1 | Numpad1 => '1', Digit2 | Numpad2 => '2',
             Digit3 | Numpad3 => '3', Digit4 | Numpad4 => '4', Digit5 | Numpad5 => '5',
             Digit6 | Numpad6 => '6', Digit7 | Numpad7 => '7', Digit8 | Numpad8 => '8',
             Digit9 | Numpad9 => '9', Period | NumpadDecimal | NumpadComma => '.', Semicolon => ':',
             _ => match text { Some(":" | "：") => ':', Some("." | "。") => '.', _ => return },
         };
-        if self.ip.len() < 21 && (c != ':' || !self.ip.contains(':')) { self.ip.push(c); }
+        if self.selected { self.ip.clear(); self.caret = 0; self.selected = false; }
+        if self.ip.len() < 21 && (c != ':' || !self.ip.contains(':')) {
+            self.ip.insert(self.caret, c);
+            self.caret += 1;
+            self.invalid = false;
+        }
     }
 
     fn join(&mut self) -> Option<LanRequest> {
-        use std::net::{Ipv4Addr, SocketAddrV4};
-        self.invalid = self.ip.parse::<Ipv4Addr>().is_err()
-            && !self.ip.parse::<SocketAddrV4>().is_ok_and(|a| a.port() != 0);
+        self.invalid = !valid_address(&self.ip);
+        self.focus(self.invalid);
         (!self.invalid).then(|| LanRequest::Join(self.ip.clone()))
     }
 
-    /// Modal: only act on a click released on the same button. No card, flare or game hotkeys pass through.
+    /// Press and release must belong to the same endpoint, not just the same row.
     pub fn listen(&mut self, s: &mut Screen, raw: &mut Raw, over: Option<Choice>, status: &LanStatus) -> Option<LanRequest> {
+        use KeyCode::*;
+        if raw.focus.read().any(|f| !f.focused) {
+            s.chosen = None;
+            self.focus(false);
+            return None;
+        }
+        let idle = matches!(status, LanStatus::Idle);
         let mut click = None;
         for b in raw.buttons.read().filter(|b| b.button == MouseButton::Left) {
-            if b.state == ButtonState::Pressed { s.chosen = over; }
-            else { click = s.chosen.take().filter(|c| Some(*c) == over); }
+            if b.state == ButtonState::Pressed {
+                s.chosen = over;
+                if over != Some(Choice::Address) { self.focus(false); }
+            } else {
+                click = s.chosen.take().filter(|c| Some(*c) == over);
+                if idle && click == Some(Choice::Address) { self.focus(true); }
+            }
         }
-        let modified = raw.held.any_pressed([KeyCode::AltLeft, KeyCode::AltRight, KeyCode::ControlLeft, KeyCode::ControlRight]);
-        for k in raw.keys.read().filter(|k| k.state == ButtonState::Pressed && !modified) {
+        if raw.held.any_pressed([AltLeft, AltRight]) { return self.action(status, click?); }
+        let ctrl = raw.held.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight]);
+        for k in raw.keys.read().filter(|k| k.state == ButtonState::Pressed) {
+            if ctrl {
+                if idle && self.focused {
+                    match k.key_code {
+                        KeyA => self.selected = !self.ip.is_empty(),
+                        Backspace | Delete => self.edit(NumpadClear, None),
+                        _ => {}
+                    }
+                }
+                continue;
+            }
             match k.key_code {
-                KeyCode::Escape if !k.repeat => click = Some(Choice::Back),
-                KeyCode::Enter | KeyCode::NumpadEnter if !k.repeat => click = Some(Choice::Join),
-                _ if matches!(status, LanStatus::Idle) => self.edit(k.key_code, k.text.as_deref()),
+                Escape if !k.repeat => {
+                    s.chosen = None;
+                    if self.focused { self.focus(false); return None; }
+                    return self.action(status, Choice::Back);
+                }
+                Tab if idle && !k.repeat => self.focus(!self.focused),
+                Enter | NumpadEnter if !k.repeat && (!idle || self.focused) => {
+                    s.chosen = None;
+                    return self.action(status, Choice::Join);
+                }
+                _ if idle && self.focused => self.edit(k.key_code, k.text.as_deref()),
                 _ => {}
             }
         }
-        if raw.focus.read().any(|f| !f.focused) { s.chosen = None; return None; }
         self.action(status, click?)
+    }
+
+    fn shown(&self) -> &[SocketAddrV4] {
+        self.rooms.chunks(PER_PAGE).nth(self.page).unwrap_or_default()
     }
 
     fn action(&mut self, status: &LanStatus, click: Choice) -> Option<LanRequest> {
         match (status, click) {
             (LanStatus::Idle, Choice::Host) => { self.invalid = false; self.page = 0; Some(LanRequest::Host) }
             (LanStatus::Idle, Choice::Join) => self.join(),
+            (LanStatus::Idle, Choice::Room(addr)) if self.shown().contains(&addr) => {
+                self.invalid = false;
+                Some(LanRequest::Join(addr.to_string()))
+            }
+            (LanStatus::Idle, Choice::MoreIps) => {
+                self.page = (self.page + 1) % self.rooms.len().div_ceil(PER_PAGE).max(1);
+                None
+            }
             (LanStatus::Reconnecting { host: false, .. }, Choice::Join) => Some(LanRequest::Retry),
             (LanStatus::Idle, Choice::Back) => { self.open = false; self.invalid = false; None }
             (LanStatus::Hosting(ips), Choice::MoreIps) => {
@@ -87,7 +178,8 @@ impl Lobby {
 
 /// Swap before `learn`, even if both seats are plants. The original screen owns the paused game’s
 /// hand, menu, tutorial and conversation; none of these can refer to indices in the other match.
-pub(super) fn sync(mut screen: ResMut<Screen>, mut solo: Local<Option<Screen>>, session: Res<Session>, lan: Res<Lan>, mut room: ResMut<Lobby>) {
+pub(super) fn sync(mut screen: ResMut<Screen>, mut solo: Local<Option<Screen>>, session: Res<Session>, lan: Res<Lan>,
+    mut room: ResMut<Lobby>, mut browser: Local<RoomBrowser>, preview: Option<Res<LobbyPreview>>, windows: Query<&Window>) {
     let s = &mut *screen;
     let online = session.game.mode.online;
     if online && solo.is_none() {
@@ -102,6 +194,21 @@ pub(super) fn sync(mut screen: ResMut<Screen>, mut solo: Local<Option<Screen>>, 
         previous.follow = s.follow;
         previous.learnt = s.learnt;
         *s = previous;
+    }
+    if preview.is_some() { room.open = true; }
+    let browsing = matches!(lan.status(), LanStatus::Idle) && room.visible(lan.status(), &session);
+    browser.poll(browsing && !cfg!(test) && preview.is_none() && !windows.is_empty());
+    if browsing {
+        let rooms = preview.as_ref().map_or_else(|| browser.rooms(), |p| p.0.as_slice());
+        if room.rooms != rooms {
+            room.rooms = rooms.to_vec();
+            room.page = room.page.min(rooms.len().saturating_sub(1) / PER_PAGE);
+        }
+        room.unavailable = browser.unavailable();
+    } else {
+        room.rooms.clear();
+        if room.focused { room.focus(false); }
+        if !matches!(lan.status(), LanStatus::Hosting(_)) { room.page = 0; }
     }
     let reconnecting = matches!(lan.status(), LanStatus::Reconnecting { .. });
     if room.reconnecting != reconnecting {
@@ -168,7 +275,8 @@ impl Lobby {
             LanStatus::Connecting(ip) => format!("join {ip}"),
             LanStatus::Reconnecting { seconds, host } => format!("retry {seconds} {host}"),
             LanStatus::Error(error) => format!("error {error}"),
-            _ => format!("edit {} {}", self.ip, self.invalid),
+            _ => format!("edit {} {} {} {} {} {} {} {} {} {:?}", self.compact, self.ip, self.focused, self.caret,
+                self.selected, self.invalid, self.unavailable, self.page, self.rooms.len(), self.shown()),
         }
     }
 
@@ -188,7 +296,7 @@ impl Lobby {
                         if ips.starts_with("请用") {
                             p.spawn(text(t, "未识别到内网地址，请检查网络或手动查看。", 24.0, RED));
                         } else {
-                            p.spawn(text(t, "请把同一局域网下的房间地址告诉对方", 24.0, CREAM));
+                            p.spawn(text(t, "让对方在大厅点击房间，或手动输入以下地址", 24.0, CREAM));
                         }
                         let pages = ips.lines().count().div_ceil(PER_PAGE).max(1);
                         let page = self.page % pages;
@@ -229,35 +337,115 @@ impl Lobby {
     }
 
     fn form(&self, p: &mut ChildSpawnerCommands, t: &Theme) {
-        p.spawn(text(t, "两台电脑连接同一局域网，配对后自动开局", 25.0, SOFT));
-        p.spawn(row(18.0)).with_children(|p| {
-            for (host, kind, name, color) in [(true, Kind::Pea, "植物 · 房主", LEAF), (false, Kind::Normal, "僵尸 · 加入方", LILAC)] {
-                let card = Node { width: px(378), padding: UiRect::all(px(18)), border: UiRect::all(px(2)), border_radius: round(), ..column(14.0) };
-                p.spawn((card, BackgroundColor(color.with_alpha(0.08)), BorderColor::all(color.with_alpha(0.48)))).with_children(|p| {
-                    p.spawn(row(12.0)).with_children(|p| {
-                        face(p, t, kind, 68.0);
-                        p.spawn(bold(t, name, 30.0, color));
-                    });
-                    let field = Node { width: percent(100), height: px(56), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border_radius: round(), ..default() };
-                    if host {
-                        p.spawn(field).with_child(text(t, "建房后分享本机地址", 25.0, CREAM));
-                        p.spawn(text(t, format!("默认端口  {PORT}  /  TCP"), 21.0, SOFT));
-                        button(p, t, Choice::Host, "创建房间", true);
-                    } else {
-                        let box_node = Node { border: UiRect::all(px(2)), ..field };
-                        p.spawn((box_node, BackgroundColor(DARK), BorderColor::all(if self.invalid { RED } else { LILAC }))).with_children(|p| {
-                            if self.ip.is_empty() { p.spawn(text(t, "直接键入房主 IP", 24.0, SOFT)); }
-                            else { p.spawn(text(t, format!("{}|", self.ip), 24.0, CREAM)); }
-                        });
-                        if self.invalid { p.spawn(text(t, "地址有误，例：192.168.1.8", 21.0, RED)); }
-                        else { p.spawn(text(t, "可加 :端口   退格删除   Del 清空", 20.0, SOFT)); }
-                        button(p, t, Choice::Join, "加入房间  回车", true);
-                    }
+        p.spawn(text(t, "两台电脑连接同一局域网，加入后自动开局", 24.0, SOFT));
+        let cards = if self.compact { column(20.0) } else { Node { align_items: AlignItems::Stretch, ..row(22.0) } };
+        p.spawn(cards).with_children(|p| {
+            let card = |width, color: Color, layout: Node| (
+                Node { width: px(width), padding: UiRect::all(px(20)), border: UiRect::all(px(2)), border_radius: round(), ..layout },
+                BackgroundColor(color.with_alpha(0.08)), BorderColor::all(color.with_alpha(0.46)),
+            );
+            let host = if self.compact { row(16.0) } else { column(20.0) };
+            let host = Node { justify_content: JustifyContent::Center, ..host };
+            p.spawn(card(if self.compact { 656.0 } else { 396.0 }, LEAF, host)).with_children(|p| {
+                face(p, t, Kind::Pea, if self.compact { 76.0 } else { 116.0 });
+                p.spawn(column(8.0)).with_children(|p| {
+                    p.spawn(bold(t, "植物 · 房主", 30.0, LEAF));
+                    p.spawn(text(t, "建房后等待对方加入", 24.0, CREAM));
                 });
+                button(p, t, Choice::Host, "创建房间", true);
+                if !self.compact { p.spawn(text(t, format!("默认端口  {PORT}"), 21.0, SOFT)); }
+            });
+            p.spawn(card(656.0, LILAC, column(14.0))).with_children(|p| {
+                self.discovery(p, t);
+                self.address_bar(p, t);
+            });
+        });
+        p.spawn(text(t, "普通夜 30 秒，契约夜 40 秒。选牌、签约和布阵共用计时。", 21.0, SOFT));
+        button(p, t, Choice::Back, "返回  Esc", false);
+    }
+
+    fn discovery(&self, p: &mut ChildSpawnerCommands, t: &Theme) {
+        p.spawn(Node { width: percent(100), justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
+            p.spawn(row(10.0)).with_children(|p| {
+                face(p, t, Kind::Normal, 60.0);
+                p.spawn(bold(t, "僵尸 · 加入方", 30.0, LILAC));
+            });
+            let count = self.rooms.len();
+            if count > 0 {
+                p.spawn(text(t, format!("发现 {count} 个房间"), 22.0, LEAF));
+                if count > PER_PAGE {
+                    let pages = count.div_ceil(PER_PAGE);
+                    p.spawn((Choice::MoreIps, Hot(Hit::Panel), plain_button(48.0)))
+                        .with_child(bold(t, format!("换页  {}/{pages}", self.page + 1), 21.0, CREAM));
+                }
+            } else if self.unavailable {
+                p.spawn(text(t, "自动搜索不可用", 22.0, RED));
+            } else {
+                p.spawn(text(t, "正在自动搜索…", 22.0, GOLD));
             }
         });
-        p.spawn(text(t, "普通夜共 30 秒，契约夜共 40 秒。选牌、签约与布阵共用计时，时间到即开战。", 22.0, SOFT));
-        button(p, t, Choice::Back, "返回  Esc", false);
+        // Keep the address bar still when rooms appear or expire during an edit.
+        let list = Node { width: percent(100), height: px(184), border_radius: round(), ..column(8.0) };
+        if self.rooms.is_empty() {
+            let list = Node { justify_content: JustifyContent::Center, ..list };
+            p.spawn((list, BackgroundColor(DARK))).with_children(|p| {
+                if self.unavailable {
+                    p.spawn(bold(t, "无法自动发现房间", 26.0, CREAM));
+                    p.spawn(text(t, "请检查网络，或在下方手动输入房主地址", 22.0, SOFT));
+                } else {
+                    p.spawn(bold(t, "暂未发现房间", 26.0, CREAM));
+                    p.spawn(text(t, "请对方创建房间，地址会自动出现在这里", 22.0, SOFT));
+                }
+            });
+        } else {
+            p.spawn(list).with_children(|p| {
+                for &addr in self.shown() {
+                    let line = Node { width: percent(100), height: px(56), padding: UiRect::horizontal(px(20)),
+                        border_radius: round(), justify_content: JustifyContent::SpaceBetween, ..row(12.0) };
+                    p.spawn((Choice::Room(addr), Hot(Hit::Panel), line, BackgroundColor(Color::srgb(0.26, 0.24, 0.44)))).with_children(|p| {
+                        p.spawn(bold(t, addr.to_string(), 26.0, CREAM));
+                        p.spawn(bold(t, "点击加入", 23.0, GOLD));
+                    });
+                }
+            });
+        }
+    }
+
+    fn address_bar(&self, p: &mut ChildSpawnerCommands, t: &Theme) {
+        let manual = Node { width: percent(100), padding: UiRect::top(px(12)), border: UiRect::top(px(2)), ..column(10.0) };
+        p.spawn((manual, BorderColor::all(LILAC.with_alpha(0.36)))).with_children(|p| {
+            p.spawn(Node { width: percent(100), justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
+                p.spawn(bold(t, "手动加入", 24.0, CREAM));
+                p.spawn(text(t, format!("默认端口 {PORT}，也可输入 IP:端口"), 20.0, SOFT));
+            });
+            p.spawn(Node { width: percent(100), ..row(14.0) }).with_children(|p| {
+                let rim = if self.focused { GOLD } else if self.invalid { RED } else { LILAC };
+                let field = Node { flex_grow: 1.0, height: px(64), padding: UiRect::horizontal(px(16)), border: UiRect::all(px(3)), border_radius: round(), ..row(0.0) };
+                p.spawn((Choice::Address, Hot(Hit::Panel), field, BackgroundColor(DARK), BorderColor::all(rim))).with_children(|p| {
+                    if self.selected {
+                        p.spawn((text(t, &self.ip, 26.0, INK), BackgroundColor(GOLD)));
+                    } else if self.focused {
+                        let (before, after) = self.ip.split_at(self.caret);
+                        if !before.is_empty() { p.spawn(text(t, before, 26.0, CREAM)); }
+                        p.spawn((Node { width: px(4), height: px(34), ..default() }, BackgroundColor(GOLD)));
+                        if !after.is_empty() { p.spawn(text(t, after, 26.0, CREAM)); }
+                    } else if self.ip.is_empty() {
+                        p.spawn(text(t, "点击输入房主 IP", 24.0, SOFT));
+                    } else {
+                        p.spawn(text(t, &self.ip, 26.0, CREAM));
+                    }
+                });
+                button(p, t, Choice::Join, "加入", true);
+            });
+            let (hint, color) = if self.invalid {
+                ("请输入有效的局域网地址，例如 192.168.1.8", RED)
+            } else if self.focused {
+                ("回车加入   方向键移动   退格删除   Esc 取消输入", GOLD)
+            } else {
+                ("未找到房间？点击输入框或按 Tab 手动填写", SOFT)
+            };
+            p.spawn(text(t, hint, 21.0, color));
+        });
     }
 }
 
@@ -282,8 +470,10 @@ mod tests {
         assert!(room.join().is_none() && room.invalid);
         for key in [Backspace, Digit4, Digit7, Numpad6, Digit3, Digit1] { room.edit(key, None); }
         assert!(matches!(room.join(), Some(LanRequest::Join(ip)) if ip == "10.0.0.2:47631"));
-        room.edit(Delete, None);
+        room.edit(NumpadClear, None);
         assert!(room.join().is_none() && room.ip.is_empty());
+        room.ip = "8.8.8.8".into();
+        assert!(room.join().is_none() && room.invalid);
     }
 
     // No renderer, socket or window. Swap the session just as the handshake and Leave do.
@@ -304,10 +494,128 @@ mod tests {
         app.world_mut().write_message(KeyboardInput { key_code, logical_key: Key::Escape, state: ButtonState::Pressed, text: None, repeat: false, window: Entity::PLACEHOLDER });
     }
 
+    fn target(app: &mut App, action: Choice) -> Entity {
+        use bevy::ui::{ComputedNode, ComputedStackIndex, UiGlobalTransform};
+        app.world_mut().spawn((action, Hot(Hit::Panel), ComputedNode { size: Vec2::splat(80.0), ..default() },
+            ComputedStackIndex(2), InheritedVisibility::VISIBLE, UiGlobalTransform::default())).id()
+    }
+
+    fn mouse(app: &mut App, state: ButtonState) {
+        app.world_mut().write_message(MouseButtonInput { button: MouseButton::Left, state, window: Entity::PLACEHOLDER });
+        app.update();
+    }
+
+    #[test]
+    fn manual_entry_owns_keys_only_until_blur_and_cancels_before_back() {
+        use KeyCode::*;
+        let mut app = fixture();
+        app.world_mut().resource_mut::<Lobby>().open = true;
+        let field = target(&mut app, Choice::Address);
+        mouse(&mut app, ButtonState::Pressed);
+        mouse(&mut app, ButtonState::Released);
+        assert!(app.world().resource::<Lobby>().focused);
+        for key in [Digit1, Digit2, Digit3, ArrowLeft, Delete, Home, ArrowRight, Digit4] { tap(&mut app, key); }
+        app.update();
+        assert_eq!(app.world().resource::<Lobby>().ip, "142");
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(ControlLeft);
+        tap(&mut app, KeyA);
+        app.update();
+        assert!(app.world().resource::<Lobby>().selected);
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(ControlLeft);
+        for key in [Digit1, Digit0, Period, Digit0, Period, Digit0, Period, Numpad3] { tap(&mut app, key); }
+        app.update();
+        assert_eq!(app.world().resource::<Lobby>().ip, "10.0.0.3");
+        app.world_mut().entity_mut(field).remove::<Choice>();
+        mouse(&mut app, ButtonState::Pressed);
+        mouse(&mut app, ButtonState::Released);
+        tap(&mut app, Backspace);
+        tap(&mut app, Enter);
+        app.update();
+        assert!(!app.world().resource::<Lobby>().focused);
+        assert_eq!(app.world().resource::<Lobby>().ip, "10.0.0.3");
+        tap(&mut app, Tab);
+        app.update();
+        app.world_mut().write_message(WindowFocused { window: Entity::PLACEHOLDER, focused: false });
+        tap(&mut app, Enter);
+        app.update();
+        assert!(!app.world().resource::<Lobby>().focused);
+        assert!(app.world().resource::<Messages<LanRequest>>().is_empty());
+        tap(&mut app, Tab);
+        tap(&mut app, Escape);
+        app.update();
+        assert!(app.world().resource::<Lobby>().open && !app.world().resource::<Lobby>().focused);
+        tap(&mut app, Escape);
+        app.update();
+        assert!(!app.world().resource::<Lobby>().open);
+        assert!(app.world().resource::<Messages<Order>>().is_empty());
+    }
+
+    #[test]
+    fn discovery_refresh_cannot_retarget_a_click_or_join_an_expired_room() {
+        let mut app = fixture();
+        let a = "10.0.0.2:47631".parse().unwrap();
+        let b = "10.0.0.3:47632".parse().unwrap();
+        app.insert_resource(LobbyPreview(vec![a, b])).update();
+        let row = target(&mut app, Choice::Room(a));
+        mouse(&mut app, ButtonState::Pressed);
+        app.insert_resource(LobbyPreview(vec![b]));
+        app.world_mut().entity_mut(row).insert(Choice::Room(b));
+        mouse(&mut app, ButtonState::Released);
+        assert!(app.world().resource::<Messages<LanRequest>>().is_empty());
+        mouse(&mut app, ButtonState::Pressed);
+        app.insert_resource(LobbyPreview(vec![]));
+        mouse(&mut app, ButtonState::Released);
+        assert!(app.world().resource::<Messages<LanRequest>>().is_empty());
+        app.insert_resource(LobbyPreview(vec![b]));
+        mouse(&mut app, ButtonState::Pressed);
+        mouse(&mut app, ButtonState::Released);
+        let mut requests = app.world_mut().resource_mut::<Messages<LanRequest>>();
+        assert_eq!(requests.len(), 1);
+        assert!(matches!(requests.drain().next(), Some(LanRequest::Join(ip)) if ip == b.to_string()));
+    }
+
+    #[test]
+    fn discovery_uses_pages_and_shrinks_back_to_a_valid_page() {
+        let mut app = fixture();
+        let rooms: Vec<_> = (1..=7).map(|n| SocketAddrV4::new([192, 168, 1, n].into(), PORT)).collect();
+        app.insert_resource(LobbyPreview(rooms.clone())).update();
+        {
+            let mut room = app.world_mut().resource_mut::<Lobby>();
+            assert_eq!(room.shown(), &rooms[..3]);
+            let first = room.signature(&LanStatus::Idle);
+            room.action(&LanStatus::Idle, Choice::MoreIps);
+            assert_ne!(first, room.signature(&LanStatus::Idle));
+            assert_eq!(room.shown(), &rooms[3..6]);
+            room.action(&LanStatus::Idle, Choice::MoreIps);
+            assert_eq!(room.shown(), &rooms[6..]);
+            assert!(room.action(&LanStatus::Idle, Choice::Room(rooms[0])).is_none());
+        }
+        app.insert_resource(LobbyPreview(rooms[..2].to_vec())).update();
+        assert_eq!(app.world().resource::<Lobby>().shown(), &rooms[..2]);
+    }
+
+    #[test]
+    fn lobby_layout_switches_for_portrait_without_stale_controls() {
+        let mut room = Lobby::default();
+        let idle = LanStatus::Idle;
+        let wide = room.signature(&idle);
+        for (w, h, compact) in [(1920., 1080., false), (1024., 768., false), (760., 720., true), (480., 854., true)] {
+            let scale = room.fit(Vec2::new(w, h));
+            assert_eq!(compact, room.compact);
+            assert_eq!(compact, room.signature(&idle) != wide);
+            let (width, height) = if compact { (716., 1000.) } else { (1134., 840.) };
+            assert!(width * scale < w && height * scale < h);
+        }
+    }
+
     #[test]
     fn lobby_consumes_card_keys_and_never_submits_on_alt_enter() {
         let mut app = fixture();
         app.world_mut().resource_mut::<Lobby>().open = true;
+        for code in [KeyCode::Digit1, KeyCode::Period, KeyCode::F1, KeyCode::KeyP] { tap(&mut app, code); }
+        app.update();
+        assert!(app.world().resource::<Lobby>().ip.is_empty());
+        tap(&mut app, KeyCode::Tab);
         for code in [KeyCode::Digit1, KeyCode::Period, KeyCode::F1, KeyCode::KeyP] { tap(&mut app, code); }
         app.update();
         assert_eq!(app.world().resource::<Lobby>().ip, "1.");

@@ -18,6 +18,7 @@ mod report;
 pub mod kit;
 pub mod wardrobe;
 pub use hud::Parts;
+pub use lan::LobbyPreview;
 
 use crate::desk::{Bars, Desk, cell_at, foe_id, sale_quote, to_toys};
 use crate::seat::Seat;
@@ -36,7 +37,7 @@ use std::collections::BTreeMap;
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub enum Choice {
     Continue, Again, OtherSide, Play(Side), Flare(u8), Follow, Trainer,
-    Lan, Host, Join, Back, MoreIps, Leave, Menu,
+    Lan, Host, Join, Back, MoreIps, Leave, Menu, Address, Room(std::net::SocketAddrV4),
     Outfit(wardrobe::Action),
     Report, ReportClose, ReportPage(i8), ReportSort(u8),
     Pact(pacts::Action),
@@ -444,7 +445,7 @@ fn listen(mut s: ResMut<Screen>, mut session: ResMut<Session>, mut pointer: ResM
                         Choice::Outfit(wardrobe::Action::Open) => { if let Some(w) = wardrobe.as_deref() { s.outfits = Some(wardrobe::Panel::open(w, session.me)); } break; }
                         Choice::Outfit(_) => {}
                         Choice::Leave if online => { leaving = true; break; }
-                        Choice::Host | Choice::Join | Choice::MoreIps | Choice::Back | Choice::Leave => {}
+                        Choice::Host | Choice::Join | Choice::MoreIps | Choice::Back | Choice::Leave | Choice::Address | Choice::Room(_) => {}
                         Choice::Report | Choice::ReportClose | Choice::ReportPage(_) | Choice::ReportSort(_) => {}
                         Choice::Pact(_) => {} // captured before dispatching to the hand
                         Choice::Bond(_) | Choice::Tier(..) | Choice::Sheet(_) | Choice::Shelf(_) => s.bonds.click(c),
@@ -685,8 +686,16 @@ fn learn(mut s: ResMut<Screen>, session: Res<Session>, merges: Res<Merges>, mut 
 }
 
 /// 1920x1080 is the measure; small windows keep the text readable.
-fn fit(eye: Query<&Camera, With<GameEye>>, s: Res<Screen>, session: Res<Session>, mut scale: ResMut<UiScale>, mut strip: ResMut<Strip>, mut wish: ResMut<CameraWish>) {
+fn fit(eye: Query<&Camera, With<GameEye>>, s: Res<Screen>, session: Res<Session>, net: Res<Lan>, mut room: ResMut<lan::Lobby>,
+    mut scale: ResMut<UiScale>, mut strip: ResMut<Strip>, mut wish: ResMut<CameraWish>) {
     let Some(size) = eye.single().ok().and_then(|c| c.logical_viewport_size()) else { return };
+    if room.visible(net.status(), &session) {
+        if size.min_element() > 0.0 {
+            let k = room.fit(size);
+            if scale.0 != k { scale.0 = k; }
+        }
+        return;
+    }
     let mut k = (size.x / 1920.0).min(size.y / 1080.0).max(0.8);
     // Keep all modal actions on screen even on a small, high-DPI laptop.
     if s.asking || s.seat.hands.menu() || session.game.mode.online || bonds::visible(&s, &session) || pacts::modal(&s, &session) || matches!(session.phase(), Stage::Plan | Stage::Settle | Stage::Over) {

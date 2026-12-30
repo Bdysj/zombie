@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "garden-desktop"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "tao",
  "windows-sys 0.61.2",

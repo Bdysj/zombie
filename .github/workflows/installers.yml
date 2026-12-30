@@ -1,5 +1,5 @@
 name: Night Garden installers
-run-name: Night Garden 0.6.0 · ${{ github.ref_name }}
+run-name: Night Garden 0.6.1 · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: "0.6.0"
+  VERSION: "0.6.1"
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_RELEASE_LTO: "false"
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"

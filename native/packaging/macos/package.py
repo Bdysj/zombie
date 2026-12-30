@@ -1,6 +1,6 @@
 """Build the two Apple Silicon apps and a verified DMG from fresh release binaries.
 Run from the repository root after the native client (ship), pack and gardenctl builds:
-python3 native/packaging/macos/package.py --version 0.6.0 --output dist
+python3 native/packaging/macos/package.py --version 0.6.1 --output dist
 Requires Xcode command line tools and the official arm64 Node 22+ distribution.
 """
 import argparse
