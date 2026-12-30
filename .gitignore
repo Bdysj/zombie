@@ -1,2 +1,14 @@
 .DS_Store
-.playwright-cli/
+__pycache__/
+*.pyc
+/art/ui/mockups/node_modules/
+/dist/
+/native/管理数据/
+/native/garden.json
+/native/skins.json
+/native/console/desktop/mac/.mac-build/
+*.app/
+.env
+.env.*
+*.pfx
+*.p12

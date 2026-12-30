@@ -1,0 +1,24 @@
+[package]
+name = "ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["screen"]
+# everything that draws; without it the crate is plain logic and tests build in seconds
+screen = ["dep:bevy", "dep:stage", "dep:play"]
+
+[dependencies]
+sim.workspace = true
+bevy = { workspace = true, optional = true }
+stage = { workspace = true, optional = true }
+play = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
+image.workspace = true
+
+[[example]]
+name = "player"
+required-features = ["screen"]

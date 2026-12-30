@@ -1,0 +1,1 @@
+{"version": 1, "attack": {"hits": [10]}, "cast": {"hits": [100], "windup": [8, 74], "brace": [74, 83], "dash": [86, 98]}, "ultimate": {"hold": [20, 32], "loop": [32, 88], "hits": [66], "pull": [32, 52], "dash": [56, 64], "ram": [66, 70]}}

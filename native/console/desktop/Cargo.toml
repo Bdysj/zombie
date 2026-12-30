@@ -1,0 +1,19 @@
+[package]
+name = "garden-desktop"
+version = "0.6.0"
+edition = "2021"
+publish = false
+
+# Intentionally isolated: building a desktop console does not rebuild Bevy.
+[workspace]
+
+[dependencies]
+tao = { version = "=0.38.0", default-features = false, features = ["rwh_06"] }
+wry = { version = "=0.58.2", default-features = false, features = ["os-webview"] }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_UI_WindowsAndMessaging",
+  "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"
+] }
+
+[profile.release]
+strip = true

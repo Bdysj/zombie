@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <title>夜光花园 · 战斗管理中心</title>
+  <link rel="icon" type="image/png" href="/logo.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/providers.css">
+  <link rel="stylesheet" href="/workbench.css">
+  <link rel="stylesheet" href="/skins.css">
+  <link rel="stylesheet" href="/studio.css">
+  <script defer src="/providers.js"></script>
+  <script defer src="/workbench.js"></script>
+  <script defer src="/skins.js"></script>
+  <script defer src="/studio.js"></script>
+  <link rel="stylesheet" href="/designer.css">
+  <link rel="stylesheet" href="/council.css">
+  <script defer src="/council.js"></script>
+  <script defer src="/designer.js"></script>
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <div id="shell">
+    <aside id="rail">
+      <div class="brand">
+        <img width="44" height="44" alt="" src="/logo.png">
+        <div><strong>夜光花园</strong><small>战斗管理中心</small></div>
+      </div>
+      <nav id="nav" aria-label="管理页面"></nav>
+      <section class="rail-foot"><div><i class="lamp"></i>本机工作区</div><small id="revision">正在连接…</small></section>
+    </aside>
+    <div id="desk">
+      <header id="top">
+        <div class="way"><span id="group"></span><span class="sep">/</span><strong id="pageTitle">配置中心</strong></div>
+        <div class="row actions"><span id="state"></span><div id="tools" class="row"></div></div>
+      </header>
+      <div id="messages" aria-live="polite"></div>
+      <main id="main" tabindex="-1"><div class="boot-screen"><img width="92" height="92" alt="" src="/logo.png"><strong>夜光花园</strong><div class="loader"></div>正在准备角色、技能与战斗规则…</div></main>
+    </div>
+  </div>
+  <div id="busy" hidden role="status"><div class="loader"></div><span id="task"></span></div>
+  <dialog id="ask" aria-labelledby="question"><h2 id="question"></h2><p id="details"></p><div class="row end" id="choice"></div></dialog>
+  <noscript>管理中心需要启用 JavaScript 才能使用。</noscript>
+</body>
+</html>

@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+members = ["crates/cook", "crates/stage", "crates/play", "crates/ui", "crates/client"]
+# rules owns crates/sim: it has its own Cargo.lock and target folder, so test runs never wait for a client build.
+exclude = ["crates/sim", "vendor/bevy_pbr", "vendor/wgpu-hal"]
+
+[workspace.package]
+version = "0.6.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = ["default_app", "std", "bevy_winit", "multi_threaded", "3d_bevy_render", "ui_api", "ui_bevy_render", "scene", "custom_cursor"] }
+cook = { path = "crates/cook" }
+stage = { path = "crates/stage" }
+play = { path = "crates/play" }
+ui = { path = "crates/ui" }
+sim = { path = "crates/sim" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# Backport of bevyengine/bevy#25815. Why, and how to remove it: docs/bevy-patch.md
+[patch.crates-io]
+bevy_pbr = { path = "vendor/bevy_pbr" }
+# only adds log lines with the real Vulkan error, see docs/bevy-patch.md
+wgpu-hal = { path = "vendor/wgpu-hal" }
+
+# Daily work: cargo run -p client --profile fast
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+# Shipping build
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

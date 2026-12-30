@@ -1,0 +1,133 @@
+name: Night Garden installers
+run-name: Night Garden 0.6.0 · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/installers.yml"
+      - "native/**"
+      - "art/out/**"
+      - "art/ui/out/**"
+      - "art/ui/fonts/**"
+
+permissions:
+  contents: read
+
+env:
+  VERSION: "0.6.0"
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  PYTHONUTF8: "1"
+
+jobs:
+  windows:
+    name: Windows x64 · EXE
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          architecture: x64
+      - name: Prepare Rust and installer toolchain
+        shell: pwsh
+        run: |
+          rustup default stable
+          if ($LASTEXITCODE) { throw "Rust not available" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --version=6.4.3 -y --no-progress
+            if ($LASTEXITCODE) { throw "Inno Setup unavailable" }
+          }
+          if (!(Test-Path $iscc)) { throw "ISCC.exe missing" }
+          $bin = Join-Path (rustc --print sysroot) "lib/rustlib/x86_64-pc-windows-msvc/bin"
+          $bin >> $env:GITHUB_PATH
+      - name: Fetch locked dependencies for the offline packer
+        working-directory: native
+        shell: pwsh
+        run: |
+          foreach ($manifest in "Cargo.toml","crates/sim/Cargo.toml","console/desktop/Cargo.toml") {
+            cargo fetch --locked --manifest-path $manifest
+            if ($LASTEXITCODE) { throw "Dependency fetch failed: $manifest" }
+          }
+      - name: Assemble game and editor, then compile installer
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist"
+          $node = node -p process.execPath
+          $license = Join-Path (Split-Path $node) "LICENSE"
+          if (!(Test-Path $license)) {
+            $license = Join-Path $env:RUNNER_TEMP "Node-LICENSE"
+            Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$(node -v)/LICENSE" -OutFile $license
+          }
+          python -B native/release.py $out --node $node --license $license
+          if ($LASTEXITCODE) { throw "Windows packaging failed" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DReleaseDir=$out" "/O$out" native/packaging/windows/setup.iss
+          if ($LASTEXITCODE) { throw "Installer compilation failed" }
+      - name: Verify silent install, upgrade and uninstall
+        shell: pwsh
+        run: |
+          ./native/packaging/windows/verify.ps1 -ReleaseDir "$env:GITHUB_WORKSPACE/dist"
+          $exe = "NightGarden-$env:VERSION-windows-x64-setup.exe"
+          $hash = (Get-FileHash -LiteralPath "dist/$exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $exe" | Set-Content "dist/$exe.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightGarden-${{ env.VERSION }}-windows-x64
+          path: |
+            dist/NightGarden-${{ env.VERSION }}-windows-x64-setup.exe
+            dist/NightGarden-${{ env.VERSION }}-windows-x64-setup.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    name: macOS Apple Silicon · DMG
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          architecture: arm64
+      - name: Build native game, asset packer and rules editor
+        working-directory: native
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          rustup default stable
+          cargo build --release --locked --manifest-path crates/sim/Cargo.toml --bin gardenctl
+          cargo build --release --locked -p cook --bin pack
+          cargo build --release --locked -p client --features ship
+      - name: Bundle apps and verify disk image
+        run: |
+          set -euo pipefail
+          node_root="$(dirname "$(dirname "$(node -p process.execPath)")")"
+          license="$node_root/LICENSE"
+          if [[ ! -s "$license" ]]; then
+            license="$RUNNER_TEMP/Node-LICENSE"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/nodejs/node/$(node -v)/LICENSE" -o "$license"
+          fi
+          python3 native/packaging/macos/package.py --version "$VERSION" --output dist --node-license "$license"
+          cd dist
+          dmg="NightGarden-$VERSION-macos-arm64.dmg"
+          hdiutil verify "$dmg"
+          shasum -a 256 "$dmg" > "$dmg.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightGarden-${{ env.VERSION }}-macos-arm64
+          path: |
+            dist/NightGarden-${{ env.VERSION }}-macos-arm64.dmg
+            dist/NightGarden-${{ env.VERSION }}-macos-arm64.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0

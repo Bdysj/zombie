@@ -1,0 +1,25 @@
+[package]
+name = "client"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "zombie"
+path = "src/main.rs"
+
+[features]
+# the version for players: no console window, own data folder
+ship = ["stage/ship"]
+# faster relinking while working: cargo run -p client --features dev
+dev = ["bevy/dynamic_linking"]
+
+[dependencies]
+bevy.workspace = true
+stage.workspace = true
+play.workspace = true
+ui.workspace = true
+cook.workspace = true
+serde_json.workspace = true
+winit = { version = "=0.30.13", default-features = false }
+image.workspace = true

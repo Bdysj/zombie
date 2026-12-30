@@ -1,2 +1,11 @@
-/start.sh text eol=lf
-/stop.sh text eol=lf
+*.command text eol=lf
+*.glb binary
+*.png binary
+*.ttf binary
+*.icns binary
+*.res binary
+*.rgba binary
+*.ktx2 binary
+*.iss text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf

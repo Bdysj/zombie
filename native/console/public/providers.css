@@ -1,0 +1,27 @@
+.pv-page,.pv-panel,.pv-picker,.pv-profiles,.pv-card {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
+.pv-page {max-width:1240px;margin:0 auto}
+.pv-layout {display:grid;grid-template-columns:minmax(235px,.7fr) minmax(0,1.5fr);align-items:start;gap:var(--gap);margin-top:10px}
+.pv-panel {padding:clamp(15px,1.8vw,25px);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);gap:18px}
+.pv-rail,.pv-checks,.pv-pair {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.pv-panel>.pv-rail:first-child,.pv-card>.pv-rail,.pv-picker>.pv-rail {justify-content:space-between}
+.pv-pair {align-items:flex-start;gap:14px}
+.pv-pair>.field {flex:1 1 165px;min-width:0}
+.pv-panel .field {display:grid;gap:6px;min-width:0;margin:0}
+.pv-panel strong {white-space:normal;overflow-wrap:anywhere}
+.pv-panel h2 {font-size:16px;margin:0}
+.pv-card {background:var(--field);font-weight:400;text-align:left;padding:13px 14px;gap:4px;width:100%;white-space:normal}
+.pv-card[aria-pressed=true] {border-color:var(--mint);background:#16352f}
+.pv-card[aria-pressed=true] strong,.pv-status.ok {color:var(--mint)}
+.pv-badge {color:var(--mint);border:1px solid #476f61;background:#19382e;font-size:12px;padding:2px 9px;border-radius:20px}
+.pv-note {font-size:12px;line-height:1.65;color:var(--soft);overflow-wrap:anywhere;white-space:normal}
+.pv-checks {gap:14px}
+.pv-checks label {display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-size:13px}
+.pv-checks input {margin:0;accent-color:var(--mint)}
+.pv-alert,.pv-status.warn {color:var(--gold)}
+.pv-status {overflow-wrap:anywhere;font-size:13px;margin:0;background:var(--field);border-radius:8px;padding:10px 13px}
+.pv-status.err {color:var(--coral)}
+.pv-status:empty {display:none}
+.pv-picker {background:var(--field);border:1px solid var(--line);padding:12px 14px;border-radius:10px;gap:7px}
+.pv-picker>.pv-rail>select,.pv-picker>.pv-rail>.pv-note {flex:1 1 138px;min-width:0}
+.pv-picker .compact {margin:0}
+@media(max-width:980px){.pv-layout{grid-template-columns:minmax(0,1fr)}.pv-profiles{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}}
