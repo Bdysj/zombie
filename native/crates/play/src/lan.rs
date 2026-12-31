@@ -1,5 +1,6 @@
 //! Two human seats, one clock. The guest never predicts a command or steps on
 //! its own clock. It replies once per host tick; only the host assembles ticks.
+mod deal;
 mod discovery;
 mod recovery;
 #[cfg(test)]
@@ -8,6 +9,7 @@ mod wire;
 
 use crate::{Order, Refused, STEP, Session, small_decks};
 use bevy::prelude::*;
+use deal::Deal;
 pub use discovery::RoomBrowser;
 use recovery::Recovery;
 use sim::{
@@ -31,9 +33,9 @@ const DESYNC: &str = "双方对局不同步，请重新连接";
 
 pub const PORT: u16 = 47631;
 // Shared by discovery and TCP. Bump for incompatible wire or simulation changes.
-const PROTOCOL: u8 = 9;
+const PROTOCOL: u8 = 10;
 const INVALID: &str = "收到无效的联机数据";
-const INCOMPATIBLE: &str = "游戏版本或战斗配置不同，请保持一致";
+const INCOMPATIBLE: &str = "游戏版本不同，请双方更新到同一版本";
 const CONNECT_FAILED: &str = "连接失败，请检查房主地址和网络";
 type Failure = &'static str;
 
@@ -74,6 +76,7 @@ enum State {
     Listening(discovery::Room),
     Connecting(JoinHandle<io::Result<TcpStream>>),
     Handshake(Channel, Option<u64>, Ticket),
+    Dealing(Deal),
     Playing(Peer),
 }
 
@@ -101,8 +104,13 @@ pub fn valid_address(text: &str) -> bool {
     address(text).is_ok()
 }
 
+/// The program only: a different profile is fine, because the guest borrows the host's.
 fn version() -> u64 {
-    hash(format!("Night-LAN/{PROTOCOL} {:?} {:?}", Session::mark(), small_decks()).as_bytes())
+    static VERSION: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *VERSION.get_or_init(|| {
+        let built_in = crate::fingerprint(&sim::Rules::default());
+        hash(format!("Night-LAN/{PROTOCOL} {built_in} {:?}", small_decks()).as_bytes())
+    })
 }
 
 pub(super) fn requests(mut messages: MessageReader<LanRequest>, mut lan: ResMut<Lan>, mut s: ResMut<Session>) {
@@ -271,15 +279,21 @@ impl Lan {
                 if theirs == [0; 16] {
                     return Err(INVALID);
                 }
-                let addr = link.peer()?;
                 let (me, seed) = match (*seed, host_seed) {
                     (Some(n), None) => (Side::Plants, n),
                     (None, Some(n)) => (Side::Zombies, n),
                     _ => return Err(INVALID),
                 };
-                let online = Session::start(seed, me, Mode::ONLINE, [None, None], events);
-                self.offline = Some(Box::new(std::mem::replace(s, online)));
                 let Some(State::Handshake(link, _, mine)) = self.state.take() else { unreachable!() };
+                self.state = Some(State::Dealing(Deal::new(link, me, seed, [mine, theirs], &s.rules)?));
+                return Ok(());
+            }
+            Some(State::Dealing(deal)) => {
+                let Some(rules) = deal.pump(&s.rules)? else { return Ok(()) };
+                let Some(State::Dealing(Deal { link, addr, me, seed, mine, theirs, .. })) = self.state.take() else { unreachable!() };
+                let online = Session::start(rules, seed, me, Mode::ONLINE, [None, None], events);
+                // Leaving swaps this back, and with it the player's own rules.
+                self.offline = Some(Box::new(std::mem::replace(s, online)));
                 self.state = Some(State::Playing(Peer {
                     link,
                     addr,

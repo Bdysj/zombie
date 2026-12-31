@@ -591,7 +591,7 @@ fn addresses_enforce_lan_and_host_cancel_releases_socket() {
 #[test]
 fn incompatible_version_and_oversized_packet_fail_closed() {
     let mut packet = vec![];
-    let previous = hash(format!("Night-LAN/4 {:?} {:?}", Session::mark(), small_decks()).as_bytes());
+    let previous = hash(format!("Night-LAN/9 {:?} {:?}", Session::mark(), small_decks()).as_bytes());
     Packet::Hello { version: previous, host_seed: None, ticket: [0; 16] }.enc(&mut packet);
     let frame = |packet: &[u8]| {
         let mut framed = (packet.len() as u16).to_le_bytes().to_vec();
@@ -799,5 +799,91 @@ fn distant_duels_close_and_land_hits_on_both_peers() {
             }
         }
         assert!(hit, "{zombie:?} never reached {plant:?}");
+    }
+}
+
+fn tuned(edit: impl FnOnce(&mut sim::tactics::Config)) -> sim::Rules {
+    let mut cfg = sim::tactics::Config::factory();
+    edit(&mut cfg);
+    cfg.rules().unwrap()
+}
+
+fn attack(cfg: &mut sim::tactics::Config, kind: sim::Kind, value: i32) {
+    cfg.units.iter_mut().find(|u| u.kind == kind.id()).unwrap().atk = value;
+}
+
+#[test]
+fn room_uses_host_rules_silently_and_leaving_restores_each_players_own() {
+    use sim::Kind::*;
+    let plants = tuned(|c| { attack(c, Pea, 88); c.bonds[0].name = "房主的羁绊".into(); c.flares[0].duration += 30; });
+    let zombies = tuned(|c| { attack(c, Pea, 1); attack(c, Normal, 77); c.pacts.pop(); });
+    let (mut a, mut b) = (Seat::new(Side::Plants), Seat::new(Side::Zombies));
+    a.s.rules = plants.clone();
+    b.s.rules = zombies.clone();
+    // Whoever opens the room decides, whatever the other seat has published.
+    {
+        let (mut host, mut guest, room) = (&mut a, &mut b, &plants);
+        connect(&mut host, &mut guest);
+        assert!(host.s.rules == *room && guest.s.rules == *room);
+        assert_eq!(guest.lan.status(), &LanStatus::Playing, "no notice of any kind");
+        for seat in [&mut host, &mut guest] {
+            seat.s.game.players[0].hand[0] = Pea;
+            seat.s.game.players[1].hand[0] = Normal;
+        }
+        for (seat, cell) in [(&mut host, Cell::new(1, 4)), (&mut guest, Cell::new(1, 4))] {
+            seat.plan(Cmd::Play { card: 0, cell });
+            seat.plan(Cmd::Ready);
+        }
+        while host.s.phase() != Phase::Fight { step(&mut host, &mut guest); }
+        assert_eq!(guest.s.battle().unwrap().hash(), host.s.battle().unwrap().hash());
+        for _ in 0..60 { step(&mut host, &mut guest); }
+        // Reconnecting must not compare the two local profiles either.
+        cut(&mut host, &mut guest);
+        recover(&mut host, &mut guest);
+        assert!(guest.s.rules == *room);
+        while host.s.game.night == 1 { step(&mut host, &mut guest); }
+        guest.request(LanRequest::Leave);
+        until(|| { host.pump(0.); matches!(host.lan.status(), LanStatus::Error(_)) });
+        host.request(LanRequest::Leave);
+    }
+    assert!(a.s.rules == plants && b.s.rules == zombies);
+    assert!(!a.s.game.mode.online && !b.s.game.mode.online);
+    connect(&mut b, &mut a);
+    assert!(a.s.rules == zombies && b.s.rules == zombies);
+    step(&mut b, &mut a);
+    // Losing the host for good also gives the guest its own numbers back.
+    cut(&mut b, &mut a);
+    a.lan.recovery.as_mut().unwrap().expire();
+    a.pump(0.);
+    assert!(matches!(a.lan.status(), LanStatus::Error(_)));
+    a.request(LanRequest::Leave);
+    assert!(a.s.rules == plants);
+}
+
+#[test]
+fn guest_refuses_forged_or_endless_profiles_and_keeps_its_own() {
+    let good = sim::tactics::Config::factory().json();
+    let absurd = good.replacen("\"atk\":", "\"atk\":9", 1).into_bytes();
+    for (body, finish) in [(b"{broken}".to_vec(), true), (absurd, true), (good.into_bytes(), true), (vec![b' '; 2 << 20], false)] {
+        let mut guest = Seat::new(Side::Zombies);
+        let own = guest.s.save();
+        let rules = guest.s.rules.clone();
+        let fake = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        guest.request(LanRequest::Join(fake.local_addr().unwrap().to_string()));
+        let mut link = Channel::new(fake.accept().unwrap().0).unwrap();
+        link.send(Packet::Hello { version: version(), host_seed: Some(5), ticket: [1; 16] }).unwrap();
+        link.send(Packet::Profile(42)).unwrap(); // even a valid profile has another fingerprint
+        let mut parts = body.chunks(1000).peekable();
+        until(|| {
+            while link.roomy() && let Some(part) = parts.next() {
+                link.send(Packet::Part { last: finish && parts.peek().is_none(), bytes: part.to_vec() }).unwrap();
+            }
+            let _ = link.flush();
+            guest.pump(0.);
+            matches!(guest.lan.status(), LanStatus::Error(_))
+        });
+        assert_eq!(guest.lan.status(), &LanStatus::Error(INVALID.into()));
+        guest.request(LanRequest::Leave);
+        assert!(guest.s.rules == rules && guest.s.save() == own);
     }
 }

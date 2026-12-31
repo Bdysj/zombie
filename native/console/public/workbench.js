@@ -103,7 +103,8 @@
     function idle(){sync.textContent="打开 3D 工作台";status.textContent="试验独立运行，不覆盖正式存档。";}
     function updateStatus(){api("workbench",{op:"status"}).then(display).catch(e=>status.textContent=e.message);} 
     function display(v){
-      if(!v.available){sync.disabled=true;status.textContent="需要完整版 Windows 游戏才能开启 3D；本页可布阵、保存和对照。";return;}
+      if(!v.available){sync.disabled=true;status.textContent=v.issue||"未找到游戏，仍可保存布阵和运行对照。";return;}
+      sync.disabled=false;
       if(!v.running){idle();if(v.issue)status.textContent=v.issue;return;}
       sync.textContent="同步到 3D 工作台";status.textContent=`工作台已运行 · 当前通道 ${v.version}`;
     }

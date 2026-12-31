@@ -63,6 +63,9 @@ test("本机隔离、只提供前端静态资源、只读预览",async t=>{
   assert.equal((await fetch(base+"/server.mjs")).status,404);
   assert.equal((await fetch(base+"/garden.json")).status,404);
   await call("state",undefined,403,{Origin:"https://outside.invalid"});
+  await call("workbench",{op:"status"},403,{Origin:"null"});
+  await call("workbench",{op:"status"},403,{"X-Garden-Token":"invalid"});
+  await call("workbench",{op:"status"});
   await call("history",{id:"../data"},404);
   const homepage=await fetch(base);assert.match(await homepage.text(),/战斗管理中心/);
   for(const path of ["app.js","style.css"]) assert.equal((await fetch(`${base}/${path}`)).status,200);

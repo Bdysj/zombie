@@ -1,6 +1,6 @@
 """Build the two Apple Silicon apps and a verified DMG from fresh release binaries.
 Run from the repository root after the native client (ship), pack and gardenctl builds:
-python3 native/packaging/macos/package.py --version 0.6.1 --output dist
+python3 native/packaging/macos/package.py --version 0.6.2 --output dist
 Requires Xcode command line tools and the official arm64 Node 22+ distribution.
 """
 import argparse
@@ -141,9 +141,84 @@ def manager(stage, version, node, license_path, game_res):
         if src == CTL:
             run("codesign", "--force", "--sign", "-", "--timestamp=none", dest)
         run("codesign", "--verify", "--strict", dest)
-    run(bin_dir / "node", "--input-type=module", "-e", "await import(process.argv[1])",
-        (res / "server.mjs").as_uri())
     sign(app, version, plistlib.loads((DESKTOP / "mac/Info.plist").read_bytes()))
+    smoke_test(stage, bin_dir, res)
+
+
+def smoke_test(stage, bin_dir, res):
+    # Exercise signed release files without opening Cocoa, WebKit or a GPU device.
+    game = stage / "夜光花园.app/Contents/MacOS/zombie"
+    for binary in (game, bin_dir / "Garden", bin_dir / "node", res / "gardenctl"):
+        if not os.access(check_file(binary), os.X_OK):
+            raise ValueError(f"Not executable: {binary}")
+    help_text = subprocess.check_output([game, "--help"], text=True, timeout=20)
+    if "workbench --lab" not in help_text:
+        raise ValueError("Game does not advertise the workbench command")
+    with TemporaryDirectory(prefix="工作台 smoke ", dir=stage.parent) as tmp:
+        root = Path(tmp).resolve()
+        copy(res / "garden.json", root / "garden.json")
+        shutil.copytree(res / "data", root / "data")
+        subprocess.run([bin_dir / "node", "--input-type=module", "-",
+                        (res / "server.mjs").as_uri(), root, game],
+                       input=SMOKE_TEST, text=True, check=True, timeout=60)
+
+
+# Inject only the final game spawn. The bundled service, HTTP and gardenctl are real.
+SMOKE_TEST = r"""
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+const [service, root, game] = process.argv.slice(2);
+const { start } = await import(service);
+let call;
+function launch(file, args, options) {
+  assert.equal(call, undefined);
+  call = { file, args, options };
+  const child = new EventEmitter();
+  child.kill = () => child.emit("close", 0);
+  queueMicrotask(() => child.emit("spawn"));
+  return child;
+}
+const { server, url } = await start({root, launch, providerDir:join(root, "providers")});
+const { origin, hash } = new URL(url);
+async function api(payload) {
+  const response = await fetch(origin + (payload ? "/api/workbench" : "/api/state"), {
+    method:payload ? "POST" : "GET", body:JSON.stringify(payload),
+    headers:{origin, "X-Garden-Token":hash.slice(1), "Content-Type":"application/json"}
+  });
+  const result = await response.json();
+  assert.equal(response.status, 200, result.error);
+  return result;
+}
+try {
+  const { config } = await api();
+  assert.equal(config.schema, 1);
+  const status = await api({op:"status"});
+  assert.equal(status.available, true);
+  assert.equal(status.running, false);
+  const scene = {seconds:6, events:[], units:[
+    {kind:"pea", star:5, col:1, row:4, behavior:"basic"},
+    {kind:"classic-buckethead", star:5, col:1, row:4, behavior:"dummy"}
+  ]};
+  const opened = await api({op:"open", config, scene});
+  assert.equal(opened.running, true);
+  assert.equal(call.file, game);
+  assert.equal(call.options.cwd, root);
+  assert.equal(call.options.shell, false);
+  const channel = call.args[2];
+  assert.deepEqual(call.args, ["workbench", "--lab", channel]);
+  assert.equal(dirname(channel), join(root, "管理数据"));
+  const packet = JSON.parse(readFileSync(channel, "utf8"));
+  assert.equal(packet.version, 1);
+  assert.equal(packet.revision, opened.version);
+  assert.deepEqual(packet.config, config);
+  assert.deepEqual(packet.scene, scene);
+} finally {
+  await new Promise(resolve => server.close(resolve));
+}
+assert(!existsSync(call.args[2]));
+"""
 
 
 def main():

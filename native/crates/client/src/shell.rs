@@ -9,9 +9,14 @@ static PLAYER: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicU32 = AtomicU32::new(0);
 static SINCE: OnceLock<Instant> = OnceLock::new();
 
+#[cfg(target_os = "macos")]
+pub fn folder() -> PathBuf {
+    stage::roster::application_support().unwrap_or_else(std::env::temp_dir).join("夜光花园")
+}
+#[cfg(not(target_os = "macos"))]
 pub fn folder() -> PathBuf {
     let v = |n: &str| std::env::var_os(n).map(PathBuf::from);
-    if cfg!(target_os = "macos") { v("HOME").unwrap_or_default().join("Library/Application Support/夜光花园") } else { v("LOCALAPPDATA").or_else(|| v("HOME")).unwrap_or_else(std::env::temp_dir).join("夜光花园") }
+    v("LOCALAPPDATA").or_else(|| v("HOME")).unwrap_or_else(std::env::temp_dir).join("夜光花园")
 }
 pub fn log_file() -> PathBuf { folder().join("log.txt") }
 

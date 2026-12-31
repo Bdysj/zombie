@@ -1,0 +1,70 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<!-- Installer artwork, 1120x800 logical px. render.py exports each ?l=<layer> separately. -->
+<style>
+@font-face{font-family:N;font-weight:900;src:url("../../../../../art/ui/fonts/NotoSansSC-Black.ttf")}
+@font-face{font-family:N;font-weight:500;src:url("../../../../../art/ui/fonts/NotoSansSC-Medium.ttf")}
+*{box-sizing:border-box;margin:0}html,body{background:transparent;width:1120px;height:800px;overflow:hidden}
+body{font:500 18px N;color:#fbf0d6;position:relative}
+svg.bg{position:absolute;inset:0}
+.ch{position:absolute;filter:drop-shadow(0 10px 8px #0008)}
+.c{position:absolute;left:0;width:1120px;text-align:center}
+.t{font:900 72px/1 N;letter-spacing:6px;text-indent:6px;text-shadow:0 5px 0 #17133a,0 0 30px #17133a}
+.s{font:500 22px/1 N;color:#ffe2a2;text-shadow:0 2px 6px #000}
+.h{font:900 32px/1 N}.q{color:#b9b1dc}
+.btn{position:absolute;border-radius:14px;font:900 32px/1 N;display:flex;align-items:center;justify-content:center;padding-bottom:3px;color:#3a2208;background:linear-gradient(#ffdb86,#f6ab3f);border-bottom:6px solid #c07a22;box-shadow:0 10px 24px #0007}
+.sec{background:#4b4479;color:#fbf0d6;border-color:#332d5b;font-size:24px}
+.box{position:absolute;background:#181436;border-radius:14px;display:flex;align-items:center;gap:14px;padding:0 18px}
+.box img{width:52px}.box div{line-height:1.3}.box small{font-size:15px;color:#b9b1dc}
+.ck{margin-left:auto;width:32px;height:32px;border-radius:8px;background:#352f62}
+.d{position:absolute;left:100px;top:178px;width:76px;text-align:center;font:900 116px/1 N;text-shadow:0 5px 0 #17133a,0 0 30px #17133a}
+</style><body><script>
+const R='../../../../../';
+const at=(a,x)=>`<g transform="translate(560 300) rotate(${a}) translate(0 -276)">${x}</g>`;
+const leaf=k=>`<g transform="scale(${k})"><path d="M0 10C-44-20-42-72 0-112C42-72 44-20 0 10Z" fill="#35b690"/><path d="M0 10C-44-20-42-72 0-112Z" fill="#8cf1bd"/><path d="M0 8V-84" stroke="#143537" stroke-width="5" stroke-linecap="round"/></g>`;
+const horn=k=>`<g transform="scale(${k})"><path d="M-24 10C-34-40-14-84 30-116C22-76 32-36 24 10Z" fill="#6b5a9e"/><path d="M4 10C-2-40 6-80 30-116C22-76 32-36 24 10Z" fill="#453a72"/></g>`;
+const star=(x,y,r)=>`<path transform="translate(${x} ${y}) scale(${r})" d="M0-1L.21-.23L1 0L.21.23L0 1L-.21.23L-1 0L-.21-.23Z" fill="#fff0bf"/>`;
+const wall='M168 488L952 488L1040 566L1006 700L926 762L194 762L114 700L80 566Z';
+const svg=x=>`<svg class="bg" width="1120" height="800"><defs>
+<clipPath id="k"><circle cx="560" cy="300" r="262"/></clipPath>
+<mask id="m"><rect width="1120" height="800" fill="#fff"/><circle cx="596" cy="272" r="284" fill="#000"/><circle cx="560" cy="300" r="262" fill="#000"/></mask>
+<radialGradient id="v" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#17133a" stop-opacity=".62"/><stop offset=".6" stop-color="#17133a" stop-opacity=".22"/><stop offset="1" stop-color="#0d0a26" stop-opacity=".8"/></radialGradient>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="18" x2="0" y2="582"><stop stop-color="#ffe2a0"/><stop offset="1" stop-color="#f6ab3f"/></linearGradient>
+<linearGradient id="w" x2="1" y2="0"><stop stop-color="#1f4a49"/><stop offset=".42" stop-color="#2a2658"/><stop offset=".6" stop-color="#2a2658"/><stop offset="1" stop-color="#4a3a78"/></linearGradient>
+<filter id="gl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>${x}</svg>`;
+const ch=(n,x,y,w)=>`<img class="ch" src="${R}art/ui/out/portraits/${n}.png" style="left:${x}px;top:${y}px;width:${w}px">`;
+const btn=(x,y,w,h,t,sec='',size=0)=>`<div class="btn ${sec&&'sec'}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${size?`font-size:${size}px;`:''}">${t}</div>`;
+const L={
+glow:svg('<circle cx="560" cy="300" r="270" fill="none" stroke="#ffcb71" stroke-width="30" opacity=".8" filter="url(#gl)"/>'),
+base:svg([[-112,.8],[-88,1],[-62,.92],[-38,.7]].map(([a,k])=>at(a,leaf(k))).join('')+[[60,.8],[84,1],[109,.88]].map(([a,k])=>at(a,horn(k))).join('')
+ +'<rect x="720" y="56" width="124" height="48" rx="24" fill="#2a2658"/><circle cx="560" cy="300" r="282" fill="#1c1840"/>'
+ +`<g clip-path="url(#k)"><svg x="298" y="38" width="524" height="450" viewBox="523 112 874 750" preserveAspectRatio="none"><image href="${R}art/ui/shots/match/m00_first_night.png" width="1920" height="1080"/></svg><rect x="290" y="30" width="540" height="540" fill="url(#v)"/></g>`
+ +star(268,70,20)+star(306,36,9)+star(898,104,11)
+ +'<g stroke="#fbf0d6" stroke-width="3" stroke-linecap="round"><path d="M769 80H785M808 73L822 87M822 73L808 87"/></g>'),
+crescent:svg('<circle cx="560" cy="300" r="290" fill="url(#g)" mask="url(#m)"/>'),
+ring:svg('<circle cx="560" cy="300" r="270" fill="none" stroke="url(#g)" stroke-width="24"/>'),
+front:svg(`<path d="${wall}" fill="#120f2c" transform="translate(0 9)"/><path d="${wall}" fill="url(#w)"/><path d="M168 488L952 488L965 500L155 500Z" fill="#fff" opacity=".13"/><path d="M80 566L114 700L194 762L230 762L150 690L118 560Z" fill="#8cf1bd" opacity=".12"/><path d="M1040 566L1006 700L926 762L890 762L970 690L1002 560Z" fill="#0d0a26" opacity=".25"/>`)
+ +ch('classic-sunflower',158,206,300)+ch('lantern-berry',62,318,206)+ch('classic-gargantuar',700,214,300)+ch('classic-newspaper',862,312,212),
+ui_ready:`<div class="c t" style="top:190px">夜光花园</div><div class="c s" style="top:284px">今夜，守住这束光</div><div class="box" style="left:270px;top:624px;width:580px;height:54px;border-radius:12px"></div>`,
+ui_install:`<div class="c s" style="top:312px">月满即开园</div><div class="c h" style="top:556px">正在布置花园</div><div class="c q" style="top:610px">不会覆盖你已有的配置</div>`,
+ui_confirm:`<div class="c s" style="top:312px">月满即开园</div><div class="c h" style="top:546px">要停止安装吗？</div>`,
+ui_stop:`<div class="c s" style="top:312px">月满即开园</div><div class="c h" style="top:580px">正在停止安装</div>`,
+ui_done:`<div class="c t" style="top:190px;font-size:62px">花园已就绪</div><div class="c s" style="top:278px">月亮圆了，开门吧</div>
+<div class="box" style="left:262px;top:604px;width:290px;height:84px"><img src="${R}native/console/branding/garden.png"><div>夜光花园<br><small>放到桌面</small></div><span class="ck"></span></div>
+<div class="box" style="left:568px;top:604px;width:290px;height:84px"><img src="${R}native/console/public/logo.png"><div>管理中心<br><small>放到桌面</small></div><span class="ck"></span></div>`,
+ui_busy:`<div class="c t" style="top:190px;font-size:62px">还差一步</div><div class="c s" style="top:278px">先关闭正在运行的游戏和管理中心</div>`,
+ui_fail:`<div class="c t" style="top:190px;font-size:62px">没能装好</div><div class="c s" style="top:278px">可以再试一次</div>`,
+tick:`<svg class="bg" width="32" height="32"><rect width="32" height="32" rx="8" fill="#8cf1bd"/><path d="M8 17L14 23L25 10" fill="none" stroke="#143537" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+b_install:btn(410,520,300,78,'开始安装'),
+b_browse:'<div class="btn sec" style="left:746px;top:632px;width:96px;height:38px;border:0;border-radius:8px;box-shadow:none;padding:0;font-weight:500;font-size:18px">更改</div>',
+b_cancel:btn(480,660,160,56,'取消',1,20),
+b_resume:btn(340,614,250,72,'继续安装','',28),
+b_stop:btn(610,614,170,72,'停止',1),
+b_play:btn(340,508,270,74,'开始游戏'),
+b_finish:btn(630,508,150,74,'完成',1),
+b_retry:btn(340,550,270,74,'重试'),
+b_quit:btn(630,550,150,74,'关闭',1),
+};
+for(const c of '0123456789')L['d'+c]=`<div class="d">${c}</div>`;
+L.dp='<div class="d" style="font-size:52px;top:238px;width:60px">%</div>';
+document.body.innerHTML=L[new URLSearchParams(location.search).get('l')];
+</script></body></html>

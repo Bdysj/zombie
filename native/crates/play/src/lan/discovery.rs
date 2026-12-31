@@ -1,5 +1,5 @@
 //! UDP only advertises vacant seats. The address is always the sender, never
-//! supplied by a packet. TCP still authenticates the protocol and battle rules.
+//! supplied by a packet. TCP still checks the game version and shares the battle rules.
 use super::{PORT, PROTOCOL};
 use std::{
     io,

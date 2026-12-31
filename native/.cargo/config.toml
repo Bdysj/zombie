@@ -1,2 +1,6 @@
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld.exe"
+
+# Installer window: a 32-bit DLL that must not need the VC++ runtime.
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -191,6 +191,11 @@ impl Config {
         Ok(parsed)
     }
 
+    /// What `parse` reads back into an equal profile.
+    pub fn json(&self) -> String {
+        serde_json::to_string(self).expect("plain data always serializes")
+    }
+
     /// Also validate edits made programmatically: never rely on a previous parse.
     pub fn rules(&self) -> Result<Rules, String> {
         let mut rules = self.checked_rules()?;

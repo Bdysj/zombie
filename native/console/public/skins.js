@@ -11,14 +11,17 @@
   let kind,choice,draft,clean,draftRevision,lock={},star=5,ideas=[],timer,prompt="",latest=0,live=false;
   const changed=()=>!!draft&&clean!==JSON.stringify(draft);
   window.hasUnsavedSkin=changed;
-  window.skinsView=({config,api,run,notice,portrait,confirm,selectedKind,ui,openModels,tryUnit})=>{
+  window.skinsView=({config,api,run,notice,portrait,confirm,selectedKind,ui,openModels,tryUnit,updateTitle})=>{
     const {node,div,btn,small,text,title,block,note,heading,badge,select,check,field,tabs,between,row}=ui;
     const host=div("loom",note("载入本机皮肤清单…"));
     let file,revision,variants,available=false,loadedRevision;
     const unit=()=>config.units.find(u=>u.kind===kind);
     const status=small("只有手动预览才会打开独立 3D 窗口。"),signal=small("");
     const preview=btn("3D 预览",()=>push(true),"accent","workbench");
-    function mark(){signal.textContent=changed()?"皮肤有未保存的编辑":"皮肤独立保存 · 不改变战斗配置";}
+    function mark(){
+      signal.textContent=changed()?"皮肤有未保存的编辑":"皮肤独立保存 · 不改变战斗配置";
+      updateTitle();
+    }
     const inventory=()=>file.items.filter(s=>s.kind===kind);
     function load(saved){
       draft=saved?clone(saved):fresh(kind);choice=saved?.id;draftRevision=revision;clean=JSON.stringify(draft);
@@ -139,7 +142,7 @@
     Promise.all([api("skins",{op:"list"}),api("workbench",{op:"status"})]).then(([state,engine])=>{
       if(!host.isConnected)return;available=engine.available;live=false;
       ({file,revision,variants}=state);loadedRevision=revision;
-      if(!available)status.textContent="当前目录没有 Windows 游戏，仍可编辑和保存配色。";
+      if(!available)status.textContent=engine.issue||"未找到游戏，仍可编辑和保存配色。";
       if(!draft||!changed())bootKind(selectedKind??kind??config.units[0].kind);
       else if(draftRevision!==revision){revision=draftRevision;notice("其他窗口已更新皮肤。当前编辑仍保留，请还原后再载入新版。","warn");}
       else if(selectedKind&&selectedKind!==kind)notice("已保留上一套未保存的皮肤。可先保存，再切换角色。","info");

@@ -5,8 +5,8 @@
   <key>CFBundleName</key><string>夜光花园管理中心</string>
   <key>CFBundleDisplayName</key><string>夜光花园管理中心</string>
   <key>CFBundleIdentifier</key><string>garden.night.console</string>
-  <key>CFBundleVersion</key><string>0.6.1</string>
-  <key>CFBundleShortVersionString</key><string>0.6.1</string>
+  <key>CFBundleVersion</key><string>0.6.2</string>
+  <key>CFBundleShortVersionString</key><string>0.6.2</string>
   <key>CFBundleExecutable</key><string>Garden</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>NSHighResolutionCapable</key><true/>

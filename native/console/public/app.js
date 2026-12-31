@@ -101,8 +101,13 @@ function confirmAction(question, details, agree, action) {
   $("choice").replaceChildren(btn("取消", () => box.close()), btn(agree, () => { box.close(); action(); }, "primary"));
   box.showModal();
 }
+const hasUnsavedChanges = () => dirty || window.hasUnsavedSkin?.();
+function updateTitle() {
+  // Native close/quit checks this marker without triggering beforeunload.
+  document.title=(hasUnsavedChanges()?"* ":"")+"夜光花园 · 战斗管理中心";
+}
 function header() {
-  document.title=(dirty?"* ":"")+"夜光花园 · 战斗管理中心";
+  updateTitle();
   $("state").textContent = dirty ? "有未保存的更改" : data.draft ? "草稿已保存" : "与发布版一致";
   if (verified) $("state").textContent += " · 已校验";
   $("state").className = dirty ? "dirty" : "";
@@ -603,6 +608,8 @@ async function api(path, payload) {
   const timer = setTimeout(() => controller.abort(), path === "simulate" ? 640000 : path === "design" || path === "recommend" || path === "team-chat" || path === "providers" || path === "skins" ? 120000 : 90000);
   try {
     const r = await fetch("/api/" + path, {
+      // WebKit can serialize Origin as null for same-origin POSTs under no-referrer.
+      referrerPolicy:"same-origin",
       method: payload ? "POST" : "GET", signal:controller.signal, redirect:"error", mode:"same-origin", cache:"no-store",
       headers:{"Content-Type":"application/json", "X-Garden-Token":location.hash.slice(1)},
       body:payload ? JSON.stringify(payload) : undefined,
@@ -682,7 +689,7 @@ function diffSummary(a,b) {
   return parts.join("、") || (same(a,b) ? "无差异" : "配置顺序变动");
 }
 function publish() {
-  confirmAction("确认发布当前配置？", `相比 ${shortRev()}：${diffSummary(data.config,cfg)}。发布会替换游戏配置并清空本机草稿。重启游戏后生效。联机双方需使用相同配置并各自重启。`, "确认发布",
+  confirmAction("确认发布当前配置？", `相比 ${shortRev()}：${diffSummary(data.config,cfg)}。发布会替换游戏配置并清空本机草稿。重启游戏后生效。联机时以房主的配置为准。`, "确认发布",
     () => run("正在发布…",async()=>{
       acceptState(await api("publish",{config:cfg,revision:data.revision}));
       notice("已发布版本 " + shortRev() + "。请重启游戏使配置生效。");
@@ -781,7 +788,7 @@ function bench(){
 }
 function wardrobe(){
   const kind=skinKind;skinKind=undefined;
-  return window.skinsView({config:cfg,api,run,notice,portrait,confirm:confirmAction,selectedKind:kind,ui:workspaceUi(),openModels:()=>go("providers"),tryUnit});
+  return window.skinsView({config:cfg,api,run,notice,portrait,confirm:confirmAction,selectedKind:kind,ui:workspaceUi(),openModels:()=>go("providers"),tryUnit,updateTitle});
 }
 function simulate(){
   const head=heading("批量数值模拟","只计算对战结果。查看实际动作、伤害与异常请进入 3D 试验工作台。",btn("3D 试验工作台",()=>go("workbench"),"accent","workbench"));
@@ -899,7 +906,7 @@ function ai() {
     div("split", div("stack",block(title("1　选择分析对象"),field("配置类别",scope),table.length ? field("单个对象",subject) : note("请先建立一组羁绊。"),options,provider.element,show),requestBox),details));
 }
 $("ask").addEventListener("close",()=>{ if (!$("ask").open) $("choice").replaceChildren(); });
-window.addEventListener("beforeunload",e=>{if (dirty||window.hasUnsavedSkin?.()) {e.preventDefault();e.returnValue="";}});
+window.addEventListener("beforeunload",e=>{if (hasUnsavedChanges()) {e.preventDefault();e.returnValue="";}});
 window.addEventListener("pagehide",()=>{document.querySelectorAll("input[type=password]").forEach(el=>el.value="");});
 window.addEventListener("keydown",e=>{
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="s" && data && !$("ask").open) {e.preventDefault(); if (!e.repeat) { if(page==="skins"){document.querySelector(".loom .save-skin")?.click();return;} if (document.activeElement?.id === "pact-id") document.activeElement.blur(); save(); }}

@@ -1,25 +1,39 @@
-// Explicit open targets the shipped Windows GUI subsystem (no console); only headless tests inject launch.
+// Only the desktop service selects a bundled executable; tests inject launch.
 // No path, arguments or executable come from the browser.
 import {spawn} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {existsSync,readFileSync,unlinkSync} from "node:fs";
-import {join,resolve} from "node:path";
+import {join,resolve,dirname,basename} from "node:path";
+import {fileURLToPath} from "node:url";
 
 function check(condition,message){ if(!condition)throw new Error(message); }
-export function createWorkbench({root,dir,atomic,onChild,run,launch=spawn,appearance}){
-  const game=resolve(root,"夜光花园.exe");
+// In a packaged Mac app this module lives in Contents/Resources, not the writable profile.
+export function createWorkbench({root,dir,atomic,onChild,run,launch=spawn,appearance,
+  platform=process.platform,resources=dirname(fileURLToPath(import.meta.url))}){
+  const mac=platform==="darwin";
+  // Never walk up from a loose source/browser checkout. Keep the original path
+  // spelling (including decomposed Unicode on HFS+) for filesystem operations.
+  const bundle=resolve(resources,"../..");
+  const packaged=basename(resources)==="Resources" && basename(dirname(resources))==="Contents" && basename(bundle).endsWith(".app");
+  const game=mac ? (packaged ? join(dirname(bundle),"夜光花园.app/Contents/MacOS/zombie") : null) : resolve(root,"夜光花园.exe");
+  const hasGame=()=>game!==null && existsSync(game);
+  const missing=mac ? "请将同版「夜光花园」和「夜光花园管理中心」放在同一个应用程序文件夹，保留原名，再检查连接。"
+    : "3D 工作台需要完整版 Windows 游戏。请在游戏目录中的管理中心打开。";
   const archive=join(dir,"试验布阵.json");
   const records=()=>existsSync(archive)?JSON.parse(readFileSync(archive,"utf8")):[];
   const channel=resolve(dir,`workbench-${randomBytes(12).toString("hex")}.json`);
   let worker=null,version=0,issue="",locked=false,disposed=false;
-  const status=()=>({available:existsSync(game),running:!!worker,version,issue});
+  const status=()=>{
+    const available=hasGame();
+    return {available,running:!!worker,version,issue:available?issue:missing};
+  };
   function reset(){
     if(existsSync(channel))try{unlinkSync(channel);}catch{}
   }
   function close(){disposed=true;if(worker)worker.kill();reset();}
   async function start(config,scene,skins,onlyLive){
     if(onlyLive&&!worker)return {...status(),skipped:true};
-    check(existsSync(game),"3D 工作台需要完整版 Windows 游戏。请在游戏目录中的管理中心打开；此处仍可保存布阵和运行对照。");
+    check(hasGame(),missing);
     check(!disposed,"管理窗口已关闭。");
     const revision=++version;
     const packet={version:1,revision,config,scene,skins};

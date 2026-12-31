@@ -1,5 +1,6 @@
 //! Little-endian, length-prefixed TCP messages. No state snapshots or arbitrary
-//! allocations from the peer: only a handshake, one hand, or a pair of hands.
+//! allocations from the peer: only a handshake, a slice of the host's profile, one
+//! hand, or a pair of hands.
 use super::{Failure, INVALID};
 use sim::{
     Cell, Input, V2, board,
@@ -16,7 +17,7 @@ pub(super) const CLOSED: &str = "连接已断开，对方可能已离开";
 pub(super) const TIMED_OUT: &str = "对方长时间未响应，连接超时";
 pub(super) const CONGESTED: &str = "网络拥堵，请重新连接";
 pub(super) type Ticket = [u8; 16];
-const PACKET: usize = 192;
+const PACKET: usize = 1024;
 const BUFFER: usize = 16 * 1024;
 pub(super) const MAX_PLANS: usize = 8;
 
@@ -135,6 +136,10 @@ pub(super) enum Packet {
     Recover { ticket: Ticket, tick: u64 },
     Check { tick: u64, hash: u64 },
     Go,
+    /** Host: fingerprint of the rules of this room. */ Profile(u64),
+    /** Guest: mine differ, send yours. */ Want,
+    /** Host: a slice of its garden.json. */ Part { last: bool, bytes: Vec<u8> },
+    /** Guest: same rules now. */ Ready,
 }
 
 impl Codec for Packet {
@@ -178,6 +183,17 @@ impl Codec for Packet {
                 hash.enc(out);
             }
             Self::Go => out.push(8),
+            Self::Profile(tag) => {
+                out.push(9);
+                tag.enc(out);
+            }
+            Self::Want => out.push(10),
+            Self::Part { last, bytes } => {
+                out.push(11);
+                last.enc(out);
+                out.extend(bytes);
+            }
+            Self::Ready => out.push(12),
         }
     }
     fn dec(b: &mut &[u8]) -> Option<Self> {
@@ -196,6 +212,10 @@ impl Codec for Packet {
             6 => Self::Recover { ticket: Ticket::dec(b)?, tick: u64::dec(b)? },
             7 => Self::Check { tick: u64::dec(b)?, hash: u64::dec(b)? },
             8 => Self::Go,
+            9 => Self::Profile(u64::dec(b)?),
+            10 => Self::Want,
+            11 => Self::Part { last: bool::dec(b)?, bytes: std::mem::take(b).to_vec() },
+            12 => Self::Ready,
             _ => return None,
         };
         b.is_empty().then_some(packet)
@@ -227,6 +247,10 @@ impl Channel {
     }
     pub fn drained(&self) -> bool {
         self.tx.is_empty()
+    }
+    /// Bulk data waits here instead of filling the buffer to `CONGESTED`.
+    pub fn roomy(&self) -> bool {
+        self.tx.len() < BUFFER / 2
     }
 
     pub fn new(socket: TcpStream) -> Result<Self, Failure> {

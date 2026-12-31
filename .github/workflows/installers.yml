@@ -1,5 +1,5 @@
 name: Night Garden installers
-run-name: Night Garden 0.6.1 · ${{ github.ref_name }}
+run-name: Night Garden 0.6.2 · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: "0.6.1"
+  VERSION: "0.6.2"
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_RELEASE_LTO: "false"
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -40,6 +40,9 @@ jobs:
         run: |
           rustup default stable
           if ($LASTEXITCODE) { throw "Rust not available" }
+          # Inno Setup loads the shaped window as a 32-bit DLL.
+          rustup target add i686-pc-windows-msvc
+          if ($LASTEXITCODE) { throw "32-bit Rust target unavailable" }
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) {
             choco install innosetup --version=6.4.3 -y --no-progress
@@ -52,7 +55,7 @@ jobs:
         working-directory: native
         shell: pwsh
         run: |
-          foreach ($manifest in "Cargo.toml","crates/sim/Cargo.toml","console/desktop/Cargo.toml") {
+          foreach ($manifest in "Cargo.toml","crates/sim/Cargo.toml","console/desktop/Cargo.toml","packaging/windows/skin/Cargo.toml") {
             cargo fetch --locked --manifest-path $manifest
             if ($LASTEXITCODE) { throw "Dependency fetch failed: $manifest" }
           }
@@ -68,7 +71,7 @@ jobs:
           }
           python -B native/release.py $out --node $node --license $license
           if ($LASTEXITCODE) { throw "Windows packaging failed" }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DReleaseDir=$out" "/O$out" native/packaging/windows/setup.iss
+          python -B native/packaging/windows/build_installer.py $out
           if ($LASTEXITCODE) { throw "Installer compilation failed" }
       - name: Verify silent install, upgrade and uninstall
         shell: pwsh
@@ -123,6 +126,8 @@ jobs:
           dmg="NightGarden-$VERSION-macos-arm64.dmg"
           hdiutil verify "$dmg"
           shasum -a 256 "$dmg" > "$dmg.sha256"
+      - name: Verify the mounted manager in a windowless WKWebView
+        run: python3 native/packaging/macos/check_webkit.py "dist/NightGarden-$VERSION-macos-arm64.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: NightGarden-${{ env.VERSION }}-macos-arm64

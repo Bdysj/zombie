@@ -1,4 +1,4 @@
-# 夜光花园 · 造境工坊 0.6.1
+# 夜光花园 · 造境工坊 0.6.2
 
 [![构建安装包](https://github.com/Bdysj/zombie/actions/workflows/installers.yml/badge.svg?branch=main)](https://github.com/Bdysj/zombie/actions/workflows/installers.yml)
 
@@ -8,12 +8,12 @@
 
 ## 下载安装
 
-在 [v0.6.1 正式发布页](https://github.com/Bdysj/zombie/releases/tag/v0.6.1) 的 **Assets** 中下载对应平台的安装包。**Source code** 和仓库的 **Code → Download ZIP** 都是源码，不是安装包。
+在 [v0.6.2 正式发布页](https://github.com/Bdysj/zombie/releases/tag/v0.6.2) 的 **Assets** 中下载对应平台的安装包。**Source code** 和仓库的 **Code → Download ZIP** 都是源码，不是安装包。
 
 | 平台 | 安装包 | 使用方法 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `NightGarden-0.6.1-windows-x64-setup.exe` | 按当前用户安装，在开始菜单分别启动游戏或管理中心。管理中心需要系统 WebView2 Runtime。 |
-| macOS 13+ · Apple Silicon | `NightGarden-0.6.1-macos-arm64.dmg` | 打开磁盘映像，将游戏和管理中心拖入「应用程序」。不适用于 Intel Mac。 |
+| Windows 10/11 x64 | [NightGarden-0.6.2-windows-x64-setup.exe](https://github.com/Bdysj/zombie/releases/download/v0.6.2/NightGarden-0.6.2-windows-x64-setup.exe) | 按当前用户安装。完成时可选择把游戏（默认勾选）和管理中心（默认不勾选）放到桌面，开始菜单里两者都有。管理中心需要系统 WebView2 Runtime。 |
+| macOS 13+ · Apple Silicon | [NightGarden-0.6.2-macos-arm64.dmg](https://github.com/Bdysj/zombie/releases/download/v0.6.2/NightGarden-0.6.2-macos-arm64.dmg) | 打开磁盘映像，将同版游戏和管理中心一起拖入「应用程序」，保留原名以便管理中心启动独立 3D 工作台。不适用于 Intel Mac。 |
 
 安装包旁有同名 `.sha256` 文件。可用 PowerShell 的 `Get-FileHash` 或 macOS 的 `shasum -a 256` 核对。当前 CI 没有配置 Windows 商业代码签名、Apple Developer ID 签名或 Apple 公证；系统可能拦截未验证的应用。请先核对来源，不要关闭系统安全保护。
 
@@ -21,12 +21,14 @@
 
 - **布阵对战**：36 名战斗角色、10 套独立皮肤。外观与战斗数值分开，换皮肤不会增加抽卡池或改变联机强度。
 - **管理中心**：编辑成长、羁绊、契约与战斗参数，先模拟再发布。游戏本身不需要管理服务、模型账户或外部网络。
-- **3D 试验工作台（Windows）**：选择「试验与外观 → 3D 试验工作台 → 新十人同场 → 打开 3D 工作台」，可暂停、逐帧观察或对照两套配置。
+- **独立 3D 试验工作台（Windows、macOS）**：选择「试验与外观 → 3D 试验工作台 → 新十人同场 → 打开 3D 工作台」，可暂停、逐帧观察或对照两套配置。
 - **战斗修复**：修复了部分残局找不到目标或无法接敌、双方原地等到超时的问题。可移动单位会重新寻敌、跨行追击并尝试绕过阻挡；攻击射程和固定布阵规则不变。
 
 ## 局域网联机
 
-**两台电脑都要更新到 0.6.1，并使用相同的战斗配置。** 本版使用第 9 版联机协议，不能与旧版联机或接续旧房间。
+**两台电脑要安装同一版游戏。** 本版使用第 10 版联机协议，不能与旧版联机或接续旧房间。
+
+数值以房主为准：双方的战斗配置不同也能直接联机，本局使用房主的数值；退出房间后，各自恢复本机的数值。
 
 1. 双方打开「局域网联机」。植物方点击「创建房间」，停留在等待页。
 2. 僵尸方稍等几秒，点击列表中自动发现的房间即可加入。
@@ -51,7 +53,7 @@
 
 ### Windows 本地打包
 
-需要 Rust 稳定版 MSVC、Windows SDK、Python 3.10+、Node.js 22+ 及对应 LICENSE。首次构建先准备 Cargo 依赖：
+需要 Rust 稳定版 MSVC、Windows SDK、Python 3.10+、Node.js 22+ 及对应 LICENSE；生成安装包另需 Inno Setup 6.3+。首次构建先准备 Cargo 依赖：
 
 ```powershell
 Push-Location native
@@ -60,9 +62,13 @@ cargo fetch --locked --manifest-path crates/sim/Cargo.toml
 cargo fetch --locked --manifest-path console/desktop/Cargo.toml
 Pop-Location
 python -B native/release.py native/dist-next --node (Get-Command node.exe).Source
+rustup target add i686-pc-windows-msvc
+python -B native/packaging/windows/build_installer.py native/dist-next
 ```
 
-输出必须是新目录。上述命令生成便携版和 ZIP；再使用 [Inno Setup 6.3+ 脚本](native/packaging/windows/setup.iss) 生成 EXE。可选 `--mac-kit` 仅导出管理端离线源码，不会跨平台生成 DMG。
+输出必须是新目录。`release.py` 生成便携版和 ZIP，`build_installer.py` 编译[异形安装窗口](native/packaging/windows/skin)并用 [Inno Setup 脚本](native/packaging/windows/setup.iss) 生成 EXE。可选 `--mac-kit` 仅导出管理端离线源码，不会跨平台生成 DMG。
+
+安装包支持 `/VERYSILENT` 静默安装；`/CLASSIC=1` 使用普通向导，适合读屏软件。改动安装界面后可运行 `python -B native/packaging/windows/test_installer.py`：它用替身程序在隐藏桌面上走完安装、停止、更新和卸载，不显示窗口。修改[界面画面](native/packaging/windows/skin/art/scene.html)后用同目录的 `render.py` 重新导出。
 
 ### macOS 本地打包
 
@@ -75,7 +81,7 @@ cargo build --locked --release --manifest-path crates/sim/Cargo.toml --bin garde
 cargo build --locked --release -p cook --bin pack
 cargo build --locked --release -p client --features ship
 cd ..
-python3 native/packaging/macos/package.py --version 0.6.1 --output dist
+python3 native/packaging/macos/package.py --version 0.6.2 --output dist
 ```
 
 ## 开发文档

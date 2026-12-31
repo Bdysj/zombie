@@ -18,6 +18,13 @@ impl Side { pub fn folder(self) -> &'static str { match self { Side::Plants => "
 /// Where files live. In the shipped game only `data` exists; while developing, `art` is watched as well.
 #[derive(Clone, Debug, Resource)]
 pub struct Paths { pub data: PathBuf, pub art: Option<PathBuf> }
+
+/// Finder may launch without HOME. Never resolve user files relative to the launch directory.
+#[cfg(target_os = "macos")]
+pub fn application_support() -> Option<PathBuf> {
+    std::env::home_dir().filter(|p| p.is_absolute()).map(|p| p.join("Library/Application Support"))
+}
+
 impl Paths {
     pub fn find() -> Paths {
         if let Some(d) = std::env::var_os("ZOMBIE_DATA") { return Paths { data: d.into(), art: None }; }
@@ -32,8 +39,8 @@ impl Paths {
     /// Select each override independently so editing a skin never changes battle rules.
     pub fn setting(&self, name: &str) -> PathBuf {
         #[cfg(all(target_os = "macos", feature = "ship"))]
-        if let Some(home) = std::env::var_os("HOME") {
-            let user = PathBuf::from(home).join("Library/Application Support/NightGardenConsoleWorkshop").join(name);
+        if let Some(support) = application_support() {
+            let user = support.join("NightGardenConsoleWorkshop").join(name);
             if user.try_exists().unwrap_or(true) { return user; }
         }
         self.data.with_file_name(name)
@@ -42,7 +49,6 @@ impl Paths {
     pub fn missing(&self) -> Option<String> { ["fonts/NotoSansSC-Medium.ttf", "arena/board.glb", "arena/tower-plants.glb"].into_iter().chain(self.art.is_none().then_some("plants/pea.glb")).find(|f| !self.data.join(f).is_file()).map(|f| format!("data/{f}")) }
     /// Development only: brings the fonts next to the cooked files.
     pub fn prepare(&self) {
-        let _ = std::fs::create_dir_all(self.data.join("fonts"));
         let Some(art) = &self.art else { return };
         for n in cook::ARENA { let src = art.join("out/arena").join(format!("{n}.glb")); if src.exists() && let Err(e) = cook::cook_file(&src, &self.data.join("arena").join(format!("{n}.glb")), true) { eprintln!("{e}"); } }
         let newer = |a: &Path, b: &Path| { let t = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok(); t(b).is_none() || t(a) > t(b) };
@@ -51,6 +57,16 @@ impl Paths {
             for e in std::fs::read_dir(art.join(from)).into_iter().flatten().flatten() { let to = self.data.join(name).join(e.file_name()); if e.path().extension().is_some_and(|x| x == kind) && newer(&e.path(), &to) { let _ = std::fs::copy(e.path(), to); } }
         }
     }
+}
+
+#[test]
+fn packaged_assets_are_read_only() {
+    let root = std::env::temp_dir().join(format!("garden-roster-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let paths = Paths { data: root.join("data"), art: None };
+    paths.prepare();
+    assert!(!paths.data.exists());
+    std::fs::remove_dir(root).unwrap();
 }
 
 /// `<id>.cues.json`: frames at 30 per second.

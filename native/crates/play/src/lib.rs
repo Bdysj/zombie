@@ -69,7 +69,8 @@ pub fn small_decks() -> [Deck; 2] {
     Deck::garden(Kind::Pea, Kind::Charger)
 }
 
-// Read and validate once. Offline sessions, previews and LAN all use the same immutable rules.
+// Read and validate once. Offline sessions, previews and hosted rooms use these immutable
+// rules; a LAN guest borrows the host's for one match.
 static PROFILE: std::sync::OnceLock<Rules> = std::sync::OnceLock::new();
 
 fn read_profile(folder: &std::path::Path) -> Result<Rules, String> {
@@ -107,10 +108,10 @@ pub fn save_stem() -> String {
 impl Session {
     pub fn new(seed: u64, me: Side, auto: bool, out: &mut Vec<MatchEvent>) -> Session {
         let mut computer = [None, None]; computer[me.foe().i()] = Some(bot::Bot::new(Mind::Thinker, seed ^ 0x9E37, auto)); if auto { computer[me.i()] = Some(bot::Bot::new(Mind::Thinker, seed ^ 0x51F1, auto)); }
-        Self::start(seed, me, Mode::COMPUTER, computer, out)
+        Self::start(session_rules(), seed, me, Mode::COMPUTER, computer, out)
     }
-    fn start(seed: u64, me: Side, mode: Mode, computer: [Option<bot::Bot>; 2], out: &mut Vec<MatchEvent>) -> Session {
-        let rules = session_rules(); let game = Match::new(&rules, seed, small_decks(), mode, out);
+    fn start(rules: Rules, seed: u64, me: Side, mode: Mode, computer: [Option<bot::Bot>; 2], out: &mut Vec<MatchEvent>) -> Session {
+        let game = Match::new(&rules, seed, small_decks(), mode, out);
         Session { rules, game, me, computer, transitions: vec![], speed: 1.0, paused: false, blend: 1.0, before: vec![], lights_before: [V2::default(); 2], beams_before: [[V2::default(); 2]; 2], ticks: 0, cheated: false, steer: None, drawn: vec![], force_aim: None, seed, clock: 0.0, one: false, before_fight: None, aim: None, down: false }
     }
     /// The whole session in bytes, to go on after a restart. Belongs to one version of the rules.
